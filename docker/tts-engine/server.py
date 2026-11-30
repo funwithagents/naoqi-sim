@@ -2,7 +2,7 @@
 
 POST /say   {"id": <say id>, "language": "English", "rate": 100, "pitch": 100,
              "items": [{"type":"text","text":"Hello"}, {"type":"mark","id":1}, {"type":"pause","ms":500}]}
-        ->  {"duration": s, "marks": {"1": offset_s}, "rate": 22050, "engine": "en_US-ljspeech-medium"}
+        ->  {"duration": s, "marks": {"1": offset_s}, "rate": 22050, "engine": "en_GB-jenny_dioco-medium"}
             The PCM is streamed to the host audio output (NAOQI_SIM_SOUNDCARD) after the reply.
             `pitch` (percent) multiplies the voice's own pitch factor (PITCH): the voice is
             synthesized slower and played faster by it. 400 for a language not installed.
@@ -38,12 +38,13 @@ import numpy as np
 VOICES_TAG = "v1.0.0"
 VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/" + VOICES_TAG + "/"
 # NAOqi language name -> its Piper voice (<locale>-<name>-<quality>). One voice per language,
-# single-speaker, chosen by ear; every voice's own dataset is CC0, public domain or CC BY 4.0
-# (checked against each MODEL_CARD on Oct 26, 2026; the table with the lineage of each voice is
+# single-speaker, chosen by ear; every voice's own dataset is CC0, public domain, CC BY 4.0 or,
+# for English, Jenny's own terms (commercial use permitted, the voice credited as "Jenny (Dioco)")
+# (checked against each MODEL_CARD on Oct 26, 2026, Jenny's on Nov 30, 2026; the table with the lineage of each voice is
 # in specs/container/tts-engine.md, "Voices"). The engine never ships a voice: the user's
 # machine downloads it, at the image build or on the language's first use.
 VOICES = {
-    "English": "en_US-ljspeech-medium",
+    "English": "en_GB-jenny_dioco-medium",
     "French": "fr_FR-siwis-medium",
     "German": "de_DE-thorsten-medium",
     "Dutch": "nl_NL-pim-medium",

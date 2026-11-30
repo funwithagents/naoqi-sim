@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir piper-tts==1.8.0 numpy
 ARG VOICES_TAG=v1.0.0
 ARG VOICE_BASE=https://huggingface.co/rhasspy/piper-voices/resolve/$VOICES_TAG
 WORKDIR /voices-builtin/$VOICES_TAG
-RUN for v in en/en_US/ljspeech/medium/en_US-ljspeech-medium fr/fr_FR/siwis/medium/fr_FR-siwis-medium; do \
+RUN for v in en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium fr/fr_FR/siwis/medium/fr_FR-siwis-medium; do \
       n=$(basename $v); curl -sSL -o $n.onnx $VOICE_BASE/$v.onnx && curl -sSL -o $n.onnx.json $VOICE_BASE/$v.onnx.json; \
     done && ls -la
 

@@ -82,8 +82,8 @@ def test_the_image_bakes_the_default_languages_voices_from_the_pinned_release():
 
 
 def test_a_voice_path_follows_piper_voices_layout():
-    assert server.voice_path("en_US-ljspeech-medium") == (
-        "en/en_US/ljspeech/medium/en_US-ljspeech-medium"
+    assert server.voice_path("en_GB-jenny_dioco-medium") == (
+        "en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium"
     )
     assert (
         server.voice_path("pt_PT-tugão-medium")
@@ -185,7 +185,7 @@ def test_health_is_ok_once_every_installed_voice_is_loaded(monkeypatch):
     ok, reply = server.health()
     assert not ok
     assert reply["languages"] == {
-        "English": {"voice": "en_US-ljspeech-medium", "loaded": True},
+        "English": {"voice": "en_GB-jenny_dioco-medium", "loaded": True},
         "German": {"voice": "de_DE-thorsten-medium", "loaded": False},
     }
     assert reply["voices_tag"] == server.VOICES_TAG
@@ -204,7 +204,7 @@ def test_a_say_in_a_language_not_installed_is_refused_unsynthesized(synth, monke
     assert synth == []
 
     _, _, _, used = server.render({"items": [text("0.1@22050")]})  # the first installed
-    assert used == "en_US-ljspeech-medium" and synth == [("English", "0.1@22050")]
+    assert used == "en_GB-jenny_dioco-medium" and synth == [("English", "0.1@22050")]
 
 
 # -- pitch ---------------------------------------------------------------------
@@ -256,7 +256,7 @@ def test_marks_sit_at_the_audio_before_them(synth):
     )
 
     assert marks == {"1": 0.0, "2": 1.0, "3": 1.5}
-    assert (len(pcm), sr, used) == (int(1.5 * 22050), 22050, "en_US-ljspeech-medium")
+    assert (len(pcm), sr, used) == (int(1.5 * 22050), 22050, "en_GB-jenny_dioco-medium")
 
 
 def test_pauses_add_exact_silence(synth):
