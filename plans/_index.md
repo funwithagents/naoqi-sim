@@ -65,6 +65,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202611301600_english-voice-jenny.md](202611301600_english-voice-jenny.md) | The English voice becomes `en_GB-jenny_dioco-medium` (chosen by ear, Jenny's own terms: commercial use permitted, credited as "Jenny (Dioco)" in the README), in the engine, its image and the spec (implements [tts-engine.md](../specs/container/tts-engine.md)) | Done |
 | [202611301830_robot-name.md](202611301830_robot-name.md) | The robot's name in the config (`robot.name`, `--robot-name`, `nao` by default), the NAOqi container's hostname, where the dialog reads it: it was the container's random id | Done |
 | [202611301930_people-memories.md](202611301930_people-memories.md) | `ALPeoplePerception`'s mid-term and long-term memories for Life's user sessions, answered as a NAO's (someone new gets an entry): a person was left anonymous and retried every 3 s with an error | Done |
+| [202611301733_speech-recognition-log.md](202611301733_speech-recognition-log.md) | The speech recognition's story in NAOqi's log, under a NAO's `audio.alspeechrecognition`: listening on and off with the reason, speech detected, each result with its confidence and the dialog's threshold, what was heard when it is none of the phrases; 2.8's per-service log files relayed into the container's output | Done |
 
 ## Status legend
 

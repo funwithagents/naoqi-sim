@@ -323,6 +323,7 @@ class Fakes:
         for name in MODEL_FILES:
             (self.models / name).write_text("<ModulePreference/>")
         self.tmp = tmp_path / "tmp"
+        self.service_logs = tmp_path / "service-logs"  # 2.8's per-service log files
         self.tmp.mkdir()
 
     def env(self, extra: dict[str, str]) -> dict[str, str]:
@@ -332,6 +333,7 @@ class Fakes:
             "FAKE_DIR": str(self.dir),
             "NAOQI_HOME": str(self.naoqi_home),
             "TMPDIR": str(self.tmp),
+            "NAOQI_SIM_SERVICE_LOGS": str(self.service_logs),
             "NAOQI_SIM_POLL_INTERVAL": "0.05",
             "FAKE_QICLI_SERVICES": SERVICES,
             **extra,
@@ -541,6 +543,37 @@ def test_sequence_on_2_8(fakes):
     assert fakes.naoqi_bin("modules") == MODULES["2.8"]
     assert fakes.naoqi_bin("modules-dir") == f"{fakes.naoqi_home}/modules"
     assert fakes.naoqi_bin("port") == "9558"
+
+
+def test_2_8_relays_every_services_log_into_its_output(fakes):
+    """2.8's service manager writes each service's output to a file of its own: the entrypoint
+    follows each into the container's output (what `naoqi-sim logs` shows), this boot's only."""
+    fakes.service_logs.mkdir()
+    (fakes.service_logs / "system.Naoqi.log").write_text(
+        "[I] 1 2 an earlier boot: stale\n"
+    )
+    ep = Entrypoint(fakes, "2.8")
+    ep.wait_for_ready()
+    try:
+        naoqi_service = fakes.service_logs / "system.Naoqi.log"
+        naoqi_service.write_text(
+            '[I] 1 2 audio.alspeechrecognition: result: "hello", confidence 0.8000\n'
+        )
+        dialog = fakes.service_logs / "dialog.ALDialog.log"  # a file that appears later
+        dialog.write_text("[I] 1 2 Dialog: Human: hello\n")
+        with naoqi_service.open("a") as f:  # and a line added to a followed file
+            f.write("[I] 1 2 audio.alspeechrecognition: listening OFF: paused\n")
+        end = time.time() + 5
+        while "listening OFF: paused" not in ep.output() or "Human: hello" not in (
+            ep.output()
+        ):
+            assert time.time() < end, ep.output()
+            time.sleep(0.05)
+    finally:
+        ep.stop()
+    out = ep.output()
+    assert 'audio.alspeechrecognition: result: "hello", confidence 0.8000' in out
+    assert "stale" not in out
 
 
 def test_polls_until_naoqi_answers(fakes):

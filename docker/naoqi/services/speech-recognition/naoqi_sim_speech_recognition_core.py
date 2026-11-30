@@ -80,6 +80,14 @@ def _stderr(msg):
     sys.stderr.write("[naoqi_sim_speech_recognition] %s\n" % msg)
 
 
+def _quiet(msg):
+    pass
+
+
+# NAOqi's log category for the listening's story, a NAO's own (its "listening ON" lines)
+LOG_CATEGORY = "audio.alspeechrecognition"
+
+
 # --- the engine ----------------------------------------------------------------------------
 
 class Engine(object):
@@ -257,10 +265,13 @@ class Recognition(object):
     feedback: a `Feedback`; it plays and lights by itself on 2.1 only (on 2.8 a NAO's
     signs-and-feedback application calls the hidden methods that drive it).
     dialog(): ALDialog's proxy, None while it is not registered.
-    installed: the installed speech languages, in NAOqi's names."""
+    installed: the installed speech languages, in NAOqi's names.
+    log(message): what went wrong (a warning in NAOqi's log).
+    report(message): the listening's story, one line each: listening on and off, speech
+    detected, each utterance's result with its confidence (an info in NAOqi's log)."""
 
     def __init__(self, version, memory, engine, listen, unlisten, feedback, dialog,
-                 installed=LANGUAGES, log=_stderr, start=True):
+                 installed=LANGUAGES, log=_stderr, report=_quiet, start=True):
         self.version = version
         self.memory = memory
         self.engine = engine
@@ -269,6 +280,7 @@ class Recognition(object):
         self.feedback = feedback
         self._dialog = dialog
         self._log = log
+        self._report = report
         self.languages = [l for l in installed if l in LANGUAGES]
         self.language = self.languages[0] if self.languages else ""
         self.own_feedback = version == "2.1"
@@ -297,6 +309,8 @@ class Recognition(object):
         self._accept_after = 0.0
         self._accepting = False
         self._session = (VOCABULARY_GRAMMAR, False, False)
+        self._listened_for = ""  # the session's phrases, for the log
+        self._phrase_count = 0
         self._queue = queue.Queue()
         self._applied = threading.Condition(threading.Lock())
         self._requested = 0
@@ -630,6 +644,7 @@ class Recognition(object):
             self._stop_listening()
         elif want and self.phase == "listen" and self._dirty:
             self._open_session()
+            self._report("listening for " + self._listened_for)
 
     def _open_session(self):
         with self._lock:
@@ -642,10 +657,15 @@ class Recognition(object):
             if reply is not None and reply.get("dropped"):
                 self._log("%d phrases the engine cannot hear, for example %r" % (
                     len(reply["dropped"]), reply["dropped"][:3]))
-        self._log("listening for %d phrases (%s)" % (len(phrases), name or "no grammar"))
+        self._phrase_count = len(phrases)
+        self._listened_for = "%d phrase%s in %s (%s%s%s)" % (
+            len(phrases), "" if len(phrases) == 1 else "s", self.language,
+            name or "no grammar", ", word spotting" if spotting else "",
+            ", for ALDialog" if dialog else "")
 
     def _start_listening(self):
         self._open_session()
+        self._report("listening ON: " + self._listened_for)
         bip = self.own_feedback and self.audio_expression
         if bip:
             self.feedback.begin_bip()
@@ -663,6 +683,8 @@ class Recognition(object):
 
     def _stop_listening(self):
         unsubscribed = not self.subscribers
+        self._report("listening OFF: %s" % (
+            "no subscriber" if unsubscribed else "paused" if self.paused else "no language"))
         self._accepting = False
         self._epoch += 1
         self.phase = "idle"
@@ -693,6 +715,7 @@ class Recognition(object):
             return
         if (reply.get("speech") or reply.get("final")) and self.phase == "listen":
             self.phase = "speech"
+            self._report("speech detected")
             self._raise("SpeechDetected", 1)
             self._raise(STATUS, "SpeechDetected")
         if reply.get("final"):
@@ -708,11 +731,13 @@ class Recognition(object):
         if self.own_feedback and self.audio_expression:
             self.feedback.end_bip()
         self._raise(NAME + "/ActiveListening", False)
+        self._report("listening OFF: end of utterance")
         name, dialog, spotting = self._session
         phrase = final.get("phrase") or ""
         if self.own_feedback and self.visual_expression:
             self.feedback.heard(bool(phrase))
         latency = round((time.time() - ended) * 1000.0)
+        self._report(self._result_line(final, name, dialog))
         if phrase:
             confidence = float(final.get("confidence", 0.0))
             words = phrase.replace(grammar.GARBAGE, " ").split()
@@ -736,6 +761,41 @@ class Recognition(object):
             self._start_listening()
         else:
             self._stop_listening()
+
+    def _result_line(self, final, name, dialog):
+        """An utterance's result for the log: the phrase and its confidence, what was said around
+        it, and, for the dialog, whether its threshold lets it through; or what the engine heard
+        that is none of the phrases."""
+        phrase = " ".join((final.get("phrase") or "").replace(grammar.GARBAGE, " ").split())
+        said = " ".join((final.get("text") or "").split())
+        if not phrase:
+            if not said:
+                return "no result: no words in the speech"
+            return 'no result: heard "%s", not one of the %d phrase%s' % (
+                said, self._phrase_count, "" if self._phrase_count == 1 else "s")
+        confidence = float(final.get("confidence", 0.0))
+        line = 'result: "%s"' % phrase
+        if said and said != phrase:
+            line += ' in "%s"' % said
+        line += ", confidence %.4f, grammar %s" % (confidence, name or "none")
+        if dialog:
+            threshold = self._dialog_threshold()
+            if threshold is None:
+                line += ", to ALDialog"
+            elif confidence < threshold:
+                line += ", under ALDialog's threshold %.2f: not understood" % threshold
+            else:
+                line += ", to ALDialog (threshold %.2f)" % threshold
+        return line
+
+    def _dialog_threshold(self):
+        dialog = self._dialog()
+        if dialog is None:
+            return None
+        try:
+            return float(dialog.getASRConfidenceThreshold())
+        except Exception:
+            return None
 
     def _to_dialog(self, text, confidence, name, words):
         """The result to the dialog: its callback returns once its answer has been said, so

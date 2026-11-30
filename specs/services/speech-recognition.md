@@ -21,7 +21,7 @@ tests:
 
 **Status:** Implemented
 
-Design settled Nov 21, 2026, from a survey with recording modules on both images, a throwaway engine on real audio, and measurements on a real NAO 2.1 (2.1.4.13, French). Built by [plans/202611211500_speech-recognition.md](../../plans/202611211500_speech-recognition.md).
+Design settled Nov 21, 2026, from a survey with recording modules on both images, a throwaway engine on real audio, and measurements on a real NAO 2.1 (2.1.4.13, French). Built by [plans/202611211500_speech-recognition.md](../../plans/202611211500_speech-recognition.md); its log in NAOqi's by [plans/202611301733_speech-recognition-log.md](../../plans/202611301733_speech-recognition-log.md).
 
 ## Purpose
 
@@ -108,7 +108,14 @@ The front microphone at 16 kHz, from our `ALAudioDevice` ([audio-device.md](audi
 - An `ALModule` on 2.1 (`naoqi_sim_speech_recognition_almodule.py`), a `@qi.multiThreaded()` qi service on 2.8 (`naoqi_sim_speech_recognition_qiservice.py`, which also registers `_AsrCompiler1`), thin shells over `naoqi_sim_speech_recognition_core.py` (the listening, the statuses, the engine client) and `naoqi_sim_speech_recognition_grammar.py` (the dialog's grammar reader and the phrase expansion), both tested by the fast tier on the host with fakes ([service-replacement.md](../container/service-replacement.md), "Object model per version").
 - **2.1 binds its hidden methods by hand**: the Python `ALModule` binds no method whose name starts with `_` (measured), so the shell binds each one itself.
 - **Loaded first**, before the dialog looks for the name; `ADDED` names it, so the entrypoint checks it answers ([container.md](../container/container.md), "Entrypoint"). No C++ front: nobody stops it by task id.
-- Calls, phrase lists (their sizes) and results are logged as JSON lines, `/home/nao/speech_recognition.jsonl`.
+- **NAOqi's log tells the listening, as a NAO's does.** A real NAO 2.1 logs at info, in NAOqi's own log, `audio.alspeechrecognition: ***** listening ON *****` and `listening OFF`, and after each utterance a table of its result: the phrase, its confidence, the rule (measured Nov 21, 2026: `|   0    | 0.4681 |   bonjour [modifiable_grammar#alternatives]`, a result the dialog then dropped under its 0.5). The module logs the same story under the same category, one line each, at info, so `naoqi-sim logs`, `qicli log-view` and Choregraphe's log viewer show it:
+  - `listening ON: 12421 phrases in English (BNFwelcomeEnglish, for ALDialog)`, the phrases, the language, the grammar, `word spotting` when on; `listening for …` when the phrases change while listening;
+  - `speech detected` when an utterance starts;
+  - `listening OFF:` and why: `end of utterance`, `paused`, `no subscriber`, `no language`;
+  - each utterance's result: `result: "bonjour", confidence 0.4681, grammar BNFwelcomeFrench`, with ` in "<what was said>"` when word spotting found the phrase inside it, and, when the dialog listens, `under ALDialog's threshold 0.50: not understood` or `to ALDialog (threshold 0.50)` (the threshold is `ALDialog.getASRConfidenceThreshold()`, asked at each result);
+  - an utterance that is none of the phrases: `no result: heard "<the engine's words>", not one of the 12421 phrases`, or `no result: no words in the speech`. A NAO never logs this (its recogniser always returns its closest phrase, with a low confidence); it is the sim's own line, and what tells a person testing a dialog whether they were misheard or said something the dialog does not have.
+- What goes wrong (the engine unreachable and back, phrases the engine has no words for, a context without a grammar, a failed callback) is logged under the same category at warning.
+- Calls (with their arguments and results), the listening's lines above and the warnings are also logged as JSON lines, `/home/nao/speech_recognition.jsonl`.
 
 ### Tests
 

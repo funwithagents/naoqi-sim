@@ -24,14 +24,46 @@ LAST="ALPanoramaCompass ALAnimatedSpeech ALDialog ALAutonomousLife"
 # ALModularity registers (specs/services/perception-stubs.md, "The tracking processes").
 KEPT="_ALFastPersonTracking _ALFindPersonHead"
 # Before NAOqi starts, so the robot packages it starts at boot find NAOqi on 127.0.0.1:9559.
+# 2.8's service manager writes each service's output (NAOqi's log lines included) to a file of its
+# own: naoqi-service's, where our modules run, is system.Naoqi.log; the dialog's, Life's, every
+# package's, theirs. The entrypoint follows them into the container's output, so `naoqi-sim logs`
+# shows the whole of NAOqi's log, as on 2.1 where it is all naoqi-bin's (specs/container/container.md).
+SERVICE_LOGS=${NAOQI_SIM_SERVICE_LOGS:-/home/nao/.local/share/PackageManager/logs}
+
+# clear_service_logs: the files of an earlier boot (the image's verification) go, so that every file
+# followed is this boot's, from its first line.
+clear_service_logs() {
+  mkdir -p "$SERVICE_LOGS" && rm -f "$SERVICE_LOGS"/*.log "$SERVICE_LOGS"/*.log.old
+}
+
+# relay_service_logs: each *.log in the folder followed from its first line as soon as it appears,
+# by name (a service that restarts renames its file to .old and starts a new one), while NAOqi runs.
+relay_service_logs() {
+  (
+    followed=" "
+    while kill -0 "$NAOQI_PID" 2>/dev/null; do
+      for f in "$SERVICE_LOGS"/*.log; do
+        [ -e "$f" ] || continue
+        case "$followed" in *" $f "*) continue ;; esac
+        followed="$followed$f "
+        tail -n +1 -F "$f" 2>/dev/null &
+      done
+      sleep "${NAOQI_SIM_POLL_INTERVAL:-1}"
+    done
+    kill $(jobs -p) 2>/dev/null
+  ) &
+}
+
 loopback_to_naoqi 9558
 robot_model v6  # a NAO V6 unless the config names another robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "modularityperception:naoqi_sim_perception_sources"
 export NAOQI_SIM_MODULARITY_PROGRAMS="$NAOQI_HOME/share/naoqi/vision/mds/peopleperception_sources.mds"
 export NAOQI_SIM_PYTHON_MODULES="$MODULES" NAOQI_SIM_MODULES_DIR="$NAOQI_HOME/modules"
 export NAOQI_SIM_INTERNAL_PORT=9558  # inherited by naoqi-service, where our modules read it
+clear_service_logs
 start_naoqi tcp://127.0.0.1:9558 \
   --qi-listen-url tcp://127.0.0.1:9558 --autoload-file "$AUTOLOAD" "$@"
+relay_service_logs
 wait_for_naoqi ALLauncher ALPythonBridge $LAST
 check_answer replaced $REPLACED
 check_answer added $ADDED

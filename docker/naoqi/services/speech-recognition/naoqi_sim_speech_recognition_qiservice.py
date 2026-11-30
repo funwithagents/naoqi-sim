@@ -21,8 +21,21 @@ _session = qi.Session()
 _session.connect(_url)
 
 
+# NAOqi's own log, a NAO's category: `qicli log-view`, Choregraphe's log viewer, `naoqi-sim logs`
+NAOQI_LOG = qi.Logger(core.LOG_CATEGORY)
+
+
 def _log(message):
+    """What went wrong: the JSON lines and a warning in NAOqi's log."""
     LOG(message=message)
+    NAOQI_LOG.warning(core.native(message))
+
+
+def _report(message):
+    """The listening's story (on, off, each result and its confidence): the JSON lines and an
+    info in NAOqi's log."""
+    LOG(report=message)
+    NAOQI_LOG.info(core.native(message))
 
 
 class _Memory(object):
@@ -94,6 +107,7 @@ class ALSpeechRecognitionService(object):
             _dialog,
             installed=installed,
             log=_log,
+            report=_report,
         )
         self.state.service = core.NAME
         core.write_source_key(memory.insertData)

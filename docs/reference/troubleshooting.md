@@ -47,5 +47,9 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 - **The first start with a new language is slow**: its voice and its recognition model are downloaded (tens of seconds; Swedish's model is 290 MB), once.
 - **Closing the window does not stop the robot.** Ctrl-C in the terminal does.
 - **The robot hears itself**, as a NAO does: with `--mic` and loudspeakers, what it says comes back through your microphone too. Use a headset if the dialog reacts to its own voice.
+- **The dialog does not answer what you said.** The speech recognition logs what it heard, as a NAO's does: `naoqi-sim logs -f | grep alspeechrecognition`. Each sentence gives one line:
+  - `result: "hello robot", confidence 0.4200, grammar BNFwelcomeEnglish, under ALDialog's threshold 0.50: not understood`: it heard one of the dialog's phrases, but too unsure for the dialog. Say it again more clearly, or closer to the microphone.
+  - `no result: heard "hello robots", not one of the 1204 phrases`: what you said is not in any active topic (or was misheard as something that isn't).
+  - No line at all: it was not listening. Look for `listening ON` / `listening OFF` and the reason (`paused`, `no subscriber`).
 
 Something else: [open an issue](https://github.com/funwithagents/naoqi-sim/issues) with the command you ran, the message, and the output of `naoqi-sim status` and `naoqi-sim logs --tail 200`.

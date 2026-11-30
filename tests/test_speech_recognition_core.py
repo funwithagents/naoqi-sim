@@ -108,6 +108,10 @@ class Dialog:
         self.answering = threading.Event()
         self.released = threading.Event()
         self.released.set()
+        self.threshold = 0.5
+
+    def getASRConfidenceThreshold(self):
+        return self.threshold
 
     def wordsRecognizedCallback(self, value, words):
         self.trace.add(("dialog", "words", value, words))
@@ -132,6 +136,7 @@ class Rig:
         self.dialog = Dialog(self.trace)
         self.callback: Callable | None = None
         self.listened = threading.Event()
+        self.reports: list[str] = []  # the lines for NAOqi's log
         self.rec = core.Recognition(
             version,
             Memory(self.trace),
@@ -142,6 +147,7 @@ class Rig:
             lambda: self.dialog,
             installed=installed,
             log=lambda msg: None,
+            report=self.reports.append,
         )
 
     def _listen(self, callback):
@@ -268,6 +274,115 @@ def test_word_spotting_marks_both_sides_and_names_its_grammar(rig):
         "WordRecognizedAndGrammar",
         ["<...> yes <...>", 0.5, "modifiable_grammar_wordspotting"],
     ) in r.since(m)
+
+
+def listening_again(r: Rig, mark: int):
+    r.trace.wait(
+        lambda items: ("ALSpeechRecognition/Status", "ListenOn") in items[mark:]
+    )
+
+
+def test_the_log_tells_the_listening_and_each_result_with_its_confidence(rig):
+    r = rig("2.1")
+    r.rec.set_vocabulary(["yes", "no"], False)
+    r.rec.subscribe("Test")
+    m = r.mark()
+    r.hear(SPEECH, final("yes", 0.4681))
+    listening_again(r, m)
+    assert r.reports == [
+        "listening ON: 2 phrases in English (modifiable_grammar)",
+        "speech detected",
+        "listening OFF: end of utterance",
+        'result: "yes", confidence 0.4681, grammar modifiable_grammar',
+        "listening ON: 2 phrases in English (modifiable_grammar)",
+    ]
+
+
+def test_the_log_tells_what_was_heard_when_it_is_none_of_the_phrases(rig):
+    r = rig("2.8")
+    r.rec.set_vocabulary(["yes"], False)
+    r.rec.subscribe("Test")
+    m = r.mark()
+    rejected = {"phrase": "", "confidence": 0.0, "text": "yes please"}
+    r.hear(SPEECH, {"speech": False, "final": rejected})
+    listening_again(r, m)
+    m = r.mark()
+    r.hear(SPEECH, {"speech": False, "final": {"phrase": "", "text": ""}})
+    listening_again(r, m)
+    results = [line for line in r.reports if line.startswith("no result")]
+    assert results == [
+        'no result: heard "yes please", not one of the 1 phrase',
+        "no result: no words in the speech",
+    ]
+
+
+def test_the_log_shows_a_spotted_phrase_in_what_was_said(rig):
+    r = rig("2.1")
+    r.rec.set_vocabulary(["yes"], True)
+    r.rec.subscribe("Test")
+    m = r.mark()
+    spotted = {"phrase": "yes", "confidence": 0.61, "text": "oh yes please"}
+    r.hear({"speech": False, "final": spotted})
+    listening_again(r, m)
+    assert r.reports[0] == (
+        "listening ON: 1 phrase in English "
+        "(modifiable_grammar_wordspotting, word spotting)"
+    )
+    assert (
+        'result: "yes" in "oh yes please", confidence 0.6100, '
+        "grammar modifiable_grammar_wordspotting"
+    ) in r.reports
+
+
+def test_the_log_says_when_the_dialogs_threshold_drops_a_result(rig, tmp_path: Path):
+    """The case a person testing a dialog needs: the phrase was heard, too unsure for it."""
+    r = rig("2.1")
+    bnf, lcf = tmp_path / "BNFtestEnglish.bnf", tmp_path / "BNFtestEnglish.lcf"
+    bnf.write_text(BNF)
+    r.rec.compile(str(bnf), str(lcf), "English")
+    r.rec.add_context(str(lcf), "BNFtestEnglish")
+    r.rec.add_word_list_to_slot("BNFtestEnglish", "robotname", ["nao"])
+    r.rec.activate_rule("BNFtestEnglish", "start")
+    r.rec.activate_rule("BNFtestEnglish", "other trig")
+    r.rec.subscribe("ALDialogWordRecognized", 30, 0.0)
+    for confidence in (0.42, 0.8):
+        m = r.mark()
+        r.hear(SPEECH, final("goodbye", confidence))
+        listening_again(r, m)
+    assert r.reports[0] == (
+        "listening ON: 1 phrase in English (BNFtestEnglish, for ALDialog)"
+    )
+    results = [line for line in r.reports if line.startswith("result")]
+    assert results == [
+        (
+            'result: "goodbye", confidence 0.4200, grammar BNFtestEnglish, '
+            "under ALDialog's threshold 0.50: not understood"
+        ),
+        (
+            'result: "goodbye", confidence 0.8000, grammar BNFtestEnglish, '
+            "to ALDialog (threshold 0.50)"
+        ),
+    ]
+
+
+def test_the_log_says_why_listening_stops(rig):
+    r = rig("2.1")
+    r.rec.set_vocabulary(["yes"], False)
+    r.rec.subscribe("Test")
+    r.rec.pause(True)
+    r.rec.pause(False)
+    r.rec.set_language("French")  # while listening: a new session, logged as such
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and r.engine.sessions[-1][0] != "French":
+        time.sleep(0.02)
+    r.rec.unsubscribe("Test")
+    assert r.reports == [
+        "listening ON: 1 phrase in English (modifiable_grammar)",
+        "listening OFF: paused",
+        "listening ON: 1 phrase in English (modifiable_grammar)",
+        "listening for 1 phrase in French (modifiable_grammar)",
+        "listening OFF: no subscriber",
+    ]
 
 
 def test_unsubscribe_resets_the_words_and_stops_running(rig):
