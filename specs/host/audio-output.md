@@ -84,6 +84,7 @@ class AudioSink(Protocol):
   | `WavSink(path)` | Writes the mix as 48 kHz stereo 16-bit WAV, the runs one after the other; `close()` finishes the file (`NaoqiSim.stop()` calls it) | `"record"` |
   | `MemorySink()` | Keeps each stream as a `Playback(stream, rate, channels, pcm, started_at, ended_at, interrupted)` and each run of the mix as a `Playback` with `stream="mix"`; `playbacks` (the streams), `mixes`, `wait_for(predicate, timeout)` over the streams | Tests, passed as `NaoqiSim(config, sink=MemorySink())` |
 
+- **The device's buffer** (`device_latency()`): as short as it can be and still hold the ticks it is fed. PortAudio's `"low"` on Linux and Windows (Windows not measured) (its `"high"` buffered seconds on PulseAudio, measured on CI); `"high"` on macOS, where `"low"` is 7 ms, less than a tick: the device ran dry between two ticks on 247 writes out of 250, heard as a crackle, and played 5 s of mix in 5.67 s, so the sounds that follow a sentence by the clock landed on its end. `"high"` there is 54 ms and never ran dry (measured Nov 30, 2026 on a MacBook's loudspeakers). `DevicePlayer` counts the ticks PortAudio says it wrote to a dry device, and warns once when they are more than a tenth of a run. That default is one measurement per platform, not a guarantee for every device, so the config can name the buffer: `audio_output.latency` ([config.md](../runtime/config.md)), `"auto"` (the default above), `"low"`, `"high"` or seconds, given to `DevicePlayer(latency=...)`; the warning names it.
 - `AudioOutput(sink)` takes one sink. A `NaoqiSim` builds it from its `sink=` argument or the config's `audio_output` block ([api.md](../runtime/api.md), "Construction").
 - The live tier runs its `NaoqiSim` with a `MemorySink` and asserts on the playbacks.
 
@@ -110,7 +111,7 @@ What the robot plays can be heard by something else than the sink: the audio inp
 
 - `AudioOutput.listeners`: callables `listener(chunk, rate, channels, at)`, called with each tick of the mix as it is fed to the sink (always 48000 Hz, 2 channels), `at` being when the tick is due to play (`time.monotonic()`, the start of its pacing slot); an empty chunk says a stop of every stream cut the mix at `at`. A `NaoqiSim` whose audio input is `fake` registers the fake source.
 - Called on the mixer's thread, after the sink's `feed`; a listener that raises is logged and does not stop the mix.
-- The device sink opens its stream at low latency (`latency="low"`), so the sound leaves the loudspeaker about when `at` says.
+- The device sink opens its stream with a short buffer, so the sound leaves the loudspeaker about when `at` says ("The device's buffer", above).
 
 ## Open questions
 

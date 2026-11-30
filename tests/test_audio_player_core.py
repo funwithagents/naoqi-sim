@@ -111,25 +111,42 @@ def test_set_volume_changes_a_playing_sound(player, output, tmp_path):
     assert mix[-int(0.1 * MIX_RATE)].tolist() == [250, 250]
 
 
-@pytest.fixture
-def sndfile_convert(monkeypatch, tmp_path):
-    """A stand-in for the suite's sndfile-convert: it 'decodes' an .ogg to a known WAV and, as
-    libsndfile does, refuses an MP3."""
-    decoded = write_wav(tmp_path / "decoded.wav", 0.3, rate=48000, channels=2)
-    script = tmp_path / "sndfile-convert"
-    script.write_text(
-        f"#!{sys.executable}\n"
-        "import shutil, sys\n"
-        "src, dst = sys.argv[2], sys.argv[3]\n"
-        "if src.endswith('.mp3'):\n"
-        "    print('File contains data in an unknown format.'); sys.exit(1)\n"
-        f"shutil.copy({decoded!r}, dst)\n"
-    )
+def stand_in(tmp_path: Path, name: str, body: str) -> str:
+    script = tmp_path / name
+    script.write_text(f"#!{sys.executable}\nimport shutil, sys\n{body}")
     script.chmod(0o755)
-    monkeypatch.setattr(core, "SNDFILE_CONVERT", str(script))
+    return str(script)
 
 
-def test_an_ogg_is_decoded_by_libsndfile(player, output, tmp_path, sndfile_convert):
+@pytest.fixture
+def converters(monkeypatch, tmp_path):
+    """Stand-ins for the suite's sndfile-convert and the image's mpg123: libsndfile 'decodes'
+    an .ogg and refuses the rest as libsndfile does; mpg123 'decodes' an .mp3, writes a WAV
+    with no frame for a file it finds nothing in (.txt), and fails on anything else."""
+    ogg = write_wav(tmp_path / "decoded-ogg.wav", 0.3, rate=48000, channels=2)
+    mp3 = write_wav(tmp_path / "decoded-mp3.wav", 0.5, rate=44100, channels=1)
+    empty = write_wav(tmp_path / "decoded-empty.wav", 0.0)
+    sndfile = stand_in(
+        tmp_path,
+        "sndfile-convert",
+        "src, dst = sys.argv[2], sys.argv[3]\n"
+        "if not src.endswith('.ogg'):\n"
+        "    print('File contains data in an unknown format.'); sys.exit(1)\n"
+        f"shutil.copy({ogg!r}, dst)\n",
+    )
+    mpg123 = stand_in(
+        tmp_path,
+        "mpg123",
+        "dst, src = sys.argv[3], sys.argv[4]\n"
+        f"if src.endswith('.mp3'): shutil.copy({mp3!r}, dst)\n"
+        f"elif src.endswith('.txt'): shutil.copy({empty!r}, dst)\n"
+        "else: sys.exit(1)\n",
+    )
+    monkeypatch.setattr(core, "SNDFILE_CONVERT", sndfile)
+    monkeypatch.setattr(core, "MPG123", mpg123)
+
+
+def test_an_ogg_is_decoded_by_libsndfile(player, output, tmp_path, converters):
     sink, _ = output
     ogg = tmp_path / "hey.ogg"
     ogg.write_bytes(b"OggS not really")
@@ -141,11 +158,37 @@ def test_an_ogg_is_decoded_by_libsndfile(player, output, tmp_path, sndfile_conve
     assert p.duration_s == pytest.approx(0.3)
 
 
-def test_an_mp3_is_refused_with_libsndfile_s_message(player, tmp_path, sndfile_convert):
+def test_an_mp3_is_decoded_by_mpg123_as_a_nao_plays_it(
+    player, output, tmp_path, converters
+):
+    sink, _ = output
+    mp3 = tmp_path / "song.mp3"
+    mp3.write_bytes(b"ID3 not really")
+    play(player, 4, str(mp3))
+    wait_done(player, 4)
+
+    [p] = sink.playbacks
+    assert (p.rate, p.channels) == (44100, 1)
+    assert p.duration_s == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("name", ["notes.txt", "data.bin"])
+def test_a_file_neither_decoder_reads_is_refused_with_libsndfile_s_message(
+    player, tmp_path, converters, name
+):
+    """mpg123 failing, or finding no frame in it, alike."""
+    junk = tmp_path / name
+    junk.write_bytes(b"not a sound")
+    with pytest.raises(core.PlayerError, match="unknown format"):
+        play(player, 5, str(junk))
+
+
+def test_without_mpg123_an_mp3_is_refused(player, tmp_path, converters, monkeypatch):
+    monkeypatch.setattr(core, "MPG123", str(tmp_path / "no-such-mpg123"))
     mp3 = tmp_path / "song.mp3"
     mp3.write_bytes(b"ID3 not really")
     with pytest.raises(core.PlayerError, match="unknown format"):
-        play(player, 4, str(mp3))
+        play(player, 6, str(mp3))
 
 
 def test_a_missing_file_is_refused(player):

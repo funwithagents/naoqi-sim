@@ -24,7 +24,7 @@ tests:
 
 ## Purpose
 
-`ALAudioPlayer` plays sound files on a NAO: Choregraphe's Play Sound box and every box that embeds it, scripts, and the sound set behind animated speech's `^runSound`/`^startSound`. On the desktop NAOqi it cannot play anything in Docker, so naoqi-sim replaces it ([service-replacement.md](../container/service-replacement.md), "Replacing a built-in") with a module that behaves like a NAO's: files and speech play at once, mixed by the audio output ([audio-output.md](../host/audio-output.md), "Mixing"), with per-task volume and pan, `stop(id)`, loops and sound sets.
+`ALAudioPlayer` plays sound files on a NAO: Choregraphe's Play Sound box and every box that embeds it (the music of a NAO's dance applications), scripts, and the sound set behind animated speech's `^runSound`/`^startSound`. On the desktop NAOqi it cannot play anything in Docker, so naoqi-sim replaces it ([service-replacement.md](../container/service-replacement.md), "Replacing a built-in") with a module that behaves like a NAO's: files and speech play at once, mixed by the audio output ([audio-output.md](../host/audio-output.md), "Mixing"), with per-task volume and pan, `stop(id)`, loops and sound sets.
 
 The aim is a NAO's architecture, not only its API. On a NAO, `ALAudioPlayer` and `ALTextToSpeech` are two clients of the robot's sound server, which mixes every stream into the one stereo output of the ear loudspeakers, and the microphones hear that mix. In naoqi-sim the replacement and the `tts` engine are the clients, and the audio output plays the sound server.
 
@@ -68,11 +68,12 @@ Choregraphe's Play Sound box starts a sound with `id = player.post.playFileFromP
 - **Long calls as a kind and parameters.** The front starts a play in the core with `start(id, kind, params)`: `kind` is `file`, `loaded`, `soundset` or `sine`, and `params` the call's arguments as a JSON object (`path`, `position`, `volume`, `pan`, `loop`, `id`, `set`, `file`, `frequency`, `gain`, `duration`), so every overload crosses with the same three typed arguments; then `waitDone(id, 20)` and `stopCall(id)` as the speech front does. The `Core` wrapper both fronts use (ALProxy on 2.1, a qi object on 2.8) is the shared `docker/naoqi/services/naoqi_sim_front_core.h`.
 - **Ids.** Loaded files and blocking calls get ids from the core, from 1 000 000, above any task id the broker hands out; `getLoadedFilesIds` returns them as strings, as documented. `stopCall`, `pause`, `goTo`, `getCurrentPosition`, `getFileLength`, `setVolume` and `getVolume` take a task id or a loaded file's id. `play(id)` of a paused loaded file resumes it, and that call waits for the same playback.
 
-### Formats: the suite's own decoder
+### Formats: the suite's own decoder, and mpg123 for MP3
 
-- Aldebaran's docs say it: *"On a virtual robot, ALAudioPlayer can play OGG and WAV files but not MP3."* A robot decodes with GStreamer and libsndfile; the desktop suites ship libsndfile only.
-- The replacement decodes with that same library, libsndfile 1.0.25 (OGG/Vorbis, FLAC, WAV), already in both images under `/opt/naoqi/lib`, through the suite's `sndfile-convert`. Measured on Oct 12, 2026: `hey6.ogg` from the `animations` package (48 kHz stereo) decodes on 2.1 and 2.8; an MP3 is refused ("unknown format").
-- A 16-bit PCM WAV is read directly (Python's `wave`); everything else goes through `sndfile-convert -pcm16` to a temporary WAV. An MP3 raises with libsndfile's message ("unknown format"), as on a virtual robot. No ffmpeg, sox or other decoder is added to the images.
+- A NAO plays WAV, OGG and MP3: its `ALAudioPlayer` decodes with GStreamer 0.10, whose MP3 decoders the robot carries, and libsndfile (seen on a real NAO 2.1, Nov 30, 2026), and its applications' music is often an MP3 (six of a NAO 2.1's twenty-odd applications: Eagle Dance, Get Lucky, Electro Swing, Soft Robot, Wheels on the Bus, and the soccer demonstration's popup sound). The desktop suites ship libsndfile only, which is why Aldebaran's docs say *"On a virtual robot, ALAudioPlayer can play OGG and WAV files but not MP3."* naoqi-sim plays them, as a NAO does (decided Nov 30, 2026: until then an MP3 was refused as on a virtual robot, and those applications danced in silence).
+- The replacement decodes with the suite's libsndfile 1.0.25 (OGG/Vorbis, FLAC, WAV), already in both images under `/opt/naoqi/lib`, through the suite's `sndfile-convert`. Measured on Oct 12, 2026: `hey6.ogg` from the `animations` package (48 kHz stereo) decodes on 2.1 and 2.8.
+- **MP3 through mpg123**, the Ubuntu package of each image's base (LGPL-2.1, installed when the image is built on the user's machine, never distributed; [_overview.md](../_overview.md), "Licensing"), run as its own program with the system's libraries (not the suite's): one small decoder rather than a NAO's GStreamer with its MP3 plugins, for the same sound.
+- A 16-bit PCM WAV is read directly (Python's `wave`); everything else goes through `sndfile-convert -pcm16` to a temporary WAV, and what libsndfile refuses through `mpg123 -w` to that WAV. A file neither reads (mpg123 failing, or finding no frame in it) raises with libsndfile's message ("unknown format"). No other decoder is added (no ffmpeg, no sox, no GStreamer).
 
 ### Sound sets
 
@@ -89,7 +90,7 @@ Choregraphe's Play Sound box starts a sound with `id = player.post.playFileFromP
 
 The fast tier tests the module's core on the host, as for the speech and audio device cores; the live tier runs on 2.1 and 2.8 with a `MemorySink`:
 
-- `playFile` blocks for the file's duration and its PCM reaches the sink, for WAV and OGG; an MP3 raises.
+- `playFile` blocks for the file's duration and its PCM reaches the sink, for WAV, OGG and MP3 (a tone of our own, `tests-e2e/sounds/`); a file that is no sound raises.
 - Volume and pan scale the left and right channels as asked; `setVolume` and `setMasterVolume` change a stream while it plays.
 - `playFileInLoop` keeps playing until `stop(id)`; `stopAll` stops every sound and not the speech.
 - `loadFile`/`play`/`pause`/`goTo`/`getCurrentPosition`/`getFileLength` on a loaded file.

@@ -17,6 +17,11 @@ from typing import Any, Literal, Self, get_args
 NaoqiVersion = Literal["2.1", "2.8"]
 RobotType = Literal["nao"]
 AudioOutputMode = Literal["play", "silent", "record"]
+AUDIO_LATENCIES = (
+    "auto",
+    "low",
+    "high",
+)  # audio_output.latency, besides a number of seconds
 AudioInputSource = Literal["none", "mic", "fake"]
 MonoPolicy = Literal["duplicate", "silence"]
 VideoInputSource = Literal["none", "render", "webcam"]
@@ -126,6 +131,10 @@ def _as_int(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ConfigError(f"must be an integer, got {value!r}")
     return value
+
+
+def _as_latency(value: Any) -> str | float:
+    return value if isinstance(value, str) else _as_number(value)
 
 
 def _as_path(value: Any) -> Path | None:
@@ -396,15 +405,35 @@ class AudioOutputSettings(_Loaders):
 
     mode: AudioOutputMode = "play"
     record: Path | None = None  # WAV file, required by "record"
+    # The output device's buffer ("play"): "auto" (the platform's, audio_output.device_latency),
+    # PortAudio's "low" or "high", or seconds
+    latency: str | float = "auto"
 
     def __post_init__(self) -> None:
         _check_choice(self.mode, AudioOutputMode, "mode")
+        named = isinstance(self.latency, str) and self.latency in AUDIO_LATENCIES
+        seconds = (
+            isinstance(self.latency, int | float)
+            and not isinstance(self.latency, bool)
+            and self.latency > 0
+        )
+        if not (named or seconds):
+            raise ConfigError(
+                f"must be one of {', '.join(map(repr, AUDIO_LATENCIES))} or a number of "
+                f"seconds above 0, got {self.latency!r}",
+                key="latency",
+            )
         if self.mode == "record" and self.record is None:
             raise ConfigError("is required by mode 'record'", key="record")
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
-        return _parse_block(cls, data, path, {"mode": _as_str, "record": _as_path})
+        return _parse_block(
+            cls,
+            data,
+            path,
+            {"mode": _as_str, "record": _as_path, "latency": _as_latency},
+        )
 
     def _relative_to(self, directory: Path) -> Self:
         return replace(self, record=_relative(self.record, directory))

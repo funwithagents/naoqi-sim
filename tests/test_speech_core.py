@@ -106,6 +106,20 @@ def test_parse_drops_ignored_tags():
     ]
 
 
+def test_parse_never_speaks_a_tag_it_does_not_know():
+    """The 2.1 dialog ends an answer with \\last\\, and topics carry \\style\\ and \\eos\\: a NAO's
+    voice reads none of them, nor the punctuation left alone after one."""
+    items, rate, pitch = core.parse(
+        "\\style=joyful\\ It is 12 54 \\last\\  . \\eos=1\\ \\vct=120\\ Ça va ?", {}
+    )
+
+    assert items == [
+        {"type": "text", "text": "It is 12 54"},
+        {"type": "text", "text": "Ça va ?"},
+    ]
+    assert (rate, pitch) == (100, 120)  # the tags it knows still act
+
+
 def test_rate_and_pitch_apply_to_the_call_and_carry_over():
     state: dict = {}
     _, rate, pitch = core.parse("\\rspd=80\\slow \\vct=120\\high", state)

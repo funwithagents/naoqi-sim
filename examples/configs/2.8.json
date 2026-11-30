@@ -19,7 +19,8 @@
   },
   "audio_output": {
     "mode": "play",
-    "record": null
+    "record": null,
+    "latency": "auto"
   },
   "audio_input": {
     "source": "mic",

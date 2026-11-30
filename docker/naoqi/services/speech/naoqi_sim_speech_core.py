@@ -58,7 +58,10 @@ def installed_languages(spec):
 # and say(text, language) accept (specs/services/speech.md, "Language").
 LANGUAGES = installed_languages(os.environ.get("NAOQI_SIM_LANGUAGES", ""))
 
-_TAG = re.compile(r"\\(pau|rspd|vct|mrk|mrkpause|vol|emph|bound|readmode|rst|tn)(?:=([^\\]*))?\\", re.I)
+# Any tag, \\name\\ or \\name=value\\: a NAO's voice never reads one aloud. The dialog ends its answers
+# with \\last\\, and topics carry \\style=...\\ and \\eos=...\\ (specs/services/speech.md, "Tags").
+_TAG = re.compile(r"\\([a-z]+)(?:=([^\\]*))?\\", re.I)
+_SPOKEN = re.compile(r"\w", re.U)  # a letter or a digit: what makes a piece of text worth a voice
 
 
 def parse(text, state):
@@ -70,7 +73,8 @@ def parse(text, state):
 
     def flush(seg):
         seg = seg.strip()
-        if seg:
+        # punctuation or a stray backslash left alone between two tags is not spoken
+        if seg and (_SPOKEN.search(seg) or any(ord(c) > 127 for c in seg)):
             items.append({"type": "text", "text": seg})
 
     for m in _TAG.finditer(text):
@@ -87,7 +91,7 @@ def parse(text, state):
             pitch = float(val or 100)
         elif tag == "rst":
             rate, pitch = 100, 100
-        # vol, emph, bound, readmode, tn: ignored in v1
+        # every other tag (vol, emph, bound, readmode, tn, style, eos, last, ...): dropped
     flush(text[pos:])
     state["rspd"], state["vct"] = rate, pitch
     return items, rate, pitch

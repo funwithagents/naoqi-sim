@@ -23,7 +23,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
     "stiffness_on": false,
     "life_on": false
   },
-  "audio_output": { "mode": "play", "record": null },
+  "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
   "video_input": {
     "top": { "source": "none", "fps": 15, "device": 0 },
@@ -80,6 +80,7 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a
 |---|---|---|---|
 | `mode` | `"play"`, `"silent"`, `"record"` | `"play"` | On your loudspeaker, nowhere, or into a WAV file |
 | `record` | A file path | `null` | The WAV file, required by `"record"`; relative to the config file |
+| `latency` | `"auto"`, `"low"`, `"high"`, or seconds | `"auto"` | The output device's buffer in `"play"` mode. Leave it unless the robot's voice crackles (naoqi-sim then logs that the device ran dry): try `"high"`, or a number such as `0.05` |
 
 ## `audio_input`: the robot's microphones
 

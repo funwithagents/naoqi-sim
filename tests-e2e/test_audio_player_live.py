@@ -3,12 +3,15 @@ core and the host audio output's mixer together (specs/services/audio-player.md)
 and, for the boxes' pattern, from inside NAOqi as Choregraphe runs a box."""
 
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 from support import box
 
 from naoqi_sim.audio_output import RATE as MIX_RATE
+
+TONE_MP3 = Path(__file__).parent / "sounds" / "tone-440hz-1s.mp3"  # README.md
 
 LONG = (
     "This is a long sentence the robot says while a sound plays, and it goes on and on so "
@@ -27,7 +30,7 @@ def write(name, seconds, level, rate=16000):
 def run():
     write("one-second.wav", 1.0, 3000)
     write("three-seconds.wav", 3.0, 3000)
-    open("/tmp/naoqi-sim-test/song.mp3", "wb").write(b"ID3" + b"\\0" * 1024)
+    open("/tmp/naoqi-sim-test/junk.mp3", "wb").write(b"ID3" + b"\\0" * 1024)
     found = None
     for root in ("/home/nao/.local/share/PackageManager/apps", "/opt/naoqi/share/naoqi/apps",
                  "/opt/aldebaran/share/naoqi/apps"):
@@ -44,10 +47,12 @@ def run():
 @pytest.fixture(scope="module")
 def files(nao):
     out = nao.run_in_naoqi(FILES)
+    nao.container.copy_in(TONE_MP3, "/tmp/naoqi-sim-test/tone.mp3")
     return {
         "wav": "/tmp/naoqi-sim-test/one-second.wav",
         "long": "/tmp/naoqi-sim-test/three-seconds.wav",
-        "mp3": "/tmp/naoqi-sim-test/song.mp3",
+        "mp3": "/tmp/naoqi-sim-test/tone.mp3",
+        "junk": "/tmp/naoqi-sim-test/junk.mp3",
         "ogg": out["ogg"],
     }
 
@@ -91,9 +96,24 @@ def test_the_robot_s_own_ogg_plays(nao, files):
     assert p.duration_s == pytest.approx(0.534, abs=0.01)
 
 
-def test_an_mp3_is_refused_as_on_a_virtual_robot(nao, files):
+def test_an_mp3_plays_as_on_a_nao(nao, files):
+    """A NAO plays MP3s (its apps' music); the suite's libsndfile cannot read one, mpg123 does."""
+    mark = time.monotonic()
+    nao.service("ALAudioPlayer").playFile(files["mp3"])
+    p = sound(nao, mark)
+
+    assert (p.rate, p.channels) == (44100, 1)
+    assert p.duration_s == pytest.approx(1.0, abs=0.06)  # the encoder's padding
+    pcm = np.frombuffer(p.pcm, "<i2").astype(np.float32)
+    spectrum = np.abs(np.fft.rfft(pcm))
+    assert np.fft.rfftfreq(len(pcm), 1 / 44100)[spectrum.argmax()] == pytest.approx(
+        440, abs=5
+    )
+
+
+def test_a_file_that_is_no_sound_is_refused(nao, files):
     with pytest.raises(RuntimeError, match="(?i)format"):
-        nao.service("ALAudioPlayer").playFile(files["mp3"])
+        nao.service("ALAudioPlayer").playFile(files["junk"])
 
 
 def test_volume_and_pan_reach_the_mix(nao, files):

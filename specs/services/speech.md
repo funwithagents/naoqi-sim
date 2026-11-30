@@ -84,7 +84,7 @@ Only a C++ `ALModule` serves `post`/`pCall`, `wait(id)`, `stop(id)` and `isRunni
 - **Tags** (`naoqi_sim_speech_core.parse`):
   - `\pau=N\` becomes a pause item; `\mrk=N\` and `\mrkpause=N\` become mark items.
   - `\rspd=N\` and `\vct=N\` set rate and pitch; `\rst\` resets both to 100.
-  - `\vol`, `\emph`, `\bound`, `\readmode`, `\tn` are ignored.
+  - **Every other tag is dropped, never spoken**: `\vol`, `\emph`, `\bound`, `\readmode`, `\tn`, and any `\name\` or `\name=value\` the module does not know. The 2.1 dialog ends its answers with `\last\` (measured Nov 30, 2026 with a NAO 2.1's dialog content: `It is 12 54 \last\  .`), and its topics carry `\style=...\` and `\eos=...\`; until then the voice read them aloud. A real NAO 2.1 says nothing for them (measured Nov 30, 2026: a sentence with `\style=joyful\` and `\last\` added took 2.28 s, 2.56 s without). A piece of text left with no letter or digit (the `.` after `\last\`) is not sent to the engine.
   - Rate and pitch apply to the whole call (the value in force at the end of the text) and carry over to later calls, like NAOqi's.
 - **Parameters**:
   - `setParameter("speed"|"defaultVoiceSpeed", N)` sets the rate (percent).

@@ -499,12 +499,14 @@ class FakeStream:
         self.kwargs = kwargs
         self.calls: list[str] = []
         self.written = b""
+        self.dry = False
 
     def start(self):
         self.calls.append("start")
 
     def write(self, data):
         self.written += data
+        return self.dry  # PortAudio's answer: the device had run out before this write
 
     def stop(self):
         self.calls.append("stop")
@@ -546,12 +548,38 @@ def test_device_player_plays_each_run_and_cuts_on_interruption(fake_sounddevice)
         finished.kwargs["samplerate"] == MIX_RATE and finished.kwargs["channels"] == 2
     )
     assert finished.kwargs["device"] == 3 and finished.kwargs["dtype"] == "int16"
-    assert (
-        finished.kwargs["latency"] == "low"
-    )  # heard about when it is due, as on a NAO
+    assert finished.kwargs["latency"] == audio_output.DEVICE_LATENCY
     assert finished.written == b"abcd"
     assert finished.calls == ["start", "stop", "close"]  # drained
     assert cut.calls == ["start", "abort", "close"]  # cut at once
+
+
+def test_the_device_buffer_holds_a_tick_on_macos():
+    """macOS's "low" is shorter than a tick: the device ran dry between two (a crackle)."""
+    assert audio_output.device_latency("darwin") == "high"
+    assert audio_output.device_latency("linux") == "low"
+
+
+def test_the_device_buffer_is_the_callers_when_given(fake_sounddevice):
+    player = DevicePlayer(latency=0.05)
+    player.begin(MIX_RATE, 2)
+    player.end(False)
+
+    assert fake_sounddevice[0].kwargs["latency"] == 0.05
+
+
+def test_a_device_that_runs_dry_is_reported_once(fake_sounddevice, caplog):
+    player = DevicePlayer()
+    with caplog.at_level("WARNING", logger="naoqi_sim.audio_output"):
+        for dry in (False, True, True):  # a healthy run, then two starved ones
+            player.begin(MIX_RATE, 2)
+            fake_sounddevice[-1].dry = dry
+            for _ in range(10):
+                player.feed(b"ab")
+            player.end(False)
+
+    reports = [r.getMessage() for r in caplog.records if "ran dry" in r.getMessage()]
+    assert len(reports) == 1 and "10 times in 10 ticks" in reports[0]
 
 
 def test_a_muted_device_player_plays_silence_of_the_same_length(fake_sounddevice):
