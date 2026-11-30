@@ -362,12 +362,18 @@ def test_the_stubs_answer_the_extractor_api_without_detecting(nao):
 
 
 def test_the_hidden_methods_a_nao_has_answer(nao):
-    """A NAO's ALPeoplePerception has hidden methods its user sessions call (_matchInLTM every
-    3 s while a person is there, on 2.1); 2.1's Python modules bind them by hand."""
+    """A NAO's ALPeoplePerception has hidden methods its user sessions call to identify a person
+    (2.1's Python modules bind them by hand), and answers them as a NAO does: someone new gets a
+    mid-term entry, and what is stored in the long-term memory is matched."""
     people = nao.service("ALPeoplePerception")
-    assert people._matchInLTM(1) == -1  # no long-term memory: nobody matched
-    assert people._storeInLTM(1, 1) is True
-    assert people._getLTMContent() == []
+    pid = 9999  # nobody an earlier test saw
+    assert people._matchInLTM(pid) == -1  # never stored
+    assert people._matchInDatabaseNoCreate(pid) == -1
+    entry = people._matchInDatabase(pid)  # someone new gets an entry, as on a NAO
+    assert entry > 0 and people._matchInDatabase(pid) == entry
+    assert people._storeInLTM(entry, 77) is True
+    assert people._matchInLTM(pid) == 77 and 77 in people._getLTMContent()
+    assert people._removeFromLTM(77) is True
     people._setDetectionMode(1)
     assert people._getDetectionMode() == 1
     face = nao.service("ALFaceDetection")

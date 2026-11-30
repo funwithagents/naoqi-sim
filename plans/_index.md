@@ -64,6 +64,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202611301400_dialog-audio-fixes.md](202611301400_dialog-audio-fixes.md) | The voice no longer reads a tag it does not know (the 2.1 dialog's `\last\`, the topics' `\style` and `\eos`); the output device's buffer holds a tick on macOS, where `"low"` crackled and played late; a starved device is reported; MP3s played through mpg123, as a NAO plays its dances' music; the recognition listening again after a switch to French (non-ASCII words on 2.1); the perception modules' hidden methods bound on 2.1 (`_matchInLTM`) | Done |
 | [202611301600_english-voice-jenny.md](202611301600_english-voice-jenny.md) | The English voice becomes `en_GB-jenny_dioco-medium` (chosen by ear, Jenny's own terms: commercial use permitted, credited as "Jenny (Dioco)" in the README), in the engine, its image and the spec (implements [tts-engine.md](../specs/container/tts-engine.md)) | Done |
 | [202611301830_robot-name.md](202611301830_robot-name.md) | The robot's name in the config (`robot.name`, `--robot-name`, `nao` by default), the NAOqi container's hostname, where the dialog reads it: it was the container's random id | Done |
+| [202611301930_people-memories.md](202611301930_people-memories.md) | `ALPeoplePerception`'s mid-term and long-term memories for Life's user sessions, answered as a NAO's (someone new gets an entry): a person was left anonymous and retried every 3 s with an error | Done |
 
 ## Status legend
 
