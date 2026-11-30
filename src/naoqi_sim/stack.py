@@ -100,6 +100,8 @@ def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
         # Which robot the NAOqi runs: the entrypoint picks the suite's model file from them.
         "NAOQI_SIM_ROBOT_TYPE": config.robot.type or "",
         "NAOQI_SIM_ROBOT_VERSION": config.robot.version or "",
+        # The robot's name: the NAOqi container's hostname, where the dialog reads it.
+        "NAOQI_SIM_ROBOT_NAME": config.robot.name,
         "NAOQI_SIM_PERCEPTION_URL": docker_images.PERCEPTION_URL
         if config.perception.enabled
         else "",

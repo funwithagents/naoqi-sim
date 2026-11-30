@@ -19,6 +19,7 @@ import io
 import json
 import logging
 import socketserver
+import sys
 import threading
 import time
 import wave
@@ -41,6 +42,21 @@ JOIN_S = (
 QUEUE_S = 0.2  # what a stream may buffer ahead of the mix: the socket paces the sender
 RESYNC_S = 0.2  # how far behind its schedule the mixer still catches up
 DEFAULT_STREAM = "default"
+
+
+def device_latency(platform: str = sys.platform) -> str:
+    """The device's own buffer, as PortAudio names it: as short as it can be and still hold the
+    ticks it is fed, so the robot's voice leaves the loudspeaker about when it is due. "low" is
+    that on Linux (its "high" buffered seconds on PulseAudio, measured on CI); on macOS "low" is
+    7 ms, less than a tick, and the device ran dry between two ticks (a crackle, and the mix
+    played 13% slow), where "high" is 54 ms and never does (measured Nov 30, 2026)."""
+    return "high" if platform == "darwin" else "low"
+
+
+DEVICE_LATENCY = device_latency()
+DRY_SHARE = (
+    0.1  # a run with more of its ticks than this fed to a dry device is reported
+)
 
 
 class AudioSink(Protocol):
@@ -74,10 +90,17 @@ class DevicePlayer:
     does not change and nothing before the sink notices (specs/host/audio-output.md, "Muting
     the loudspeakers")."""
 
-    def __init__(self, device: int | str | None = None):
+    def __init__(
+        self, device: int | str | None = None, latency: str | float | None = None
+    ):
         self.device = device
+        # PortAudio's "low" or "high", or seconds; None: the platform's (device_latency)
+        self.latency = DEVICE_LATENCY if latency is None else latency
         self.muted = False
         self._stream: Any = None
+        self._fed = 0  # this run's ticks, and those the device was dry for
+        self._dry = 0
+        self._dry_reported = False
 
     def begin(self, rate: int, channels: int) -> None:
         import sounddevice as sd
@@ -88,21 +111,32 @@ class DevicePlayer:
             dtype="int16",
             blocksize=0,
             device=self.device,
-            # The device's own buffer as short as it allows, so the robot's voice leaves the
-            # loudspeaker about when it is due (PulseAudio buffered seconds at sounddevice's
-            # default "high" latency, measured on CI).
-            latency="low",
+            latency=self.latency,
         )
         self._stream.start()
+        self._fed = self._dry = 0
 
     def feed(self, chunk: bytes) -> None:
         if self._stream is not None:
-            self._stream.write(bytes(len(chunk)) if self.muted else chunk)
+            # True when the device had nothing left to play before this write: a hole in the sound
+            dry = self._stream.write(bytes(len(chunk)) if self.muted else chunk)
+            self._fed += 1
+            self._dry += bool(dry)
 
     def end(self, interrupted: bool) -> None:
         stream, self._stream = self._stream, None
         if stream is None:
             return
+        if self._dry > DRY_SHARE * self._fed and not self._dry_reported:
+            self._dry_reported = True  # once: every run of such a device would say it
+            log.warning(
+                "audio output: the output device ran dry %d times in %d ticks (latency %r): "
+                'the sound crackles and plays late; try audio_output.latency "high", or a '
+                "number of seconds",
+                self._dry,
+                self._fed,
+                self.latency,
+            )
         try:
             # A cut mix stops at once; a finished one plays out what is queued.
             if interrupted:

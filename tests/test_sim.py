@@ -835,3 +835,21 @@ def test_the_microphone_mute_from_python_switches_the_device_off(
 
     asyncio.run(scenario())
     assert streams[1].calls == ["start", "stop", "close"]
+
+
+def test_the_output_device_buffer_comes_from_the_config():
+    """`audio_output.latency`: the platform's own unless the config names one."""
+    from naoqi_sim import audio_output
+    from naoqi_sim.sim import _sink_for
+
+    def player(**block) -> DevicePlayer:
+        config = NaoqiSimConfig.from_dict(
+            {"naoqi": {"version": "2.1"}, "audio_output": block}
+        )
+        sink = _sink_for(config)
+        assert isinstance(sink, DevicePlayer)
+        return sink
+
+    assert player().latency == audio_output.DEVICE_LATENCY
+    assert player(latency="high").latency == "high"
+    assert player(latency=0.05).latency == 0.05

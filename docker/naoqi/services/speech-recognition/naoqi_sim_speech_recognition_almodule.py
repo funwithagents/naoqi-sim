@@ -5,6 +5,7 @@ taken in-process from our ALAudioDevice (specs/services/speech-recognition.md)."
 import os
 import sys
 
+import qi
 from naoqi import ALModule, ALProxy
 
 import naoqi_sim_audio_device_almodule as audio_device
@@ -13,6 +14,21 @@ import naoqi_sim_speech_recognition_core as core
 
 LOG = ext.JsonLog("/home/nao/speech_recognition.jsonl", "naoqi_sim_speech_recognition_almodule")
 METHODS = core.methods("2.1")
+# NAOqi's own log, a NAO's category: `qicli log-view`, Choregraphe's log viewer, `naoqi-sim logs`
+NAOQI_LOG = qi.Logger(core.LOG_CATEGORY)
+
+
+def _log(message):
+    """What went wrong: the JSON lines and a warning in NAOqi's log."""
+    LOG(message=message)
+    NAOQI_LOG.warning(core.native(message))
+
+
+def _report(message):
+    """The listening's story (on, off, each result and its confidence): the JSON lines and an
+    info in NAOqi's log."""
+    LOG(report=message)
+    NAOQI_LOG.info(core.native(message))
 
 
 class _Memory(object):
@@ -62,13 +78,14 @@ class ALSpeechRecognitionModule(ALModule):
         self.state = core.Recognition(
             "2.1",
             _Memory(memory),
-            core.Engine(log=self._log) if core.ENGINE_URL else None,
+            core.Engine(log=_log) if core.ENGINE_URL else None,
             lambda callback: _audio_device().listen(core.NAME, 16000, 3, callback),
             lambda: _audio_device().unlisten(core.NAME),
-            core.Feedback(_Lazy("ALAudioPlayer"), _Lazy("ALLeds"), log=self._log),
+            core.Feedback(_Lazy("ALAudioPlayer"), _Lazy("ALLeds"), log=_log),
             _Lazy("ALDialog"),
             installed=installed,
-            log=self._log,
+            log=_log,
+            report=_report,
         )
         self.state.service = core.NAME
         # The ALModule binds no method whose name starts with "_", and subscribe's one-argument
@@ -83,9 +100,6 @@ class ALSpeechRecognitionModule(ALModule):
                     self.addParam("a%d" % i)
                 self._bindWithParam(name, method, n)
         core.write_source_key(memory.insertData)
-
-    def _log(self, message):
-        LOG(message=message)
 
     def _call(self, method, args):
         return ext.call(self.state, self.HANDLERS, method, args, LOG)

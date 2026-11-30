@@ -341,14 +341,30 @@ def test_the_table_serves_every_setting_and_the_hidden_methods():
         "maximumDetectionRangeChanged",
         1.0,
     )
-    assert (
-        s._getLTMContent() == []
-        and s._matchInDatabase(3) == -1
-        and s._removeAllFromLTM() is True
-    )
+    assert s._getLTMContent() == [] and s._removeAllFromLTM() is True
     s._setDetectionMode("fast")
     assert s._getDetectionMode() == "fast"
     assert "ALPeoplePerception" in s.whoami()
+
+
+def test_a_person_is_identified_as_a_nao_s_user_sessions_ask():
+    """Life's user sessions identify a person: long-term memory first, then the mid-term one,
+    which makes an entry for someone new, as a NAO's does. Answering "no match" there left the
+    person anonymous, retried every 3 s with an error in NAOqi's log."""
+    p = Rig().population
+    assert p.match_in_ltm(1) == -1  # never stored: not in the long-term memory
+    assert p.match_in_database(1, create=False) == -1  # new: no entry yet
+    entry = p.match_in_database(1)  # made
+    assert entry > 0
+    assert p.match_in_database(1) == entry  # the same person, the same entry
+    assert p.match_in_database(1, create=False) == entry
+    assert p.match_in_database(2) not in (-1, entry)  # someone else, their own entry
+    # stored in the long-term memory, they are matched there from then on
+    assert p.store_in_ltm(entry, 42) is True
+    assert p.match_in_ltm(1) == 42 and p.ltm_content() == [42]
+    assert p.store_in_ltm(999, 7) is False  # no such entry
+    assert p.remove_from_ltm(42) is True and p.match_in_ltm(1) == -1
+    assert p.remove_from_ltm(42) is False
 
 
 def test_the_last_subscriber_leaving_clears_the_population_as_a_nao_does():

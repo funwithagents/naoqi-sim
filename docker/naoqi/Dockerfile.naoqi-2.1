@@ -79,8 +79,12 @@ COPY --from=image-data animations.pkg /opt/naoqi/share/naoqi/apps/animations.pkg
 # Robot software in the image (specs/container/container.md): the robot's /usr/bin/python2 and python,
 # the suite's own interpreter (2.7.8, which its qi bindings are built for), its libraries known to the
 # linker after the system's, so it also starts with an empty environment, and the bindings (in
-# /opt/naoqi/lib on 2.1) on its path.
-RUN ln -s /opt/naoqi/bin/python2.orig /usr/bin/python2 && ln -s python2 /usr/bin/python \
+# /opt/naoqi/lib on 2.1) on its path. mpg123 (LGPL-2.1) decodes the MP3s a NAO plays and the suite's
+# libsndfile cannot read (specs/services/audio-player.md, "Formats").
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpg123 \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s /opt/naoqi/bin/python2.orig /usr/bin/python2 && ln -s python2 /usr/bin/python \
  && echo /opt/naoqi/lib > /etc/ld.so.conf.d/zz-naoqi.conf && ldconfig \
  && echo /opt/naoqi/lib > /opt/naoqi/lib/python2.7/site-packages/naoqi.pth
 

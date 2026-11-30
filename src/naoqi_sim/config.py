@@ -9,6 +9,7 @@ qi, nor naoqi_viewer, nor sounddevice.
 
 import json
 import math
+import re
 from collections.abc import Callable
 from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -17,6 +18,11 @@ from typing import Any, Literal, Self, get_args
 NaoqiVersion = Literal["2.1", "2.8"]
 RobotType = Literal["nao"]
 AudioOutputMode = Literal["play", "silent", "record"]
+AUDIO_LATENCIES = (
+    "auto",
+    "low",
+    "high",
+)  # audio_output.latency, besides a number of seconds
 AudioInputSource = Literal["none", "mic", "fake"]
 MonoPolicy = Literal["duplicate", "silence"]
 VideoInputSource = Literal["none", "render", "webcam"]
@@ -24,6 +30,9 @@ ViewerVariant = Literal["auto", "placeholder", "aldebaran"]
 RobotPosture = Literal["crouch", "stand", "sit"]
 
 MAX_FPS = 30  # a NAO camera's highest frame rate
+_ROBOT_NAME = re.compile(
+    r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+)  # a hostname's label
 
 # The robots each NAOqi version runs, as (type, version), its default first: the real pairs only
 # (a NAO V4 or V5 ran NAOqi 2.1, a NAO V6 runs 2.8), whatever model files a suite ships
@@ -126,6 +135,10 @@ def _as_int(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ConfigError(f"must be an integer, got {value!r}")
     return value
+
+
+def _as_latency(value: Any) -> str | float:
+    return value if isinstance(value, str) else _as_number(value)
 
 
 def _as_path(value: Any) -> Path | None:
@@ -285,10 +298,19 @@ class RobotSettings(_Loaders):
 
     type: RobotType | None = None
     version: str | None = None  # a NAO's: "v4", "v5", "v6"
+    # The robot's name, as a NAO's owner gives it: the NAOqi container's hostname, which is
+    # where the dialog reads it ("what's your name"); a new NAO is "nao"
+    name: str = "nao"
 
     def __post_init__(self) -> None:
         if self.type is not None:
             _check_choice(self.type, RobotType, "type")
+        if not isinstance(self.name, str) or not _ROBOT_NAME.fullmatch(self.name):
+            raise ConfigError(
+                "must be 1 to 63 letters, digits or hyphens, not starting or ending with a "
+                f"hyphen (it is the robot's hostname, as on a NAO), got {self.name!r}",
+                key="name",
+            )
 
     def for_naoqi(self, naoqi_version: str) -> "RobotSettings":
         """This robot with the NAOqi version's defaults filled in; a `ConfigError` when that
@@ -310,14 +332,16 @@ class RobotSettings(_Loaders):
                 + _robot_names(naoqi_version),
                 key="version",
             )
-        return RobotSettings(type=kind, version=version)  # type: ignore[arg-type]
+        return RobotSettings(type=kind, version=version, name=self.name)  # type: ignore[arg-type]
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
         def optional(value: Any) -> str | None:
             return None if value is None else _as_str(value)
 
-        return _parse_block(cls, data, path, {"type": optional, "version": optional})
+        return _parse_block(
+            cls, data, path, {"type": optional, "version": optional, "name": _as_str}
+        )
 
 
 @dataclass(frozen=True)
@@ -396,15 +420,35 @@ class AudioOutputSettings(_Loaders):
 
     mode: AudioOutputMode = "play"
     record: Path | None = None  # WAV file, required by "record"
+    # The output device's buffer ("play"): "auto" (the platform's, audio_output.device_latency),
+    # PortAudio's "low" or "high", or seconds
+    latency: str | float = "auto"
 
     def __post_init__(self) -> None:
         _check_choice(self.mode, AudioOutputMode, "mode")
+        named = isinstance(self.latency, str) and self.latency in AUDIO_LATENCIES
+        seconds = (
+            isinstance(self.latency, int | float)
+            and not isinstance(self.latency, bool)
+            and self.latency > 0
+        )
+        if not (named or seconds):
+            raise ConfigError(
+                f"must be one of {', '.join(map(repr, AUDIO_LATENCIES))} or a number of "
+                f"seconds above 0, got {self.latency!r}",
+                key="latency",
+            )
         if self.mode == "record" and self.record is None:
             raise ConfigError("is required by mode 'record'", key="record")
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
-        return _parse_block(cls, data, path, {"mode": _as_str, "record": _as_path})
+        return _parse_block(
+            cls,
+            data,
+            path,
+            {"mode": _as_str, "record": _as_path, "latency": _as_latency},
+        )
 
     def _relative_to(self, directory: Path) -> Self:
         return replace(self, record=_relative(self.record, directory))

@@ -86,8 +86,10 @@ COPY --from=image-data altactilegesture.pkg signs-and-feedback.pkg /opt/naoqi/sh
 # linker after the system's, so it also starts with an empty environment; a NAO 6's /data/home; and
 # iptables for the entrypoint's loopback redirect (127.0.0.1:9559 to NAOqi, as on a robot), runnable by
 # nao: a file capability (compose adds NET_ADMIN to the container) and a writable lock.
+# mpg123 (LGPL-2.1) decodes the MP3s a NAO plays and the suite's libsndfile cannot read
+# (specs/services/audio-player.md, "Formats").
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables libcap2-bin \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iptables libcap2-bin mpg123 \
  && rm -rf /var/lib/apt/lists/* \
  && setcap cap_net_admin,cap_net_raw+ep "$(readlink -f /sbin/iptables)" \
  && touch /run/xtables.lock && chmod 666 /run/xtables.lock \

@@ -15,7 +15,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 ```json
 {
   "naoqi": { "version": "2.8", "ready_timeout_s": 240 },
-  "robot": { "type": "nao", "version": "v6" },
+  "robot": { "type": "nao", "version": "v6", "name": "nao" },
   "setup": {
     "available_languages": ["English", "French"],
     "language": "English",
@@ -23,7 +23,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
     "stiffness_on": false,
     "life_on": false
   },
-  "audio_output": { "mode": "play", "record": null },
+  "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
   "video_input": {
     "top": { "source": "none", "fps": 15, "device": 0 },
@@ -57,6 +57,7 @@ A misspelt or unknown key, a wrong value or an impossible combination is refused
 |---|---|---|---|
 | `type` | `"nao"` | The NAOqi version's robot | The robot's type |
 | `version` | `"v4"`, `"v5"`, `"v6"` | `"v5"` on NAOqi 2.1, `"v6"` on 2.8 | The robot's version |
+| `name` | 1 to 63 letters, digits or hyphens | `"nao"` | The robot's name, as its owner gives it: what it answers to and says it is called in its dialog |
 
 Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a NAO V6. Any other pair is refused. The robot chosen is the model NAOqi loads, and what its `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say, as on a robot. On NAOqi 2.1, a V4 and a V5 have the same joints, limits and cameras; NAOqi reports another version and slightly different masses. The window draws the same NAO for all three.
 
@@ -80,6 +81,7 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a
 |---|---|---|---|
 | `mode` | `"play"`, `"silent"`, `"record"` | `"play"` | On your loudspeaker, nowhere, or into a WAV file |
 | `record` | A file path | `null` | The WAV file, required by `"record"`; relative to the config file |
+| `latency` | `"auto"`, `"low"`, `"high"`, or seconds | `"auto"` | The output device's buffer in `"play"` mode. Leave it unless the robot's voice crackles (naoqi-sim then logs that the device ran dry): try `"high"`, or a number such as `0.05` |
 
 ## `audio_input`: the robot's microphones
 

@@ -19,6 +19,7 @@ from naoqi_sim.config import SetupSettings
 
 SUBSCRIBER = "test_speech_recognition_live"
 STATUS = "ALSpeechRecognition/Status"
+LOG_CATEGORY = "audio.alspeechrecognition"  # NAOqi's log, a NAO's category
 # The methods a dialog calls on the module, hidden ones included (measured with a recording
 # module): a missing one stops the dialog without a word, so each must be there.
 DIALOG_CALLS = {
@@ -229,6 +230,7 @@ def test_a_spoken_phrase_is_recognised_with_a_naos_events(nao, asr, events, sent
 def test_a_sentence_outside_the_vocabulary_gives_no_word(nao, asr, events, sentences):
     with listening(asr, ["hello robot", "what time is it"]):
         mark = events.mark()
+        since = f"{time.time() - 1:.0f}"
         say_to_the_robot(nao, sentences, "the weather is nice today")
         events.wait(
             mark,
@@ -238,6 +240,10 @@ def test_a_sentence_outside_the_vocabulary_gives_no_word(nao, asr, events, sente
         time.sleep(1.0)
         assert events.words(mark) == []
         assert "SpeechDetected" in events.since(mark, STATUS)
+        # NAOqi's log says what was heard, which is none of the phrases
+        assert f"{LOG_CATEGORY}: no result: heard " in nao.container.logs(since), (
+            "the rejected utterance in NAOqi's log"
+        )
 
 
 def test_word_spotting_finds_a_phrase_inside_a_sentence(nao, asr, events, sentences):
@@ -354,6 +360,7 @@ def test_a_hand_loaded_dialog_topic_answers_a_spoken_sentence(
         try:
             time.sleep(2.0)  # the dialog gives the recognition its phrases
             mark = events.mark()
+            since = f"{time.time() - 1:.0f}"
             say_to_the_robot(nao, sentences, "hello robot")
             events.wait(
                 mark,
@@ -375,6 +382,18 @@ def test_a_hand_loaded_dialog_topic_answers_a_spoken_sentence(
                 what="listening again",
             )
             assert [p for p, _ in events.words(mark)] == ["hello robot"]
+            # NAOqi's log tells the listening and the result, with its confidence and the
+            # dialog's threshold, as a NAO's own log does
+            log = nao.container.logs(since)
+            assert f"{LOG_CATEGORY}: listening ON: " in log
+            assert f"{LOG_CATEGORY}: listening OFF: end of utterance" in log
+            results = [
+                line
+                for line in log.splitlines()
+                if f'{LOG_CATEGORY}: result: "hello robot", confidence ' in line
+            ]
+            assert results, "the result in NAOqi's log"
+            assert "to ALDialog (threshold " in results[-1], results[-1]
         finally:
             dialog.unsubscribe(SUBSCRIBER)
             dialog.deactivateTopic(topic)

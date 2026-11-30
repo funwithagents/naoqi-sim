@@ -22,8 +22,7 @@ class ALFaceDetectionModule(ALModule):
         memory = ALProxy("ALMemory")
         self.detector = core.Detector(lambda: ALProxy("ALVideoDevice"), lambda: ALProxy("ALMotion"), core.Engine(), log=LOG)
         self.module = core.FaceModule(self.detector, memory.insertData, memory.raiseEvent, "2.1", LOG)
-        for method, arity in ext.overloads(core.METHODS):  # subscribe(name)
-            self.BIND_PYTHON(name, method, arity)
+        ext.bind(self, name, core.METHODS)  # subscribe(name), the hidden methods
         core.write_source_key(memory.insertData)
         self.detector.start()
 

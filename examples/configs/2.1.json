@@ -5,7 +5,8 @@
   },
   "robot": {
     "type": "nao",
-    "version": "v5"
+    "version": "v5",
+    "name": "nao"
   },
   "setup": {
     "available_languages": [
@@ -19,7 +20,8 @@
   },
   "audio_output": {
     "mode": "play",
-    "record": null
+    "record": null,
+    "latency": "auto"
   },
   "audio_input": {
     "source": "mic",

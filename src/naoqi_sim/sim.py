@@ -51,7 +51,9 @@ def _sink_for(config: NaoqiSimConfig) -> AudioSink:
         return WavSink(settings.record)
     if settings.mode == "silent":
         return NullSink()
-    return DevicePlayer()
+    return DevicePlayer(
+        latency=None if settings.latency == "auto" else settings.latency
+    )
 
 
 class NaoqiSim:

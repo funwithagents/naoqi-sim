@@ -29,9 +29,9 @@ This config is the **host-level** description. The container keeps its own inter
 ```json
 {
   "naoqi": { "version": "2.1", "ready_timeout_s": 240 },
-  "robot": { "type": "nao", "version": "v5" },
+  "robot": { "type": "nao", "version": "v5", "name": "nao" },
   "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false },
-  "audio_output": { "mode": "play", "record": null },
+  "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
   "video_input": { "top": { "source": "none", "fps": 15, "device": 0 }, "bottom": { "source": "none", "fps": 15, "device": 0 } },
   "viewer": { "headless": true, "scene": "empty", "variant": "auto", "cameras_display": false, "people_display": false },
@@ -74,6 +74,8 @@ class RobotSettings:
     type: RobotType | None = None
     # a NAO's: "v4" | "v5" | "v6"; None takes the NAOqi version's default for that type
     version: str | None = None
+    # the robot's name, its owner's choice: the NAOqi container's hostname
+    name: str = "nao"
 
 
 @dataclass
@@ -105,6 +107,8 @@ class AudioOutputSettings:
     mode: AudioOutputMode = "play"
     # WAV file, required by "record"
     record: Path | None = None
+    # the output device's buffer: "auto" | "low" | "high" | seconds
+    latency: str | float = "auto"
 
 
 @dataclass
@@ -185,7 +189,7 @@ class ControlsSettings:
 - **`robot.language` is the robot's language at boot**: its speech, its recognition and its dialog, on both versions (measured Nov 25, 2026 with French, and by the French run of the Life scenario: [autonomous-life.md](../container/autonomous-life.md), "Tests"). `NaoqiSim.start()` passes the available languages to the containers with it first (`NAOQI_SIM_LANGUAGES`).
 - **A config that names only its NAOqi version is valid and useful, and needs no extra**: that version's default robot ("The robot"), crouched with its stiffness off and Life off, with speech on the host loudspeaker, no window, and no video or audio input (each `NaoqiSim/*/Source` key stays `none`). What a person usually turns on (the window, the webcam, the microphone, the controls) is one option each on the command line ([cli.md](cli.md), "The robot options").
 - **Three blocks say what the robot is**: `naoqi` the NAOqi it runs, `robot` which robot that is, `setup` how it is set up once ready (its language packs and language, its posture, stiffness and Life). Until Nov 27, 2026 one `robot` block held what `setup` holds now: a file with `robot.posture` or `robot.language` fails at load with an unknown key, naming it.
-- The `audio_output` block picks the audio output's sink when the caller passes none ([audio-output.md](../host/audio-output.md), "Audio sinks"; [api.md](api.md)): `play` a `DevicePlayer`, `silent` a `NullSink`, `record` a `WavSink`. A sink passed in code (`MemorySink` in tests) wins over the block.
+- The `audio_output` block picks the audio output's sink when the caller passes none ([audio-output.md](../host/audio-output.md), "Audio sinks"; [api.md](api.md)): `play` a `DevicePlayer`, `silent` a `NullSink`, `record` a `WavSink`. A sink passed in code (`MemorySink` in tests) wins over the block. `audio_output.latency` is the `DevicePlayer`'s buffer ([audio-output.md](../host/audio-output.md), "The device's buffer"): `"auto"`, the platform's own, PortAudio's `"low"` or `"high"`, or a number of seconds above 0; anything else is refused. It applies to `play` only.
 - Paths (`audio_output.record`, and `viewer.scene` when it ends in `.xml`) are resolved relative to the config file when loaded with `from_json_file`, and relative to the working directory otherwise.
 
 ### The robot
@@ -203,6 +207,7 @@ class ControlsSettings:
 - **What the choice changes**: the model file NAOqi loads and the robot's ALMemory keys; between a NAO V4 and a V5 on 2.1, the versions `ALMotion` reports and a few masses, the joints, their limits and the cameras being the same ([container.md](../container/container.md), "The robot model"). The window shows naoqi-viewer's one NAO model whatever the robot ([viewer.md](../host/viewer.md), open questions).
 - **Made for a second robot type.** A Pepper on NAOqi 2.5 is one more row (`2.5`: `pepper`, its versions) and one more `RobotType`; the rules above do not change, and 2.8's row can take it too. What depends on the robot beyond its model (the touch sensors, the postures it can take, the stop gesture) is keyed on the NAOqi version today, which is the same thing while each version runs one type; it moves to this table with the second type.
 - `ROBOTS`, in `config.py`, is the table; the entrypoint maps a pair to its model file.
+- **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("bobby, what did I say") and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `bobby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`, so `ALSystem.robotName` does not answer it.
 
 ### Constructors and validation
 

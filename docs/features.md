@@ -19,7 +19,7 @@ naoqi-sim runs Aldebaran's own NAOqi, so most of what a NAO does is NAOqi itself
 |---|---|
 | **`ALTextToSpeech`** | A real voice on your loudspeaker, with a NAO's API, tags, events and timing; a child's voice in English and French. `ALAnimatedSpeech` and the Say boxes work on top of it, and stop as on a robot |
 | **Languages** | Thirteen: English, French, German, Dutch, Swedish, Spanish, Brazilian, Czech, Italian, Polish, Portuguese, Russian, Turkish. English and French are installed by default; the others are a config field, downloaded on first use |
-| **`ALAudioPlayer`** | Sound files (WAV, OGG), volume and pan, loops, sound sets, mixed with the voice |
+| **`ALAudioPlayer`** | Sound files (WAV, OGG, MP3), volume and pan, loops, sound sets, mixed with the voice |
 | **`ALAudioDevice`** | The robot's four microphones, fed from your microphone or from sounds a test plays; a module subscribes and receives the buffers as on a NAO. The robot hears its own voice, as a NAO does |
 | **`ALSpeechRecognition`** | Recognises what the microphones hear, in the thirteen languages, with a NAO's API and events; the dialog listens through it |
 

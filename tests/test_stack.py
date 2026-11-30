@@ -10,7 +10,7 @@ import time
 import pytest
 from ports import free_port
 
-from naoqi_sim import stack
+from naoqi_sim import files, stack
 from naoqi_sim.config import (
     NaoqiSettings,
     NaoqiSimConfig,
@@ -169,6 +169,22 @@ def test_the_robot_reaches_the_entrypoint_with_its_defaults_filled_in(
         NaoqiSimConfig(naoqi=NaoqiSettings(version=naoqi), robot=robot)
     )
     assert (env["NAOQI_SIM_ROBOT_TYPE"], env["NAOQI_SIM_ROBOT_VERSION"]) == runs
+
+
+def test_the_robot_s_name_reaches_compose_as_its_hostname():
+    """The dialog reads the robot's name from the NAOqi container's hostname (measured on 2.1)."""
+
+    def name(robot: RobotSettings) -> str:
+        return stack.compose_env(
+            NaoqiSimConfig(naoqi=NaoqiSettings(version="2.1"), robot=robot)
+        )["NAOQI_SIM_ROBOT_NAME"]
+
+    assert name(RobotSettings()) == "nao"  # a new NAO's
+    assert name(RobotSettings(name="bobby")) == "bobby"
+    compose = (files.RECIPES / "compose.yaml").read_text()
+    assert (
+        compose.count("hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}") == 2
+    )  # both NAOqi services
 
 
 def test_a_status_without_an_engines_key_reads_none(monkeypatch):

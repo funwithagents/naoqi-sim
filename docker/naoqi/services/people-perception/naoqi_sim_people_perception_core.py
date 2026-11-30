@@ -93,6 +93,13 @@ class Population(ext.Extractor):
         self.clock = clock
         self.people = {}  # id -> Person
         self.next_id = 1
+        # The memories a NAO matches people against, for its user sessions: the mid-term one (a
+        # person's id -> their entry) and the long-term one (an entry -> the id stored for it).
+        # Without face recognition a person is their own id: one who leaves and comes back is
+        # someone new, as an unrecognised face is on a NAO.
+        self.mtm = {}
+        self.next_mtm_id = 1
+        self.ltm = {}
         self.state_lock = threading.Lock()
         self.last_counts = None
         self.consumers = []  # modules built on the population: on_population([(id, robot xyz)])
@@ -282,6 +289,49 @@ class Population(ext.Extractor):
         self.signal("populationReset")
         self.log(method="resetPopulation", removed=ids)
 
+    # -- the memories (hidden methods; Life's user sessions identify a person with them) -------
+    def match_in_database(self, pid, create=True):
+        """_matchInDatabase: the person's mid-term entry, made if they have none, as a NAO's
+        ("if no match was found the current human will be added"); -1 for no person id.
+        _matchInDatabaseNoCreate: the entry, or -1."""
+        pid = int(pid)
+        with self.state_lock:
+            if pid not in self.mtm:
+                if not create or pid < 0:
+                    return -1
+                self.mtm[pid] = self.next_mtm_id
+                self.next_mtm_id += 1
+            return self.mtm[pid]
+
+    def match_in_ltm(self, pid):
+        """_matchInLTM: the long-term id stored for the person's entry, or -1 (not matched)."""
+        with self.state_lock:
+            return self.ltm.get(self.mtm.get(int(pid)), -1)
+
+    def store_in_ltm(self, mtm_id, ltm_id):
+        """_storeInLTM(mtmId, ltmId): false for an entry the mid-term memory does not have."""
+        with self.state_lock:
+            if int(mtm_id) not in self.mtm.values():
+                return False
+            self.ltm[int(mtm_id)] = int(ltm_id)
+            return True
+
+    def remove_from_ltm(self, ltm_id):
+        with self.state_lock:
+            entries = [m for m, l in self.ltm.items() if l == int(ltm_id)]
+            for m in entries:
+                del self.ltm[m]
+            return bool(entries)
+
+    def remove_all_from_ltm(self):
+        with self.state_lock:
+            self.ltm.clear()
+            return True
+
+    def ltm_content(self):
+        with self.state_lock:
+            return sorted(set(self.ltm.values()))
+
     def set_maximum_detection_range(self, value):
         self.set("MaximumDetectionRange", float(value))
         self.raise_event(PREFIX + "MaximumDetectionRangeUpdated", float(value))
@@ -314,12 +364,12 @@ METHODS = ext.GENERICS + [
     ("_setMaximumColorDistance", 1, {}, ext.setter("_MaximumColorDistance")),
     ("_getTimeBeforeMTMPruning", 0, {}, ext.getter("_TimeBeforeMTMPruning")),
     ("_setTimeBeforeMTMPruning", 1, {}, ext.setter("_TimeBeforeMTMPruning")),
-    ("_getLTMContent", 0, {}, ext.const([])),
-    ("_matchInDatabase", 1, {}, ext.const(-1)),
-    ("_matchInDatabaseNoCreate", 1, {}, ext.const(-1)),
-    ("_matchInLTM", 1, {}, ext.const(-1)),
-    ("_storeInLTM", 1, {}, ext.const(True)),
-    ("_removeFromLTM", 1, {}, ext.const(True)),
-    ("_removeAllFromLTM", 0, {}, ext.const(True)),
+    ("_getLTMContent", 0, {}, lambda s: s.ltm_content()),
+    ("_matchInDatabase", 1, {}, lambda s, pid: s.match_in_database(pid)),
+    ("_matchInDatabaseNoCreate", 1, {}, lambda s, pid: s.match_in_database(pid, create=False)),
+    ("_matchInLTM", 1, {}, lambda s, pid: s.match_in_ltm(pid)),
+    ("_storeInLTM", 2, {}, lambda s, mtm, ltm: s.store_in_ltm(mtm, ltm)),  # (mtmId, ltmId)
+    ("_removeFromLTM", 1, {}, lambda s, ltm: s.remove_from_ltm(ltm)),
+    ("_removeAllFromLTM", 0, {}, lambda s: s.remove_all_from_ltm()),
     ("whoami", 0, {}, lambda s: s.whoami()),
 ]

@@ -40,7 +40,7 @@ Installs Aldebaran's NAO meshes, so the window shows the real robot instead of p
 ## `run`
 
 ```
-naoqi-sim run --naoqi VERSION [--robot TYPE] [--robot-version VERSION]
+naoqi-sim run --naoqi VERSION [--robot TYPE] [--robot-version VERSION] [--robot-name NAME]
               [--viewer] [--webcam] [--mic] [--controls]
 naoqi-sim run --config FILE
 ```
@@ -52,6 +52,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 | `--naoqi VERSION` | The NAOqi version: `2.1` or `2.8`. Required | |
 | `--robot TYPE` | The robot: `nao`. Left out, the NAOqi version's robot | |
 | `--robot-version VERSION` | The robot's version: `v4`, `v5` or `v6`. Left out, `v5` on NAOqi 2.1 and `v6` on 2.8 | |
+| `--robot-name NAME` | The robot's name, which it answers to in its dialog. Left out, `nao` | |
 | `--viewer` | Opens the 3D window, with the two camera images and the people the robot perceives, and feeds both of the robot's cameras what they see in the scene | The `viewer` extra |
 | `--webcam` | Feeds the robot's top camera your default webcam. With `--viewer` the bottom camera still sees the scene; without, it is not fed | The `webcam` extra |
 | `--mic` | Lets the robot hear your default microphone | |

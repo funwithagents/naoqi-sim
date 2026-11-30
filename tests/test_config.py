@@ -98,7 +98,11 @@ def test_each_naoqi_version_has_a_default_robot_and_the_robots_it_runs(
     config = NaoqiSimConfig.from_dict(on(naoqi, robot=robot))
     assert (config.robot.type, config.robot.version) == runs
     # the config always names both, so its JSON does too and reads back equal
-    assert config.to_dict()["robot"] == {"type": runs[0], "version": runs[1]}
+    assert config.to_dict()["robot"] == {
+        "type": runs[0],
+        "version": runs[1],
+        "name": "nao",  # a new NAO's
+    }
     assert NaoqiSimConfig.from_dict(config.to_dict()) == config
 
 
@@ -187,7 +191,16 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
         # the robot block is which robot it is: its languages and state moved to `setup`
         ({"robot": {"language": "French"}}, "robot"),
         ({"robot": {"posture": "crouch"}}, "robot"),
+        # the robot's name is its hostname: one label
+        ({"robot": {"name": ""}}, "robot.name"),
+        ({"robot": {"name": "my robot"}}, "robot.name"),
+        ({"robot": {"name": "-nao"}}, "robot.name"),
+        ({"robot": {"name": "x" * 64}}, "robot.name"),
+        ({"robot": {"name": 7}}, "robot.name"),
         ({"audio_output": {"mode": "loud"}}, "audio_output.mode"),
+        ({"audio_output": {"latency": "tiny"}}, "audio_output.latency"),
+        ({"audio_output": {"latency": 0}}, "audio_output.latency"),
+        ({"audio_output": {"latency": True}}, "audio_output.latency"),
         ({"audio_input": {"mono": "left"}}, "audio_input.mono"),
         ({"video_input": {"top": {"device": -1}}}, "video_input.top.device"),
         ({"video_input": {"bottom": {"device": 1.5}}}, "video_input.bottom.device"),

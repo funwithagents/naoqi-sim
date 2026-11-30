@@ -4,9 +4,10 @@ the host-side tests): specs/services/audio-player.md.
 
 ALAudioPlayer itself is the C++ front (naoqi_sim_audio_player_front.cpp), which gives every play
 call its NAOqi task id and polls it here, so callers start, wait for and stop a sound by task id
-as on a NAO. This core decodes the file with the suite's libsndfile (`sndfile-convert`, WAV, OGG,
-FLAC: what a virtual robot plays), and plays each task as its own stream of the host audio
-output, `player:<id>`, which mixes it with the speech and the other sounds.
+as on a NAO. This core decodes the file with the suite's libsndfile (`sndfile-convert`: WAV, OGG,
+FLAC) and, for an MP3, which a NAO plays and libsndfile cannot read, with mpg123 (the image's
+Ubuntu package); it plays each task as its own stream of the host audio output, `player:<id>`,
+which mixes it with the speech and the other sounds.
 
 Used by naoqi_sim_audio_player_almodule (2.1, ALModule) and naoqi_sim_audio_player_qiservice (2.8, qi
 service), which register it as the hidden _NaoqiSimAudioPlayer.
@@ -24,6 +25,7 @@ import wave
 
 SOUNDCARD = os.environ.get("NAOQI_SIM_SOUNDCARD", "host.docker.internal:9562")
 SNDFILE_CONVERT = os.environ.get("NAOQI_SIM_SNDFILE_CONVERT", "/opt/naoqi/bin/sndfile-convert")
+MPG123 = os.environ.get("NAOQI_SIM_MPG123", "/usr/bin/mpg123")  # MP3, which libsndfile cannot read
 # Where the package store unpacks packages; a sound set is a package named soundset<name>.
 APPS = os.environ.get("NAOQI_SIM_APPS", "/home/nao/.local/share/PackageManager/apps")
 FIRST_OWN_ID = 1000000  # loaded files and blocking calls: above any task id the broker gives
@@ -37,7 +39,9 @@ class PlayerError(Exception):
 
 
 def decode(path):
-    """(rate, channels, s16le pcm) of a sound file, through the suite's libsndfile."""
+    """(rate, channels, s16le pcm) of a sound file: a 16-bit WAV read directly, anything else
+    through the suite's libsndfile, and what libsndfile cannot read (an MP3) through mpg123.
+    A file neither reads raises with libsndfile's message."""
     if not os.path.isfile(path):
         raise PlayerError("file not found: %s" % path)
     try:
@@ -47,23 +51,36 @@ def decode(path):
     fd, out = tempfile.mkstemp(suffix=".wav")
     os.close(fd)
     try:
-        env = dict(os.environ)
-        env["LD_LIBRARY_PATH"] = "/opt/naoqi/lib:" + env.get("LD_LIBRARY_PATH", "")
-        p = subprocess.Popen(
-            [SNDFILE_CONVERT, "-pcm16", path, out],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=env,
-        )
-        message = p.communicate()[0]
-        if p.returncode != 0:
-            text = message.decode("utf-8", "replace") if isinstance(message, bytes) else message
-            raise PlayerError(
-                "cannot play %s: %s" % (path, " ".join(text.split()) or "unknown format")
-            )
-        return _read_wav(out)
+        suite = dict(os.environ)
+        suite["LD_LIBRARY_PATH"] = "/opt/naoqi/lib:" + suite.get("LD_LIBRARY_PATH", "")
+        error = _convert([SNDFILE_CONVERT, "-pcm16", path, out], suite)
+        if error is None:
+            return _read_wav(out)
+        # The system's own libraries for mpg123, not the suite's
+        system = dict((k, v) for k, v in os.environ.items() if k != "LD_LIBRARY_PATH")
+        if _convert([MPG123, "-q", "-w", out, path], system) is None:
+            try:
+                rate, channels, pcm = _read_wav(out)
+                if pcm:  # mpg123 found no frame in a file that is not an MP3: refused below
+                    return rate, channels, pcm
+            except (wave.Error, EOFError, PlayerError):
+                pass
+        raise PlayerError("cannot play %s: %s" % (path, error))
     finally:
         os.remove(out)
+
+
+def _convert(command, env):
+    """Runs a converter; None when it succeeded, else its message."""
+    try:
+        p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    except OSError as e:  # the converter is missing
+        return str(e)
+    message = p.communicate()[0]
+    if p.returncode == 0:
+        return None
+    text = message.decode("utf-8", "replace") if isinstance(message, bytes) else message
+    return " ".join(text.split()) or "unknown format"
 
 
 def _read_wav(path):

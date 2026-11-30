@@ -39,13 +39,13 @@ NAOqi names a language by an English word (`English`, `French`, `Brazilian`, ...
 
 ### Voices
 
-One voice per language from `rhasspy/piper-voices` v1.0.0, medium quality, single speaker, chosen by ear (Oct 26, 2026) among those whose own dataset is permissive. **The engine never ships a voice**: the user's machine downloads it at the image build or on the language's first use, and the naoqi-sim repository and wheel hold only the table.
+One voice per language from `rhasspy/piper-voices` v1.0.0, medium quality, single speaker, chosen by ear (Oct 26, 2026; English re-chosen Nov 30, 2026, `en_GB-jenny_dioco` over `en_US-ljspeech`, `en_GB-cori`, `en_US-kristin`, `en_US-joe`, `en_US-john` and the `-high` models of `ljspeech` and `cori`, which also synthesize about four times slower) among those whose own dataset is permissive. **The engine never ships a voice**: the user's machine downloads it at the image build or on the language's first use, and the naoqi-sim repository and wheel hold only the table.
 
-**Licensing posture (settled Oct 26, 2026).** A Piper voice carries no licence of its own: its model card states the licence of the dataset it was trained on, and a training note names the base model it was fine-tuned from. Nearly every medium voice is fine-tuned from `en_US-lessac`, whose dataset (Blizzard 2013) is research-only. Whether fine-tuned weights inherit that restriction is unsettled; the Piper project imposes no licence on its voices and leaves the judgement to the user. naoqi-sim's rule: **the voice's own dataset licence decides, the lineage is recorded**, and a voice whose own dataset is non-commercial, unknown or copyleft is never offered. "A" below is trained from scratch on permissive data; "B" is fine-tuned from lessac on a permissive dataset. A user who needs the strict set can take the "A" voices from this table (English and Swedish as they are; French, German and Dutch have from-scratch `mls` voices, multi-speaker and rougher, not chosen).
+**Licensing posture (settled Oct 26, 2026).** A Piper voice carries no licence of its own: its model card states the licence of the dataset it was trained on, and a training note names the base model it was fine-tuned from. Nearly every medium voice is fine-tuned from `en_US-lessac`, whose dataset (Blizzard 2013) is research-only. Whether fine-tuned weights inherit that restriction is unsettled; the Piper project imposes no licence on its voices and leaves the judgement to the user. naoqi-sim's rule: **the voice's own dataset licence decides, the lineage is recorded**, and a voice whose own dataset is non-commercial, unknown or copyleft is never offered. "A" below is trained from scratch on permissive data; "B" is fine-tuned from lessac on a permissive dataset. A user who needs the strict set can take the "A" voices from this table (Swedish as it is; English has `en_US-ljspeech-medium`, public domain, the English voice until Nov 30, 2026; French, German and Dutch have from-scratch `mls` voices, multi-speaker and rougher, not chosen).
 
 | NAOqi name | Voice | Dataset licence | Tier | Pitch |
 |---|---|---|---|---|
-| English | `en_US-ljspeech-medium` | public domain (LJ Speech) | A | 1.15 |
+| English | `en_GB-jenny_dioco-medium` | Jenny's own terms: commercial use permitted, the voice credited as "Jenny (Dioco)" | B | 1.15 |
 | French | `fr_FR-siwis-medium` | CC BY 4.0 | B | 1.15 |
 | German | `de_DE-thorsten-medium` | CC0 | B | |
 | Dutch | `nl_NL-pim-medium` | CC0 | B |
@@ -62,7 +62,7 @@ One voice per language from `rhasspy/piper-voices` v1.0.0, medium quality, singl
 | Russian | `ru_RU-dmitri-medium` | CC0 | B |
 | Turkish | `tr_TR-fahrettin-medium` | CC0 | B |
 
-Of NAOqi's 21 languages, five are not offered: Arabic and Chinese (their Piper voices' datasets have no usable licence), Greek (only a low-quality voice, on a non-commercial base), Japanese and Korean (no Piper voice). CC BY 4.0 asks for attribution: the French voice's dataset (SIWIS) is credited in the README.
+Of NAOqi's 21 languages, five are not offered: Arabic and Chinese (their Piper voices' datasets have no usable licence), Greek (only a low-quality voice, on a non-commercial base), Japanese and Korean (no Piper voice). Two voices ask for attribution, both credited in the README: the French voice's dataset (SIWIS, CC BY 4.0), and the English voice, to be referred to as "Jenny" and, where practical, "Jenny (Dioco)" in software that generates audio with it (its dataset's terms, `dioco-group/jenny-tts-dataset`).
 
 ### HTTP API (port 8080, standard-library `ThreadingHTTPServer`)
 
