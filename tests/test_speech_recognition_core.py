@@ -63,10 +63,20 @@ class Engine:
         self.sessions: list[tuple] = []
         self.replies: list[dict] = []
         self.buffers: list[bytes] = []
+        self.respelled: dict[str, list[str]] = {}  # what the engine says it respelled
+        self.prepared: list[tuple] = []
+        self.unknown = (
+            0,
+            0,
+        )  # the words it says it did not know, and those it respelled
 
     def start(self, language, phrases, spotting):
         self.sessions.append((language, list(phrases), spotting))
-        return {"phrases": len(phrases), "dropped": []}
+        return {"phrases": len(phrases), "dropped": [], "respelled": self.respelled}
+
+    def prepare(self, language, phrases):
+        self.prepared.append((language, list(phrases)))
+        return {"unknown": self.unknown[0], "respelled": self.unknown[1]}
 
     def audio(self, pcm):
         self.buffers.append(pcm)
@@ -314,6 +324,85 @@ def test_the_log_tells_what_was_heard_when_it_is_none_of_the_phrases(rig):
         'no result: heard "yes please", not one of the 1 phrase',
         "no result: no words in the speech",
     ]
+
+
+def test_the_log_says_which_phrases_are_listened_for_by_their_sound(rig):
+    r = rig("2.1")
+    r.engine.respelled = {
+        "Gangnam style": ["gang nom style"],
+        "taichi dance": ["tay chy dance", "tait shy dance"],
+    }
+    r.rec.set_vocabulary(["Gangnam style", "taichi dance", "yes"], False)
+    r.rec.subscribe("Test")
+    assert r.reports[:2] == [
+        (
+            "2 phrases with words the engine does not know are listened for by their "
+            "sound, for example 'Gangnam style' as 'gang nom style'"
+        ),
+        "listening ON: 3 phrases in English (modifiable_grammar)",
+    ]
+
+
+def _settled(predicate, timeout=3.0):
+    """True once `predicate` holds, within the time the worker takes to see nothing is asked."""
+    end = time.time() + timeout
+    while time.time() < end and not predicate():
+        time.sleep(0.02)
+    return predicate()
+
+
+def test_phrases_set_while_nothing_listens_are_sent_ahead_to_the_engine_once(rig):
+    r = rig("2.1")
+    r.engine.unknown = (1, 1)
+    r.rec.set_vocabulary(["Gangnam style", "yes"], False)
+    assert _settled(lambda: r.engine.prepared)
+    time.sleep(
+        0.6
+    )  # more of the worker's turns: nothing changed, nothing is sent again
+    assert r.engine.prepared == [("English", ["Gangnam style", "yes"])]
+    assert r.engine.sessions == []  # no session: nothing listens
+    assert r.reports == [
+        (
+            "1 words the engine does not know in the 2 phrases to come in English: "
+            "1 respelled by their sound"
+        )
+    ]
+    # another language has other words: its phrases are sent too
+    r.rec.set_language("French")
+    assert _settled(lambda: len(r.engine.prepared) == 2)
+    assert r.engine.prepared[1] == ("French", ["Gangnam style", "yes"])
+    # the listening then starts with what was prepared, and prepares nothing more
+    r.rec.subscribe("Test")
+    time.sleep(0.6)
+    assert r.engine.sessions == [("French", ["Gangnam style", "yes"], False)]
+    assert len(r.engine.prepared) == 2
+
+
+def test_the_dialogs_grammar_is_sent_ahead_as_the_phrases_its_listening_will_have(
+    rig, tmp_path: Path
+):
+    r = rig("2.1")
+    bnf, lcf = tmp_path / "BNFtestEnglish.bnf", tmp_path / "BNFtestEnglish.lcf"
+    bnf.write_text(BNF)
+    r.rec.compile(str(bnf), str(lcf), "English")
+    r.rec.add_context(str(lcf), "BNFtestEnglish")
+    r.rec.add_word_list_to_slot("BNFtestEnglish", "robotname", ["nao"])
+    r.rec.activate_rule("BNFtestEnglish", "start")
+    r.rec.activate_rule("BNFtestEnglish", "other trig")
+    assert _settled(lambda: r.engine.prepared)
+    r.rec.subscribe("ALDialogWordRecognized", 30, 0.0)
+    language, phrases, _ = r.engine.sessions[0]
+    assert phrases and r.engine.prepared[-1] == (language, phrases)
+
+
+def test_phrases_set_as_the_listening_starts_go_to_the_session_alone(rig):
+    r = rig("2.1")
+    r.rec.set_vocabulary(["yes"], False)
+    r.rec.subscribe("Test")
+    time.sleep(0.6)
+    assert r.engine.sessions == [("English", ["yes"], False)]
+    assert r.engine.prepared == []
+    assert r.reports == ["listening ON: 1 phrase in English (modifiable_grammar)"]
 
 
 def test_the_log_shows_a_spotted_phrase_in_what_was_said(rig):

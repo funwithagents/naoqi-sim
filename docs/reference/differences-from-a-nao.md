@@ -25,7 +25,7 @@ The design reference, with every difference measured and dated, is [specs/contai
 ## Senses
 
 - **The voice is not a NAO's.** It is an open-source voice per language (a child's voice in English and French), with a NAO's API, tags, events and timing. `sayToFileAndPlay` and `getLanguageEncoding` are missing.
-- **Speech recognition is another engine.** It recognises the phrases the robot is listening for, in thirteen languages, with a NAO's API and events; what it accepts and its confidence values are its own, so thresholds tuned on the sim need checking on the robot.
+- **Speech recognition is another engine.** It recognises the phrases the robot is listening for, in thirteen languages, with a NAO's API and events; what it accepts and its confidence values are its own, so thresholds tuned on the sim need checking on the robot. A word its model does not have (a name, a word written as it sounds, like "Gangnam style") is listened for by its sound, which is less sure than a word it knows.
 - **Faces are detected, not recognised.** `ALFaceDetection` finds faces; learning a face and recognising a person do nothing. Gaze analysis, sitting-people and waving detection answer and report nothing.
 - **A person's distance comes from the size of their face** in the image.
 - **A webcam does not turn with the robot's head**, so the robot keeps turning towards a face that stays off-centre. The rendered cameras do turn.
