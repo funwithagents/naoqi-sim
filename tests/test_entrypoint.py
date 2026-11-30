@@ -14,6 +14,7 @@ arguments, knows the one rule it was given, and refuses to add it when `FAKE_IPT
 """
 
 import os
+import signal
 import subprocess
 import sys
 import textwrap
@@ -365,7 +366,15 @@ class Fakes:
         return Path(self.naoqi_bin("args").split("--autoload-file ")[1]).read_text()
 
 
+_STARTED: list["Entrypoint"] = []  # this test's entrypoints, stopped when it ends
+
+
 class Entrypoint:
+    """An entrypoint running against the fakes, in a process group of its own: the fake
+    `naoqi-bin` never ends by itself, and the entrypoint has helpers in the background (2.8's
+    log relay and its `tail`s, a `qicli` that hangs), so `stop` ends the whole group. A test
+    need not call it: `no_entrypoint_left_running` does when the test ends, passed or failed."""
+
     def __init__(self, fakes: Fakes, version: str, extra: dict[str, str] | None = None):
         self.fakes = fakes
         self.out = fakes.dir / "stdout"
@@ -374,7 +383,9 @@ class Entrypoint:
             env=fakes.env(extra or {}),
             stdout=self.out.open("w"),
             stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
+        _STARTED.append(self)
 
     def output(self) -> str:
         return self.out.read_text() if self.out.exists() else ""
@@ -399,9 +410,37 @@ class Entrypoint:
             pytest.fail(f"entrypoint still running after {timeout}s:\n{self.output()}")
 
     def stop(self) -> None:
+        """Ends the entrypoint as `docker stop` does, then whatever it left running."""
         if self.proc.poll() is None:
             self.proc.terminate()
-            self.proc.wait(5)
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+        except OSError:  # nothing of the group is left
+            pass
+        self.proc.wait(5)
+
+    def left_running(self) -> bool:
+        """Whether any process the entrypoint started is still there."""
+        try:
+            os.killpg(self.proc.pid, 0)
+        except ProcessLookupError:
+            return False
+        except (
+            PermissionError
+        ):  # macOS, for a group with only ended processes not yet reaped
+            return False
+        return True
+
+
+@pytest.fixture(autouse=True)
+def no_entrypoint_left_running():
+    yield
+    while _STARTED:
+        _STARTED.pop().stop()
 
 
 @pytest.fixture
@@ -794,6 +833,20 @@ def test_2_8_healthcheck_goes_through_the_gateway_on_the_containers_address(
         subprocess.run(["bash", str(HEALTHCHECK)], env=env, check=False).returncode == 0
     )
     assert fakes.calls() == [f"call NaoqiSim.isReady --qi-url {url}"]
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.8"])
+def test_stopping_an_entrypoint_leaves_none_of_its_processes(fakes, version):
+    """These tests' own hygiene: a ready entrypoint holds `naoqi-bin` and, on 2.8, the log
+    relay; left running after each test they pile up on the machine."""
+    ep = Entrypoint(fakes, version)
+    ep.wait_for_ready()
+    assert ep.left_running()
+    ep.stop()
+    end = time.time() + 5
+    while ep.left_running() and time.time() < end:
+        time.sleep(0.05)
+    assert not ep.left_running()
 
 
 @pytest.mark.parametrize(
