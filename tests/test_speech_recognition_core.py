@@ -467,6 +467,36 @@ def test_the_28_dialogs_grammar_comes_through_its_compiler_service(rig, tmp_path
     assert r.engine.sessions[-1][1] == ["hello nao", "hello robot"]
 
 
+def test_slot_words_given_as_utf8_bytes_are_listened_for(rig, tmp_path: Path):
+    """NAOqi 2.1's Python hands the dialog's lists over as UTF-8 bytes: a French application's
+    trigger ("Ardeur B\u00e8teur") once stopped the recognition from listening at all."""
+    r = rig("2.1")
+    bnf, lcf = tmp_path / "BNFtestEnglish.bnf", tmp_path / "BNFtestEnglish.lcf"
+    bnf.write_text(BNF)
+    r.rec.compile(str(bnf), str(lcf), "English")
+    r.rec.add_context(str(lcf), "BNFtestEnglish")
+    r.rec.add_word_list_to_slot(
+        "BNFtestEnglish", b"robotname", ["Ardeur B\u00e8teur".encode("utf-8"), b"nao"]
+    )
+    r.rec.activate_rule("BNFtestEnglish", b"start")
+    r.rec.activate_rule("BNFtestEnglish", b"greet trig")
+    r.rec.subscribe("ALDialogWordRecognized", 30, 0.0)
+
+    assert r.engine.sessions[-1] == (
+        "English",
+        ["hello Ardeur B\u00e8teur", "hello nao"],
+        False,
+    )
+
+
+def test_a_vocabulary_given_as_utf8_bytes_is_listened_for(rig):
+    r = rig("2.1")
+    r.rec.set_vocabulary(["\u00e9t\u00e9".encode("utf-8"), b"oui"], False)
+    r.rec.subscribe("script", 30, 0.0)
+
+    assert r.engine.sessions[-1] == ("English", ["\u00e9t\u00e9", "oui"], False)
+
+
 def test_a_context_without_a_grammar_is_listened_for_as_nothing(rig, tmp_path: Path):
     """The dialog names a compiled file it never had compiled: the context exists, empty."""
     r = rig("2.8")

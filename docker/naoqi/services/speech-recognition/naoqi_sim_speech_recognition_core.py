@@ -57,6 +57,15 @@ END_OF_PROCESS = "SpeechRecognition/endOfProcess"
 NOT_PAUSED = ("You need to stop or pause the ASR engine to be able to make this call.")
 
 
+def text(value):
+    """A string as the core keeps it, unicode: NAOqi 2.1's Python hands a caller's strings over as
+    UTF-8 bytes (a French application's trigger, "Ardeur B\xc3\xa8teur"), and Python 2 cannot mix
+    those with the grammar's unicode text."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value
+
+
 def native(text):
     """A string as NAOqi 2.1's Python takes it: a unicode string reaches ALMemory as null."""
     if not isinstance(text, str):
@@ -384,7 +393,7 @@ class Recognition(object):
     def set_vocabulary(self, phrases, word_spotting=False):
         with self._lock:
             self._refuse_while_listening()
-            self.vocabulary = [p for p in phrases if p]
+            self.vocabulary = [text(p) for p in phrases if p]
             self.word_spotting = bool(word_spotting)
             self.source = "vocabulary"
             self._dirty = True
@@ -480,11 +489,11 @@ class Recognition(object):
             return self.contexts[name]
 
     def activate_rule(self, context, rule):
-        self._context(context).active.add(rule)
+        self._context(context).active.add(text(rule))
         self._dialog_changed()
 
     def deactivate_rule(self, context, rule):
-        self._context(context).active.discard(rule)
+        self._context(context).active.discard(text(rule))
         self._dialog_changed()
 
     def activate_all_rules(self, context):
@@ -498,11 +507,11 @@ class Recognition(object):
         self._dialog_changed()
 
     def add_word_list_to_slot(self, context, slot, words):
-        self._context(context).slots[slot] = [w for w in words]
+        self._context(context).slots[text(slot)] = [text(w) for w in words]
         self._dialog_changed()
 
     def remove_word_list_from_slot(self, context, slot):
-        self._context(context).slots.pop(slot, None)
+        self._context(context).slots.pop(text(slot), None)
         self._dialog_changed()
 
     def set_context_param(self, context, name, value):

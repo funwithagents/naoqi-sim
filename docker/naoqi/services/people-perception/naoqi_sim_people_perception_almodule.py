@@ -24,8 +24,7 @@ class ALPeoplePerceptionModule(ALModule):
         memory = ALProxy("ALMemory")
         self.module = core.Population(face.ALFaceDetection.detector, memory.insertData, memory.removeData,
                                       memory.raiseEvent, version="2.1", log=LOG)
-        for method, arity in ext.overloads(core.METHODS):  # subscribe(name)
-            self.BIND_PYTHON(name, method, arity)
+        ext.bind(self, name, core.METHODS)  # subscribe(name), the hidden methods
 
     def _call(self, method, args):
         return ext.call(self.module, self.HANDLERS, method, args, LOG)

@@ -318,7 +318,7 @@ METHODS = ext.GENERICS + [
     ("_matchInDatabase", 1, {}, ext.const(-1)),
     ("_matchInDatabaseNoCreate", 1, {}, ext.const(-1)),
     ("_matchInLTM", 1, {}, ext.const(-1)),
-    ("_storeInLTM", 1, {}, ext.const(True)),
+    ("_storeInLTM", 2, {}, ext.const(True)),  # (mtmId, ltmId), as a NAO's
     ("_removeFromLTM", 1, {}, ext.const(True)),
     ("_removeAllFromLTM", 0, {}, ext.const(True)),
     ("whoami", 0, {}, lambda s: s.whoami()),

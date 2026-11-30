@@ -23,8 +23,7 @@ class StubModule(ALModule):
         ALModule.__init__(self, name)
         stub = self.STUB
         self.state = core.Extractor(name, stub.events, stub.keys, stub.settings, processes=False)
-        for method, arity in core.overloads(stub.methods):
-            self.BIND_PYTHON(name, method, arity)
+        core.bind(self, name, stub.methods)  # subscribe(name), the hidden methods
 
     def _call(self, method, args):
         return core.call(self.state, self.HANDLERS, method, args, LOG)

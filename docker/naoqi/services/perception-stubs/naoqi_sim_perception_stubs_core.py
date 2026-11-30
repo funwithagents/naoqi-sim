@@ -180,14 +180,28 @@ def install(cls, methods, varargs=False):
         cls.HANDLERS[name] = handler
 
 
-def overloads(methods):
-    """The (name, shorter arity) pairs an ALModule binds explicitly with BIND_PYTHON: the shortest
-    overload of each method with defaults (NAOqi's extractors have two forms of subscribe)."""
+def bindings(methods):
+    """The (name, arity) pairs a 2.1 ALModule binds by hand: the shortest overload of each method
+    with defaults (NAOqi's extractors have two forms of subscribe), and every hidden method, at its
+    full arity, since the ALModule binds no method whose name starts with "_" (measured: 2.1's user
+    sessions call ALPeoplePerception._matchInLTM, and failed every 3 s without it)."""
     pairs = []
     for name, arity, defaults, _ in methods:
         if defaults:
             pairs.append((name, min(defaults)))
+        if name.startswith("_"):
+            pairs.append((name, arity))
     return pairs
+
+
+def bind(module, name, methods):
+    """Binds those pairs on a 2.1 ALModule `module` registered as `name`, as the speech
+    recognition shell does (functionName, its parameters, _bindWithParam)."""
+    for method, arity in bindings(methods):
+        module.functionName(method, name, "")
+        for i in range(arity):
+            module.addParam("a%d" % i)
+        module._bindWithParam(name, method, arity)
 
 
 def call(state, handlers, name, args, log=None):

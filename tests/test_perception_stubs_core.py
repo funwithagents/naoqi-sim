@@ -86,8 +86,35 @@ def test_generated_methods_have_real_argument_lists_for_an_almodule():
         "a3",
     ]
     assert type(s).setThing.__doc__ == "naoqi-sim: setThing"
-    # the shorter overloads an ALModule binds explicitly
-    assert core.overloads(SAMPLE_METHODS) == [("subscribe", 1), ("compute", 3)]
+    # what a 2.1 ALModule binds by hand: the shorter overloads, and the hidden methods
+    assert core.bindings(SAMPLE_METHODS + [("_match", 1, {}, core.const(-1))]) == [
+        ("subscribe", 1),
+        ("compute", 3),
+        ("_match", 1),
+    ]
+
+
+def test_a_21_module_binds_its_hidden_methods_by_hand():
+    """2.1's ALModule binds no method whose name starts with "_": without this, the user
+    sessions' ALPeoplePerception._matchInLTM failed every 3 s ("Can't find method")."""
+
+    class Module:
+        def __init__(self):
+            self.bound: list[tuple[str, int, list[str]]] = []
+            self._params: list[str] = []
+
+        def functionName(self, method, name, doc):
+            self._params = []
+
+        def addParam(self, param):
+            self._params.append(param)
+
+        def _bindWithParam(self, name, method, arity):
+            self.bound.append((method, arity, self._params))
+
+    module = Module()
+    core.bind(module, "ALThing", [("_matchInLTM", 1, {}, core.const(-1))])
+    assert module.bound == [("_matchInLTM", 1, ["a0"])]
 
 
 def test_varargs_methods_complete_the_missing_arguments_with_the_defaults():
