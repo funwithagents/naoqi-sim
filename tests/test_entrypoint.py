@@ -6,7 +6,8 @@ but `NaoqiSim.setReady`: it writes the copy, starts `naoqi-bin`, waits for a set
 and checks names. The fakes sit first on PATH. `qicli` logs every invocation, lists
 `FAKE_QICLI_SERVICES` (minus the names that are "down", plus names that appear late) on `info`
 without a name, answers `info NAME` with failure while NAME is down (a module that did not load),
-hangs on the `info` calls `FAKE_QICLI_HANG` numbers (`first-last`), and serves
+hangs on the `info` calls `FAKE_QICLI_HANG` numbers (`first-last`), fails the calls of the methods
+`FAKE_QICLI_REFUSE` names (a value refused), and serves
 `NaoqiSim.setReady` and `NaoqiSim.isReady` in either suite's output style.
 `naoqi-bin` records its arguments and the environment the loader reads. `iptables` logs its
 arguments, knows the one rule it was given, and refuses to add it when `FAKE_IPTABLES_REFUSE` is set
@@ -61,6 +62,8 @@ FAKE_QICLI = textwrap.dedent(
     target = args[1]
     if target.split(".")[0] in down:  # a call on a service that did not load
         sys.stderr.write("Call failed: no such service\\n"); sys.exit(1)
+    if target in os.environ.get("FAKE_QICLI_REFUSE", "").split(","):  # a value the service refuses
+        sys.stderr.write("Call failed: the value is refused\\n"); sys.exit(1)
     if target == "ALRobotPosture.getPosture":
         print(os.environ.get("FAKE_QICLI_POSTURE", "Sit"))
     if target == "ALMotion.rest":  # a move, slower than an answer
@@ -268,6 +271,7 @@ def expected_calls(
     version: str,
     languages: tuple[str, ...] = ("English",),
     state: tuple[str, str, str] = ("crouch", "off", "off"),
+    zones: tuple[str, ...] = (),
 ) -> list[str]:
     url = URLS[version]
     chosen = (
@@ -296,6 +300,7 @@ def expected_calls(
         [f"call {m}._setDetectionMode 2D {url}" for m in VISION_2D[version]]
         + chosen
         + life
+        + [f"call ALEngagementZones.{z} --json {url}" for z in zones]
         + [f"call {c} {url}" for c in ROBOT_STATE[state]]
         + [f"call NaoqiSim.setReady {url}"]
     )
@@ -531,6 +536,75 @@ def test_the_robot_is_brought_to_the_configs_state(fakes, version, state):
     assert calls_only(fakes) == expected_calls(version, state=state)
     posture, stiffness, life = state
     assert f"robot: {posture}, stiffness {stiffness}, life {life}" in ep.output()
+
+
+@pytest.mark.parametrize(
+    ("zones", "calls"),
+    [
+        # zones that grow: the second distance first, the first would be refused over 2.5
+        (
+            "3.0,4.0,60.0",
+            (
+                "setSecondLimitDistance 4.0",
+                "setFirstLimitDistance 3.0",
+                "setLimitAngle 60.0",
+            ),
+        ),
+        # zones that shrink under the first's 1.5 m: the first distance first
+        (
+            "0.5,1.0,90.0",
+            (
+                "setFirstLimitDistance 0.5",
+                "setSecondLimitDistance 1.0",
+                "setLimitAngle 90.0",
+            ),
+        ),
+        # exactly 1.5: the first distance first, then the second
+        (
+            "1.0,1.5,30.0",
+            (
+                "setFirstLimitDistance 1.0",
+                "setSecondLimitDistance 1.5",
+                "setLimitAngle 30.0",
+            ),
+        ),
+    ],
+)
+@pytest.mark.parametrize("version", ["2.1", "2.8"])
+def test_the_engagement_zones_are_set_before_the_robots_state(
+    fakes, version, zones, calls
+):
+    state = ("stand", "on", "on")  # Life starts with them
+    ep = Entrypoint(
+        fakes, version, {**robot_env(state), "NAOQI_SIM_ENGAGEMENT_ZONES": zones}
+    )
+    ep.wait_for_ready()
+    ep.stop()
+    assert calls_only(fakes) == expected_calls(version, state=state, zones=calls)
+    first, second, angle = zones.split(",")
+    assert f"engagement zones: {first} m, {second} m, {angle} degrees" in ep.output()
+
+
+def test_a_naos_engagement_zones_call_nothing(fakes):
+    ep = Entrypoint(fakes, "2.1", {"NAOQI_SIM_ENGAGEMENT_ZONES": ""})
+    ep.wait_for_ready()
+    ep.stop()
+    assert not any("ALEngagementZones" in c for c in calls_only(fakes))
+    assert "engagement zones" not in ep.output()
+
+
+def test_a_refused_engagement_zone_fails_the_boot(fakes):
+    ep = Entrypoint(
+        fakes,
+        "2.8",
+        {
+            "NAOQI_SIM_ENGAGEMENT_ZONES": "1.0,2.0,200.0",
+            "FAKE_QICLI_REFUSE": "ALEngagementZones.setLimitAngle",
+        },
+    )
+    assert ep.wait_exit() == 1
+    assert "ALEngagementZones.setLimitAngle 200.0 failed" in ep.output()
+    assert not any(c.startswith("call ALMotion") for c in calls_only(fakes))
 
 
 def test_a_robot_that_did_not_sit_fails_the_boot(fakes):

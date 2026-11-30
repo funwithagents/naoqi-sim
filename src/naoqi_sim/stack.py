@@ -85,9 +85,22 @@ def languages(config: NaoqiSimConfig) -> list[str]:
     ]
 
 
+def engagement_zones(config: NaoqiSimConfig) -> str:
+    """The engagement zones the entrypoint sets, as `first,second,angle`; empty with a NAO's."""
+    zones = config.setup.engagement_zones
+    if zones.is_default:
+        return ""
+    values = (
+        zones.first_limit_distance,
+        zones.second_limit_distance,
+        zones.limit_angle,
+    )
+    return ",".join(repr(float(v)) for v in values)
+
+
 def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
     """The environment every compose call of a run gets, from the config: the installed
-    languages, which robot it is, its state at boot, and the perception and speech recognition engines' URLs, each empty when its
+    languages, which robot it is, its state at boot and engagement zones, and the perception and speech recognition engines' URLs, each empty when its
     engine is off so the NAOqi modules reach none (compose keeps an empty value as is)."""
     return {
         **files.compose_env(),
@@ -97,6 +110,9 @@ def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
         "NAOQI_SIM_ROBOT_POSTURE": config.setup.posture,
         "NAOQI_SIM_ROBOT_STIFFNESS": "on" if config.setup.stiffness_on else "off",
         "NAOQI_SIM_ROBOT_LIFE": "on" if config.setup.life_on else "off",
+        # ALEngagementZones' settings, which the entrypoint sets before that state; empty with a
+        # NAO's defaults, so nothing is called.
+        "NAOQI_SIM_ENGAGEMENT_ZONES": engagement_zones(config),
         # Which robot the NAOqi runs: the entrypoint picks the suite's model file from them.
         "NAOQI_SIM_ROBOT_TYPE": config.robot.type or "",
         "NAOQI_SIM_ROBOT_VERSION": config.robot.version or "",

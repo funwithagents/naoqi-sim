@@ -6,10 +6,16 @@ code:
   - docker/naoqi/services/people-perception/naoqi_sim_people_perception_core.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-lib.sh
+  - src/naoqi_sim/config.py
+  - src/naoqi_sim/stack.py
 tests:
   - tests/test_engagement_zones_core.py
   - tests/test_entrypoint.py
+  - tests/test_config.py
+  - tests/test_stack.py
   - tests-e2e/test_perception_live.py
+  - tests-e2e/test_robot_state_live.py
 ---
 
 # Engagement zones: ALEngagementZones replacement
@@ -58,6 +64,7 @@ Both limits are inclusive (1.5 m ahead is zone 1, 2.5 m zone 2). The origin is z
 
 - Each accepted call raises its event with the new value: `EngagementZones/LimitAngleUpdated` (in degrees, whatever the documentation says), `FirstLimitDistanceUpdated`, `SecondLimitDistanceUpdated`. On 2.8 the signals `limitAngleChanged`, `firstLimitChanged`, `secondLimitChanged` fire with them.
 - The settings last until NAOqi restarts.
+- **The config can set them at boot**: `setup.engagement_zones` ([config.md](../runtime/config.md), "The engagement zones") takes the three values, checked at load with the rules above, and the entrypoint calls these setters before the robot's state at boot, so Life starts with them. A sim-only shortcut: a NAO has no such preference, and a program sets the zones after boot. With a NAO's defaults nothing is called.
 
 ### People in zones
 
@@ -89,7 +96,8 @@ Both limits are inclusive (1.5 m ahead is zone 1, 2.5 m zone 2). The origin is z
 ### Tests
 
 - **Fast tier**: the rule on the points measured on the robot (ahead at each limit, sideways, behind, at a height, with limits of 60 and 30 degrees); each setter's accepted and refused values and its event; a fake population moving between zones (the per-person key, the three lists, the entered, approached and moved-away events, no event when nothing changed); the lists emptied when the last subscriber leaves.
-- **Live tier**, both versions: `computeEngagementZone` on a few points; a face prop at 2 m is in zone 2, moved to 1 m it enters zone 1 (`PersonEnteredZone1`, `PersonApproached`, `PeopleInZone1`), removed it leaves the lists.
+- **Fast tier, the config**: the block's checks at load (each refused value, with the key), the container's environment (empty with the defaults, `first,second,angle` otherwise), and the entrypoint's calls in either order, before the robot's state, a refused call failing the boot.
+- **Live tier**, both versions: `computeEngagementZone` on a few points; a sim started with `setup.engagement_zones` (zones that grow, Life on) answers the configured values from the three getters and computes with them, Life running; a face prop at 2 m is in zone 2, moved to 1 m it enters zone 1 (`PersonEnteredZone1`, `PersonApproached`, `PeopleInZone1`), removed it leaves the lists.
 
 ## Specs this changes when it is built
 

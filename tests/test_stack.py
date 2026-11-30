@@ -12,6 +12,7 @@ from ports import free_port
 
 from naoqi_sim import files, stack
 from naoqi_sim.config import (
+    EngagementZonesSettings,
     NaoqiSettings,
     NaoqiSimConfig,
     PerceptionSettings,
@@ -152,6 +153,25 @@ def test_the_setup_block_reaches_the_entrypoint():
         life["NAOQI_SIM_ROBOT_STIFFNESS"],
         life["NAOQI_SIM_ROBOT_LIFE"],
     ) == ("stand", "on", "on")
+
+
+def test_engagement_zones_reach_the_entrypoint_unless_they_are_a_naos():
+    on_21 = NaoqiSettings(version="2.1")
+
+    def env(zones: EngagementZonesSettings) -> str:
+        config = NaoqiSimConfig(
+            naoqi=on_21, setup=SetupSettings(engagement_zones=zones)
+        )
+        return stack.compose_env(config)["NAOQI_SIM_ENGAGEMENT_ZONES"]
+
+    assert (
+        stack.compose_env(NaoqiSimConfig(naoqi=on_21))["NAOQI_SIM_ENGAGEMENT_ZONES"]
+        == ""
+    )
+    # a NAO's values written out are still a NAO's: nothing to call
+    assert env(EngagementZonesSettings(1.5, 2.5, 90)) == ""
+    assert env(EngagementZonesSettings(1, 2, 60)) == "1.0,2.0,60.0"
+    assert env(EngagementZonesSettings(limit_angle=45)) == "1.5,2.5,45.0"
 
 
 @pytest.mark.parametrize(
