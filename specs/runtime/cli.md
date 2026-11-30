@@ -49,6 +49,7 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | `--naoqi VERSION` | `naoqi.version`: `2.1` or `2.8`. Required | |
 | `--robot TYPE` | `robot.type` (`nao`); left out, the NAOqi version's default robot | |
 | `--robot-version VERSION` | `robot.version` (`v4`, `v5`, `v6`); left out, the NAOqi version's default (`v5` on 2.1, `v6` on 2.8) | |
+| `--robot-name NAME` | `robot.name`; left out, `nao` | |
 | `--viewer` | The sim window (`viewer.headless` false) with both camera pictures and the people (`cameras_display`, `people_display`), and both head cameras on `render` | The `viewer` extra |
 | `--webcam` | The top camera on `webcam`. The bottom one stays as it is: `render` with `--viewer`, unfed without | The `webcam` extra |
 | `--mic` | `audio_input.source` `mic`: the robot hears the host microphone | |

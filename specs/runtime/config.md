@@ -29,7 +29,7 @@ This config is the **host-level** description. The container keeps its own inter
 ```json
 {
   "naoqi": { "version": "2.1", "ready_timeout_s": 240 },
-  "robot": { "type": "nao", "version": "v5" },
+  "robot": { "type": "nao", "version": "v5", "name": "nao" },
   "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false },
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
@@ -74,6 +74,8 @@ class RobotSettings:
     type: RobotType | None = None
     # a NAO's: "v4" | "v5" | "v6"; None takes the NAOqi version's default for that type
     version: str | None = None
+    # the robot's name, its owner's choice: the NAOqi container's hostname
+    name: str = "nao"
 
 
 @dataclass
@@ -205,6 +207,7 @@ class ControlsSettings:
 - **What the choice changes**: the model file NAOqi loads and the robot's ALMemory keys; between a NAO V4 and a V5 on 2.1, the versions `ALMotion` reports and a few masses, the joints, their limits and the cameras being the same ([container.md](../container/container.md), "The robot model"). The window shows naoqi-viewer's one NAO model whatever the robot ([viewer.md](../host/viewer.md), open questions).
 - **Made for a second robot type.** A Pepper on NAOqi 2.5 is one more row (`2.5`: `pepper`, its versions) and one more `RobotType`; the rules above do not change, and 2.8's row can take it too. What depends on the robot beyond its model (the touch sensors, the postures it can take, the stop gesture) is keyed on the NAOqi version today, which is the same thing while each version runs one type; it moves to this table with the second type.
 - `ROBOTS`, in `config.py`, is the table; the entrypoint maps a pair to its model file.
+- **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("bobby, what did I say") and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `bobby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`, so `ALSystem.robotName` does not answer it.
 
 ### Constructors and validation
 

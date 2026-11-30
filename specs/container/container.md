@@ -161,6 +161,10 @@ One image per version, `linux/amd64`, suite extracted to `/opt/naoqi`, override 
 - Labels `io.naoqi-sim.version` and `io.naoqi-sim.recipes` on the NAOqi and `tts` images, set by compose (`build.labels`, from `NAOQI_SIM_VERSION` and `NAOQI_SIM_RECIPES`) so neither Dockerfile changes; `check_images` reads them to refuse an image built by another naoqi-sim version or from other recipes ([api.md](../runtime/api.md), "Images").
 - Environment: `PATH`, `LD_LIBRARY_PATH=/opt/naoqi/lib`, `PYTHONPATH=/opt/naoqi/lib:/opt/naoqi/modules`, `NAOQI_SIM_NAOQI_VERSION` (the suite's full version) and `NAOQI_SIM_VERSION` (build argument, default `dev`; see [status-service.md](status-service.md)). The per-version boot facts are constants in each version's entrypoint (see "Entrypoint"), not environment variables.
 
+### The robot's name
+
+The NAOqi container's hostname is the robot's name, the config's `robot.name` (`NAOQI_SIM_ROBOT_NAME`, `nao` by default; [config.md](../runtime/config.md), "The robot"), set by compose's `hostname` on both NAOqi services: a NAO's name is its hostname, and NAOqi's dialog reads it there.
+
 ### The robot model
 
 Which robot a NAOqi is comes from one preference, `etc/naoqi/ALRobotModel.xml`, which names a model file in `share/alrobotmodel/models/`. Each suite ships several: 2.1's has the NAO V4 and V5 (`NAOH25V40.xml`, `NAOH25V50.xml`) among older and partial bodies, 2.8's the NAO V6 (`NAOH25V60.xml`), the V5 and Pepper's. The entrypoint points the preference at the config's robot before NAOqi starts, so one image per NAOqi version serves every robot that version runs, with no rebuild.

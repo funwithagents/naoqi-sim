@@ -26,6 +26,7 @@ _ROBOT_OPTIONS = {
     "naoqi": "--naoqi",
     "robot": "--robot",
     "robot_version": "--robot-version",
+    "robot_name": "--robot-name",
     "viewer": "--viewer",
     "webcam": "--webcam",
     "mic": "--mic",
@@ -57,6 +58,11 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
         metavar="VERSION",
         help=f"the robot's version: {', '.join(versions)} "
         "(default: the NAOqi version's, v5 on 2.1 and v6 on 2.8)",
+    )
+    described.add_argument(
+        "--robot-name",
+        metavar="NAME",
+        help="the robot's name, which it answers to in its dialog (default: nao)",
     )
     described.add_argument(
         "--viewer",
@@ -100,7 +106,7 @@ def _config(ap: argparse.ArgumentParser, a: argparse.Namespace) -> NaoqiSimConfi
             f"which NAOqi? --naoqi {' or --naoqi '.join(ROBOTS)} "
             "(or --config FILE for a config of your own)"
         )
-    robot = {"type": a.robot, "version": a.robot_version}
+    robot = {"type": a.robot, "version": a.robot_version, "name": a.robot_name}
     data: dict[str, object] = {
         "naoqi": {"version": a.naoqi},
         "robot": {key: value for key, value in robot.items() if value},

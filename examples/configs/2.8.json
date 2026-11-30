@@ -5,7 +5,8 @@
   },
   "robot": {
     "type": "nao",
-    "version": "v6"
+    "version": "v6",
+    "name": "nao"
   },
   "setup": {
     "available_languages": [
