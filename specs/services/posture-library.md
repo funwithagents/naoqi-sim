@@ -17,13 +17,13 @@ tests:
 
 **Status:** Implemented
 
-Decided and built Nov 30, 2026 (the load from a file: user, the same day; the side keeping its family: Dec 3, 2026, after the measurement on a real NAO below), after the posture family's misreading became blocking: applications paused by a fall recovery, speech without gestures, the robot drawn through the floor. Plan: [202611302125_posture-library-trim.md](../../plans/202611302125_posture-library-trim.md).
+Plan: [202611302125_posture-library-trim.md](../../plans/202611302125_posture-library-trim.md).
 
 ## Purpose
 
 `ALRobotPosture` names the robot's posture and its family (`Standing`, `Sitting`, `LyingBack`...) after the nearest entry of its posture library, a file of 135 body shapes on 2.1 and 168 on 2.8. On a robot the comparison includes the torso's tilt. On the desktop NAOqi it does not ([naoqi-fidelity.md](../container/naoqi-fidelity.md), "Desktop NAOqi facts"), so the shape of a lying entry comes nearest to a standing robot in the middle of a gesture, and the family turns to `LyingBack` or `LyingBelly` while the robot stands.
 
-Measured Nov 30, 2026, on both sims as shipped, the family sampled every 0.2 s:
+Measured Nov 30, 2026, on both sims with the suite's own library, the family sampled every 0.2 s:
 
 | | 2.1 | 2.8 |
 |---|---|---|
@@ -31,15 +31,15 @@ Measured Nov 30, 2026, on both sims as shipped, the family sampled every 0.2 s:
 | 120 s from `Stand` | 233 of 555 | 542 of 542 |
 | A real NAO 2.1's recorded gestures replayed (180 s; the robot itself read `Standing` throughout) | 229 of 867 | 104 of 843 |
 
-What follows from a lying reading, each seen on the sims:
+What a lying reading does, each measured with the suite's own library:
 
 - **Speech loses its gestures.** `ALAnimatedSpeech` moves the arms and the head only in a family it allows: 2.1 logs `robotbodytalk: Cannot move the arms in that posture` (153 times in the seven minutes above). With no gesture the joints stop moving, and the reading can stay.
 - **A fall recovery starts.** A NAO's `fall-recovery` application takes every family but `Standing`, `Sitting`, `SittingOnChair` and `Crouching` for a fall, and Life then starts its recovery over the running activity.
 - **The robot stands up from the ground it is not on.** With the family on `LyingBack`, `goToPosture("Stand")` plays the 26 s way up from lying on a standing robot: in the sim window the body goes up to 11 cm below the floor (measured on 2.8 with the viewer's model).
 - **Life's disable leaves the robot standing**, its stiffness off, instead of crouched.
-- **2.8 cannot sit.** `goToPosture("Sit")` from `Stand` answered `False` after 16 s, the robot still standing.
+- **2.8 does not sit.** `goToPosture("Sit")` from `Stand` answers `False` after 16 s, the robot still standing.
 
-The sim cannot lie down: nothing in it knows where the floor is. So naoqi-sim takes the lying entries out of the library.
+The sim cannot lie down: nothing in it knows where the floor is. So naoqi-sim has `ALRobotPosture` use a library without the lying entries.
 
 ## Decided
 
@@ -50,13 +50,13 @@ The library is also the graph `goToPosture` moves through: each entry lists the 
 - its family is not an upright one (`Standing`, `Sitting`, `SittingOnChair`, `Crouching`);
 - the route between two named upright postures (`Stand`, `StandInit`, `StandZero`, `Crouch`, `Sit`, `SitRelax`, 2.1's `SitOnChair`) does not go through it. The route is the cheapest one, followed in its own direction; where several cost the same, the one with the lowest id at each step.
 
-The second rule keeps the entries the robot sits down over: sitting down goes over the right side, four entries of family `Right`. Over the left side costs the same, and NAOqi never took it on the sims; its four entries (`Left`, the higher ids) are left out with the others. **Kept, they stop 2.8 from sitting**: measured Dec 1, 2026, 24 times `goToPosture` from `Stand` to `Sit` or `SitRelax`, the robot sat down 6 times with them, left standing the other times, and 24 times without.
+The second rule keeps the entries the robot sits down over: sitting down goes over the right side, four entries of family `Right`. Over the left side costs the same, and NAOqi does not take it on the sims; its four entries (`Left`, the higher ids) are left out with the others. **Kept, they stop 2.8 from sitting**: measured Dec 1, 2026, 24 times `goToPosture` from `Stand` to `Sit` or `SitRelax`, the robot sat down 6 times with them, left standing the other times, and 24 times without them.
 
 On both versions that leaves out 78 entries (every `LyingBack`, `LyingBelly`, `LyingLeft`, `LyingRight`, `Belly`, `Left` and `Unknown` one) and keeps the rest: 57 on 2.1, 90 on 2.8.
 
 ### The side the robot sits down over keeps its family, as on a NAO
 
-The four kept entries stay `Right`: while it sits down or gets up, the sim's family reads `Right` for one to two seconds. A NAO reads a side there too: a real NAO 2.1 read `Left` for 2 to 4 s on the way down and `Left` or `Right` for about 2 s on the way up (measured Oct 16 and Dec 3, 2026).
+The four kept entries are written as they are, `Right`: while it sits down or gets up, the sim's family reads `Right` for one to two seconds. A NAO reads a side there too: a real NAO 2.1 read `Left` for 2 to 4 s on the way down and `Left` or `Right` for about 2 s on the way up (measured Oct 16 and Dec 3, 2026).
 
 A NAO's `fall-recovery` application takes a side for a fall, but only while Life is `solitary` with nothing focused: its launchpad plugin belongs to the `solitary` group. Measured Dec 3, 2026, on a real NAO 2.1 and on the 2.1 sim with the same application installed, Life `solitary`:
 
@@ -65,7 +65,7 @@ A NAO's `fall-recovery` application takes a side for a fall, but only while Life
 | `goToPosture("Sit")` from a client, nothing focused | reads `Left`, the recovery takes the focus 7 s after the call, the robot reaches `Sit` (the call answers `True`) and the recovery stands it up again | reads `Right`, the recovery takes the focus 7 s after the call, the robot reaches `Sit` (the call answers `False`) and the recovery stands it up again |
 | `switchFocus("dialog_posture/bhv_sit_down")`, then `bhv_stand_up` (a NAO's own behaviors, each a `goToPosture`) | reads `Left` under the focused behavior, no recovery: the robot sits, stays, and gets up | reads `Right`, no recovery: the robot sits, stays, and gets up |
 
-So under Life with that application, a robot is sat down by an activity, not by a client from outside, on a NAO as on the sim. The entries were first written as `Sitting` so that the outside call would work (Nov 30, 2026): that made the sim kinder than a robot, and was undone.
+So under Life with that application, a robot is sat down by an activity, not by a client from outside, on a NAO as on the sim. Writing the entries as `Sitting` would let the outside call work, and make the sim do what a robot does not: they are left as they are.
 
 ### How
 
@@ -84,11 +84,11 @@ A hidden module, `_NaoqiSimPostureLibrary`, with one method:
 - **NAOqi logs no error at the load or while the robot gestures.** While it sits down, both versions log `posture: unexpectedly, posture with id "21007" is not in the posture library` a few times at each `goToPosture`: the first entry of the left side, which NAOqi asks for whatever the library holds (measured too with the trimmed library in the suite file's place from NAOqi's start). The move then goes over the right side.
 - One core (`naoqi_sim_posture_library_core.py`: the file's parsing, the rule, the written library, the load) under an `ALModule` on 2.1 and a qi service on 2.8 ([service-replacement.md](../container/service-replacement.md)).
 
-Erasing the entries from the running library instead (`_erasePosture`, then `_generateCartesianMap`) was built first and works the same, but NAOqi logs an error for each link an erased entry leaves, about 25 lines at boot.
+**Why a file, not an erase.** Erasing the entries from the running library (`_erasePosture`, then `_generateCartesianMap`) gives the same readings, but NAOqi logs an error for each link an erased entry leaves, about 25 lines at boot.
 
-### What changes for a client
+### What a client sees
 
-Measured Dec 1, 2026, on the images built with it, the same loads as above:
+Measured Dec 1, 2026, the same loads as in "Purpose":
 
 | | 2.1 | 2.8 |
 |---|---|---|
@@ -98,14 +98,14 @@ Measured Dec 1, 2026, on the images built with it, the same loads as above:
 | Life on, 40 s of gestures, `setState("disabled")`, four times | `Standing` throughout, then `Crouch`, 4 of 4 | the same, 4 of 4 |
 
 - **The family is never a lying one**: an upright one, or `Right` for a second or two while the robot sits down or gets up.
-- **2.8 sits down.** Its failure was the same misreading, not the missing inertial sensor. The call's answer is not always `True` ("Known issue"). A config may start the 2.8 robot sitting: `setup.posture = "sit"` is no longer refused there ([autonomous-life.md](../container/autonomous-life.md), "The state at boot").
-- **The lying postures are gone**: `getPostureList()` no longer names `LyingBack` and `LyingBelly`, and `goToPosture` to them answers `False` at once. On 2.8 they already failed; on 2.1 they were played, the robot through the floor.
+- **Both versions sit down.** On 2.8 the call's answer is not always `True` ("Known issue"). A config may start either robot sitting ([autonomous-life.md](../container/autonomous-life.md), "The state at boot").
+- **There is no lying posture**: `getPostureList()` does not name `LyingBack` and `LyingBelly`, and `goToPosture` to them answers `False` at once.
 - **No fall recovery starts by mistake** during gestures, with a NAO 2.1's `fall-recovery` installed and Life on. While the robot sits down it starts where a NAO's does (above).
-- **An application may still change the robot once it sits.** A NAO's "Stay relaxed" (`stay-relaxed`, a solitary activity launched once the family is `Sitting`) takes the stiffness of the arms and legs off, so `robotIsWakeUp()` turns false: seen on a 2.8 sim whose package store had it, and on a real NAO 2.1 one second after it sat down (Dec 3, 2026).
+- **An application may change the robot once it sits.** A NAO's "Stay relaxed" (`stay-relaxed`, a solitary activity launched once the family is `Sitting`) takes the stiffness of the arms and legs off, so `robotIsWakeUp()` turns false: seen on a 2.8 sim whose package store had it, and on a real NAO 2.1 one second after it sat down (Dec 3, 2026).
 
 ### Known issue: on 2.8, sitting down sometimes answers `False`
 
-On 2.8, `goToPosture` to `Sit` or `SitRelax` from a standing posture sits the robot down every time, and now and then answers `False`: measured Dec 1, 2026, on a freshly started sim, 6 of 24 calls, and 7 of 72 in another run. The robot is in `Sit` after 11 s either way; a `True` comes after about 18 s, a `False` after about 16.7 s, NAOqi logging `PostureManager: Perturbation during gotoPosture`. The same call again answers `True` within 5 s. Slower moves fail less (speed 0.5: 1 of 10; 1.0: 4 of 10). 2.1 does not do it (12 of 12). The library is not the cause: the entries erased from the running library, the side left `Right`, and the trimmed library in place from NAOqi's start all gave the same.
+On 2.8, `goToPosture` to `Sit` or `SitRelax` from a standing posture sits the robot down every time, and now and then answers `False`: measured Dec 1, 2026, on a freshly started sim, 6 of 24 calls, and 7 of 72 in another run. The robot is in `Sit` after 11 s either way; a `True` comes after about 18 s, a `False` after about 16.7 s, NAOqi logging `PostureManager: Perturbation during gotoPosture`. The same call again answers `True` within 5 s. Slower moves fail less (speed 0.5: 1 of 10; 1.0: 4 of 10). 2.1 does not do it (12 of 12). How the library is trimmed does not change it: the entries erased from the running library, the side written as `Sitting`, and the trimmed library in the suite file's place from NAOqi's start all give the same.
 
 - **Workaround**: a client that needs the answer reads `getPosture()`, or calls again.
 - The boot's `setup.posture = "sit"` reads the posture, not the answer.

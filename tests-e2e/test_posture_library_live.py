@@ -1,6 +1,6 @@
-"""The posture family on a robot that stands: never a lying one, since naoqi-sim erases the lying
-entries of ALRobotPosture's library at boot (specs/services/posture-library.md). Before, both sims
-read a standing robot as lying within seconds of animated speech."""
+"""The posture family on a robot that stands: never a lying one: naoqi-sim has ALRobotPosture
+load its library without the lying entries at boot (specs/services/posture-library.md). With the
+suite's own library, both sims read a standing robot as lying within seconds of animated speech."""
 
 import threading
 import time

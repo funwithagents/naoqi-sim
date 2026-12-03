@@ -118,8 +118,8 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
         pm = nao.service("PackageManager")
         for name in names:
             pm.removePkg(name)
-    # at rest again: not awake, the stiffness off, crouched. (An animation used to leave the posture
-    # family on Lying, and the robot where it stood: autonomous-life.md, "Tests"; posture-library.md)
+    # at rest again: not awake, the stiffness off, crouched (Life crouches a robot
+    # whose posture family reads Standing: autonomous-life.md, "Tests"; posture-library.md)
     motion = nao.service("ALMotion")
     wait_until(
         lambda: not motion.robotIsWakeUp() and max(motion.getStiffnesses("Body")) < 0.1,

@@ -508,7 +508,7 @@ def test_the_limits_are_included_as_on_a_nao():
 
 @pytest.mark.parametrize("version", ["2.1", "2.8"])
 def test_a_robot_may_sit_on_both_versions(version):
-    """2.8 too, since the posture library lost its lying entries (posture-library.md)."""
+    """Both versions sit: the posture library has no lying entries (posture-library.md)."""
     config = load({"naoqi": {"version": version}, "setup": {"posture": "sit"}})
     assert config.setup.posture == "sit"
 

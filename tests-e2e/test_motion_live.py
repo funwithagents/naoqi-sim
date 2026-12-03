@@ -125,7 +125,7 @@ def test_go_to_posture(nao, standing, target, family):
 
 
 def test_sit_down(nao, standing):
-    # on 2.8 too, since the posture library lost its lying entries (posture-library.md)
+    # on 2.8 as on 2.1: the posture library has no lying entries (posture-library.md)
     posture = nao.service("ALRobotPosture")
     answer = posture.goToPosture("Sit", SPEED)
     # 2.8 sits every time and answers False now and then (posture-library.md, "Known issue")
