@@ -97,6 +97,8 @@ services:
       NAOQI_SIM_ROBOT_POSTURE: ${NAOQI_SIM_ROBOT_POSTURE:-crouch}
       NAOQI_SIM_ROBOT_STIFFNESS: ${NAOQI_SIM_ROBOT_STIFFNESS:-off}
       NAOQI_SIM_ROBOT_LIFE: ${NAOQI_SIM_ROBOT_LIFE:-off}
+      # ALEngagementZones' settings at boot, first,second,angle; empty: a NAO's (specs/runtime/config.md).
+      NAOQI_SIM_ENGAGEMENT_ZONES: ${NAOQI_SIM_ENGAGEMENT_ZONES:-}
       # Which robot the NAOqi runs (the config's robot block): the entrypoint picks the suite's
       # model file from them, this NAOqi's default robot when they are empty (container.md).
       NAOQI_SIM_ROBOT_TYPE: ${NAOQI_SIM_ROBOT_TYPE:-}
@@ -150,6 +152,8 @@ services:
       NAOQI_SIM_ROBOT_POSTURE: ${NAOQI_SIM_ROBOT_POSTURE:-crouch}
       NAOQI_SIM_ROBOT_STIFFNESS: ${NAOQI_SIM_ROBOT_STIFFNESS:-off}
       NAOQI_SIM_ROBOT_LIFE: ${NAOQI_SIM_ROBOT_LIFE:-off}
+      # ALEngagementZones' settings at boot, first,second,angle; empty: a NAO's (specs/runtime/config.md).
+      NAOQI_SIM_ENGAGEMENT_ZONES: ${NAOQI_SIM_ENGAGEMENT_ZONES:-}
       # Which robot the NAOqi runs (the config's robot block): the entrypoint picks the suite's
       # model file from them, this NAOqi's default robot when they are empty (container.md).
       NAOQI_SIM_ROBOT_TYPE: ${NAOQI_SIM_ROBOT_TYPE:-}

@@ -30,7 +30,8 @@ This config is the **host-level** description. The container keeps its own inter
 {
   "naoqi": { "version": "2.1", "ready_timeout_s": 240 },
   "robot": { "type": "nao", "version": "v5", "name": "nao" },
-  "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false },
+  "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false,
+             "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 } },
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
   "video_input": { "top": { "source": "none", "fps": 15, "device": 0 }, "bottom": { "source": "none", "fps": 15, "device": 0 } },
@@ -97,6 +98,23 @@ class SetupSettings:
     stiffness_on: bool = False
     # Autonomous Life running (solitary) or disabled
     life_on: bool = False
+    # ALEngagementZones' three settings at boot ("The engagement zones")
+    engagement_zones: EngagementZonesSettings = field(
+        default_factory=EngagementZonesSettings
+    )
+
+
+@dataclass
+class EngagementZonesSettings:
+    """ALEngagementZones' settings when the sim is ready (engagement-zones.md, "The settings"):
+    a NAO's defaults."""
+
+    # meters, 0 or more and under second_limit_distance
+    first_limit_distance: float = 1.5
+    # meters, over first_limit_distance
+    second_limit_distance: float = 2.5
+    # degrees, 0 to 180
+    limit_angle: float = 90.0
 
 
 @dataclass
@@ -188,7 +206,7 @@ class ControlsSettings:
 - **A language is available only with its language pack**, as on a NAO, where a language pack installs the voice, the recognition and the dialog's data together: `robot.available_languages` takes the languages that have a voice in the speech engine and a model in the speech recognition engine (`LANGUAGES`: English, French, German, Dutch, Swedish, Spanish, Brazilian, Czech, Italian, Polish, Portuguese, Russian and Turkish; the fast tier checks both engines' tables). A language with a voice only (Danish, Finnish, Norwegian) is refused, naming the languages that have one. English and French are in the images; another language's voice and model are fetched on its first use into the language packs volume ([asr-engine.md](../container/asr-engine.md), "Models"), so its first start takes longer (tens of seconds; Swedish's model is 290 MB).
 - **`robot.language` is the robot's language at boot**: its speech, its recognition and its dialog, on both versions (measured Nov 25, 2026 with French, and by the French run of the Life scenario: [autonomous-life.md](../container/autonomous-life.md), "Tests"). `NaoqiSim.start()` passes the available languages to the containers with it first (`NAOQI_SIM_LANGUAGES`).
 - **A config that names only its NAOqi version is valid and useful, and needs no extra**: that version's default robot ("The robot"), crouched with its stiffness off and Life off, with speech on the host loudspeaker, no window, and no video or audio input (each `NaoqiSim/*/Source` key stays `none`). What a person usually turns on (the window, the webcam, the microphone, the controls) is one option each on the command line ([cli.md](cli.md), "The robot options").
-- **Three blocks say what the robot is**: `naoqi` the NAOqi it runs, `robot` which robot that is, `setup` how it is set up once ready (its language packs and language, its posture, stiffness and Life). Until Nov 27, 2026 one `robot` block held what `setup` holds now: a file with `robot.posture` or `robot.language` fails at load with an unknown key, naming it.
+- **Three blocks say what the robot is**: `naoqi` the NAOqi it runs, `robot` which robot that is, `setup` how it is set up once ready (its language packs and language, its posture, stiffness and Life, its engagement zones). Until Nov 27, 2026 one `robot` block held what `setup` holds now: a file with `robot.posture` or `robot.language` fails at load with an unknown key, naming it.
 - The `audio_output` block picks the audio output's sink when the caller passes none ([audio-output.md](../host/audio-output.md), "Audio sinks"; [api.md](api.md)): `play` a `DevicePlayer`, `silent` a `NullSink`, `record` a `WavSink`. A sink passed in code (`MemorySink` in tests) wins over the block. `audio_output.latency` is the `DevicePlayer`'s buffer ([audio-output.md](../host/audio-output.md), "The device's buffer"): `"auto"`, the platform's own, PortAudio's `"low"` or `"high"`, or a number of seconds above 0; anything else is refused. It applies to `play` only.
 - Paths (`audio_output.record`, and `viewer.scene` when it ends in `.xml`) are resolved relative to the config file when loaded with `from_json_file`, and relative to the working directory otherwise.
 
@@ -214,7 +232,7 @@ class ControlsSettings:
 - Every config class has the same three constructors: `from_dict(data)`, `from_json(text)` (parses, then calls `from_dict`), and `from_json_file(path)` (reads, then calls `from_json`; an invalid-JSON error names the path). All three share one validation path.
 - Errors raise `ConfigError(ValueError)`, with a message that names the offending key path (e.g. `audio_output.record`). A block's own checks raise `ConfigError(message, key=<field>)`, and each enclosing loader prefixes `key` with its own path; the message is never parsed to find the key.
 - **Unknown keys are errors**, so a typo fails when the config loads.
-- **Type and range checks:** each `Literal` field takes one of its values; `controls.port` is an integer from 1 to 65535; `ready_timeout_s` is a positive, finite number; a camera's `fps` is an integer from 1 to 30 (a NAO camera's maximum) and its `device` a non-negative integer; `viewer.scene` is a non-empty string; `robot.available_languages` is a non-empty list of distinct names, each with a language pack (`LANGUAGES`), so a language NAOqi supports but naoqi-sim cannot hear or speak (`Japanese`, `Danish`) fails at load, naming the languages that have one; `robot.language` is one of them. In code a list is accepted and kept as a tuple.
+- **Type and range checks:** each `Literal` field takes one of its values; `controls.port` is an integer from 1 to 65535; `ready_timeout_s` is a positive, finite number; a camera's `fps` is an integer from 1 to 30 (a NAO camera's maximum) and its `device` a non-negative integer; `viewer.scene` is a non-empty string; `robot.available_languages` is a non-empty list of distinct names, each with a language pack (`LANGUAGES`), so a language NAOqi supports but naoqi-sim cannot hear or speak (`Japanese`, `Danish`) fails at load, naming the languages that have one; `robot.language` is one of them; `setup.engagement_zones` takes finite numbers, a `limit_angle` from 0 to 180 and a `first_limit_distance` of 0 or more under its `second_limit_distance` ("The engagement zones"). In code a list is accepted and kept as a tuple.
 - **Cross-field checks at load:** `robot` must be one its `naoqi.version` runs ("The robot"); the `setup` block takes only the states a NAO can be in, each refusal saying why ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"): `posture: "stand"` needs `stiffness_on` (a NAO cannot stand with its stiffness off: that state is `crouch`), `life_on` needs `stiffness_on` and a `posture` of `stand` or `sit` (Life stands the robot up), and `sit` needs `naoqi.version` 2.1 (the 2.8 sim cannot reliably sit); `audio_output.mode = "record"` needs `audio_output.record`; `viewer.cameras_display` and `viewer.people_display` are refused with `viewer.headless` (the pictures and the markers are drawn in the window, as naoqi-viewer refuses them). Other fields that do not apply (`device` without a webcam, `record` with `play`) are validated but not applied, so switching a source is a one-word change.
 - **Environment checks are not config checks.** Whether the `viewer` extra is installed, Docker answers, the images are built and verified, a webcam or a microphone exists, a language's voice can be fetched: `NaoqiSim.start()` checks these ([api.md](api.md)), so a config file stays valid on any machine.
 - `config.py` imports neither `qi`, nor `naoqi_viewer`, nor `sounddevice`.
@@ -230,6 +248,15 @@ class ControlsSettings:
 ### The controls
 
 `controls.enabled` (default `false`) serves the controls page and its HTTP API on `127.0.0.1:<port>` while the robot runs, and `open` opens it in the default browser once the robot is ready ([controls.md](../host/controls.md)). Off by default: a library caller and a test drive the touch input and the camera cover in Python. The touch input itself has no block: it is always on ([touch-input.md](../host/touch-input.md)).
+
+### The engagement zones
+
+`setup.engagement_zones` holds `ALEngagementZones`' three settings when the sim is ready ([engagement-zones.md](../services/engagement-zones.md), "The settings"): `first_limit_distance` and `second_limit_distance` in meters, `limit_angle` in degrees, defaulting to a NAO's (1.5, 2.5, 90). A program that needs other zones gets them from boot, before Life reads them, without calling the setters itself.
+
+- **A sim-only shortcut.** A NAO keeps these settings until NAOqi restarts and has no preference for them at boot: on a robot, a program sets them after boot. The block is the same three setters called by the entrypoint, so what a program reads (`getFirstLimitDistance`, ...) and what the module computes are what the setters would give.
+- **Checked at load with a NAO's rules**, so a bad value fails when the file loads, not during the boot: `limit_angle` from 0 to 180, both included; `first_limit_distance` 0 or more and strictly under `second_limit_distance`. The refusals are worded as the module's (`setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200`).
+- **The defaults call nothing.** With the three values a NAO's, `NaoqiSim.start()` passes no zones to the container (`NAOQI_SIM_ENGAGEMENT_ZONES` empty) and the entrypoint makes no call, so a config without the block boots exactly as before it. Otherwise it passes the three, as `first,second,angle`.
+- **The entrypoint sets them before the robot's state at boot** ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"), so Life, when the config starts it, starts with them. Each setter checks against the current value of the other distance, so the order follows the values: the second distance first when it is over the module's first (1.5 at boot), otherwise the first distance first. Either order passes every intermediate check for any pair the config accepts. A refused call fails the boot. The values are logged (`engagement zones: 1.0 m, 2.0 m, 60 degrees`).
 
 ### The video input: one block per camera
 

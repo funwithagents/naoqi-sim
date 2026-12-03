@@ -14,6 +14,7 @@ from naoqi_sim.config import (
     CameraSettings,
     ConfigError,
     ControlsSettings,
+    EngagementZonesSettings,
     NaoqiSettings,
     NaoqiSimConfig,
     PerceptionSettings,
@@ -436,6 +437,73 @@ def test_the_robot_states_a_nao_can_be_in(setup):
 def test_a_state_a_nao_cannot_be_in_is_refused_saying_why(setup, key, why):
     error = error_for({"setup": setup})
     assert error.key == key and why in error.message
+
+
+def test_the_engagement_zones_default_to_a_naos_and_take_other_values():
+    zones = defaults().setup.engagement_zones
+    assert (
+        zones.first_limit_distance,
+        zones.second_limit_distance,
+        zones.limit_angle,
+    ) == (1.5, 2.5, 90.0)
+    assert zones.is_default
+    config = load(
+        {
+            "setup": {
+                "engagement_zones": {
+                    "first_limit_distance": 1,
+                    "second_limit_distance": 2,
+                    "limit_angle": 60,
+                }
+            }
+        }
+    )
+    assert config.setup.engagement_zones == EngagementZonesSettings(1.0, 2.0, 60.0)
+    assert not config.setup.engagement_zones.is_default
+    # one value given, the others a NAO's
+    wide = load({"setup": {"engagement_zones": {"second_limit_distance": 4}}})
+    assert wide.setup.engagement_zones == EngagementZonesSettings(1.5, 4.0, 90.0)
+    # written out in full, and read back the same
+    assert config.to_dict()["setup"]["engagement_zones"] == {
+        "first_limit_distance": 1.0,
+        "second_limit_distance": 2.0,
+        "limit_angle": 60.0,
+    }
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config
+
+
+@pytest.mark.parametrize(
+    ("zones", "key", "why"),
+    [
+        ({"limit_angle": 181}, "limit_angle", "between 0 and 180 degrees"),
+        ({"limit_angle": -1}, "limit_angle", "between 0 and 180 degrees"),
+        ({"first_limit_distance": -0.5}, "first_limit_distance", "positive"),
+        # the first must be strictly under the second, the second's default included
+        ({"first_limit_distance": 2.5}, "first_limit_distance", "smaller than"),
+        (
+            {"first_limit_distance": 1, "second_limit_distance": 0.5},
+            "first_limit_distance",
+            "smaller than",
+        ),
+        ({"limit_angle": "wide"}, "limit_angle", "must be a number"),
+        ({"limit_angle": True}, "limit_angle", "must be a number"),
+        ({"second_limit_distance": float("inf")}, "second_limit_distance", "finite"),
+        ({"zone_count": 3}, "", "unknown key"),
+    ],
+)
+def test_engagement_zones_a_nao_refuses_are_refused_at_load(zones, key, why):
+    error = error_for({"setup": {"engagement_zones": zones}})
+    assert error.key == "setup.engagement_zones" + (f".{key}" if key else "")
+    assert why in error.message
+
+
+def test_the_limits_are_included_as_on_a_nao():
+    for zones in (
+        {"limit_angle": 0},
+        {"limit_angle": 180},
+        {"first_limit_distance": 0},
+    ):
+        load({"setup": {"engagement_zones": zones}})
 
 
 def test_the_2_8_sim_cannot_sit():

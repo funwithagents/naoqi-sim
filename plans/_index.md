@@ -66,6 +66,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202611301640_robot-name.md](202611301640_robot-name.md) | The robot's name in the config (`robot.name`, `--robot-name`, `nao` by default), the NAOqi container's hostname, where the dialog reads it: it was the container's random id | Done |
 | [202611301721_people-memories.md](202611301721_people-memories.md) | `ALPeoplePerception`'s mid-term and long-term memories for Life's user sessions, answered as a NAO's (someone new gets an entry): a person was left anonymous and retried every 3 s with an error | Done |
 | [202611301733_speech-recognition-log.md](202611301733_speech-recognition-log.md) | The speech recognition's story in NAOqi's log, under a NAO's `audio.alspeechrecognition`: listening on and off with the reason, speech detected, each result with its confidence and the dialog's threshold, what was heard when it is none of the phrases; 2.8's per-service log files relayed into the container's output | Done |
+| [202611301829_engagement-zones-at-boot.md](202611301829_engagement-zones-at-boot.md) | `setup.engagement_zones`: `ALEngagementZones`' two distances and limit angle set at boot from the config, before Life | Done |
 
 ## Status legend
 

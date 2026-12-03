@@ -7,7 +7,7 @@ from conftest import live_config
 from support import connect
 
 from naoqi_sim import MemorySink, NaoqiSim
-from naoqi_sim.config import SetupSettings
+from naoqi_sim.config import EngagementZonesSettings, SetupSettings
 
 STATES = {
     "2.1": [
@@ -41,6 +41,35 @@ def test_the_sim_is_ready_in_the_configs_state(nao, index):
         assert life.getState() == ("solitary" if setup.life_on else "disabled")
         stiffness = max(motion.getStiffnesses("Body"))
         assert stiffness > 0.9 if setup.stiffness_on else stiffness < 0.1
+        session.close()
+    finally:
+        nao.runner.run(sim.stop())
+
+
+def test_the_engagement_zones_are_the_configs_when_life_starts(nao):
+    """setup.engagement_zones is set before the state at boot (config.md, "The engagement
+    zones"): zones that grow need the second distance set first, and Life starts with them."""
+    setup = SetupSettings(
+        posture="stand",
+        stiffness_on=True,
+        life_on=True,
+        engagement_zones=EngagementZonesSettings(3.0, 4.0, 60.0),
+    )
+    sim = NaoqiSim(live_config(nao.version.name, setup=setup), sink=MemorySink())
+    nao.stop()
+    try:
+        nao.runner.run(sim.start())
+        session = connect()
+        zones = session.service("ALEngagementZones")
+        assert (
+            zones.getFirstLimitDistance(),
+            zones.getSecondLimitDistance(),
+            zones.getLimitAngle(),
+        ) == pytest.approx((3.0, 4.0, 60.0))
+        # the rule uses them: 2 m ahead is zone 1, 3.5 m zone 2
+        assert zones.computeEngagementZone(2.0, 0.0, 0.0) == 1
+        assert zones.computeEngagementZone(3.5, 0.0, 0.0) == 2
+        assert session.service("ALAutonomousLife").getState() == "solitary"
         session.close()
     finally:
         nao.runner.run(sim.stop())

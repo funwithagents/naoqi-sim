@@ -345,12 +345,60 @@ class RobotSettings(_Loaders):
 
 
 @dataclass(frozen=True)
+class EngagementZonesSettings(_Loaders):
+    """`ALEngagementZones`' settings when the sim is ready (specs/runtime/config.md, "The
+    engagement zones"): its two distances in meters and its limit angle in degrees, a NAO's
+    defaults. Checked with the module's own rules and texts, so a bad value fails at load."""
+
+    first_limit_distance: float = 1.5
+    second_limit_distance: float = 2.5
+    limit_angle: float = 90.0
+
+    def __post_init__(self) -> None:
+        for name in ("first_limit_distance", "second_limit_distance", "limit_angle"):
+            value = getattr(self, name)
+            if not math.isfinite(value):
+                raise ConfigError(f"must be a finite number, got {value!r}", key=name)
+        if not 0.0 <= self.limit_angle <= 180.0:
+            raise ConfigError(
+                "the limit angle must be between 0 and 180 degrees, "
+                f"got {self.limit_angle!r}",
+                key="limit_angle",
+            )
+        if not 0.0 <= self.first_limit_distance < self.second_limit_distance:
+            raise ConfigError(
+                "the first distance must be positive and smaller than the second "
+                f"distance, got {self.first_limit_distance!r} and "
+                f"{self.second_limit_distance!r}",
+                key="first_limit_distance",
+            )
+
+    @property
+    def is_default(self) -> bool:
+        """A NAO's zones, which the entrypoint leaves as they are."""
+        return self == EngagementZonesSettings()
+
+    @classmethod
+    def parse(cls, data: Any, path: str) -> Self:
+        return _parse_block(
+            cls,
+            data,
+            path,
+            {
+                "first_limit_distance": _as_number,
+                "second_limit_distance": _as_number,
+                "limit_angle": _as_number,
+            },
+        )
+
+
+@dataclass(frozen=True)
 class SetupSettings(_Loaders):
     """How the robot is set up: its language packs, and its state when the sim is ready
     (specs/container/autonomous-life.md, "The state at boot"): its posture, whether its stiffness
     is on (all joints, as after `wakeUp()`) or off (as after `rest()`), whether Autonomous Life
-    runs (`solitary`), and its language. The default is a NAO in English whose Life does not
-    start at boot, at rest."""
+    runs (`solitary`), its language, and its engagement zones. The default is a NAO in English
+    whose Life does not start at boot, at rest."""
 
     # The installed language packs, as a NAO's: what getAvailableLanguages answers and
     # setLanguage accepts, on the speech, the recognition and the dialog (`LANGUAGES`)
@@ -360,6 +408,10 @@ class SetupSettings(_Loaders):
     posture: RobotPosture = "crouch"
     stiffness_on: bool = False
     life_on: bool = False
+    # ALEngagementZones' settings at boot, set before Life starts
+    engagement_zones: EngagementZonesSettings = field(
+        default_factory=EngagementZonesSettings
+    )
 
     def __post_init__(self) -> None:
         _check_choice(self.posture, RobotPosture, "posture")
@@ -410,6 +462,9 @@ class SetupSettings(_Loaders):
                 "posture": _as_str,
                 "stiffness_on": _as_bool,
                 "life_on": _as_bool,
+                "engagement_zones": lambda d: EngagementZonesSettings.parse(
+                    d, _join(path, "engagement_zones")
+                ),
             },
         )
 

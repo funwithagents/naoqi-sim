@@ -21,7 +21,8 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
     "language": "English",
     "posture": "crouch",
     "stiffness_on": false,
-    "life_on": false
+    "life_on": false,
+    "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 }
   },
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
@@ -70,10 +71,25 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a
 | `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready. `"sit"` is for NAOqi 2.1 only |
 | `stiffness_on` | `true`, `false` | `false` | Its motors on, as after `wakeUp()`, or off, as after `rest()` |
 | `life_on` | `true`, `false` | `false` | Autonomous Life running, or off |
+| `engagement_zones` | A block, below | A NAO's | The zones `ALEngagementZones` sorts people into |
 
 - **The languages**: English, French, German, Dutch, Swedish, Spanish, Brazilian, Czech, Italian, Polish, Portuguese, Russian, Turkish. English and French are in the images; another one is downloaded the first time a robot starts with it, so that start takes longer.
 - **Only states a NAO can be in**: standing needs the stiffness on; Autonomous Life needs the stiffness on and a posture of `"stand"` or `"sit"`, since Life stands the robot up.
 - A NAO whose Life starts at boot is `{"posture": "stand", "stiffness_on": true, "life_on": true}`.
+
+### `setup.engagement_zones`: the robot's zones
+
+`ALEngagementZones` sorts the people the robot sees into three zones: 1, near and in front; 2, farther or on the side; 3, far. Autonomous Life uses these zones to decide when someone is close enough to talk to. The block sets the zones when the robot is ready, before Life starts:
+
+| Field | Values | Default | |
+|---|---|---|---|
+| `first_limit_distance` | Meters, 0 or more, under the second | `1.5` | The edge of zone 1 |
+| `second_limit_distance` | Meters, over the first | `2.5` | The edge of zone 2 |
+| `limit_angle` | Degrees, 0 to 180 | `90` | How far from the robot's axis a person still counts as in front |
+
+- **The same as calling the setters.** naoqi-sim calls `setFirstLimitDistance`, `setSecondLimitDistance` and `setLimitAngle` for you at boot, so `getFirstLimitDistance` and the others answer your values. A real NAO has no such setting: it starts with the defaults, and a program sets the zones after boot. A program written for a real NAO should still set the zones itself.
+- A value a NAO would refuse is refused when the file loads, for example `setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200`.
+- A robot that talks to people only when they are within a meter is `{"first_limit_distance": 1.0, "second_limit_distance": 2.0}`.
 
 ## `audio_output`: the robot's loudspeakers
 

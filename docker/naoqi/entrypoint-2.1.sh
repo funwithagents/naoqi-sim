@@ -34,5 +34,6 @@ check_answer "added built-in" $BUILTINS
 vision_2d ALFastPersonTracking ALFindPersonHead ALMovementDetection
 dialog_language
 allow_life_state_changes
+engagement_zones
 robot_state
 mark_ready

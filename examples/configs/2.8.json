@@ -16,7 +16,12 @@
     "language": "English",
     "posture": "crouch",
     "stiffness_on": false,
-    "life_on": false
+    "life_on": false,
+    "engagement_zones": {
+      "first_limit_distance": 1.5,
+      "second_limit_distance": 2.5,
+      "limit_angle": 90.0
+    }
   },
   "audio_output": {
     "mode": "play",

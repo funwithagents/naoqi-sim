@@ -243,6 +243,29 @@ move() {
   out=$(QICLI_TIMEOUT=$MOVE_TIMEOUT call "$@" 2>&1) || fail "$1 failed: $out"
 }
 
+# engagement_zones: ALEngagementZones' settings as the config's setup block asks
+# (NAOQI_SIM_ENGAGEMENT_ZONES, `first,second,angle`; specs/runtime/config.md, "The engagement
+# zones"), before the robot's state, so Life starts with them. Empty: a NAO's, nothing is called.
+# Each distance setter checks against the other distance's current value, so the second goes
+# first when it is over the module's first at boot (1.5 m), the first goes first otherwise.
+engagement_zones() {
+  local zones=${NAOQI_SIM_ENGAGEMENT_ZONES:-} first second angle out setter
+  [[ -z $zones ]] && return 0
+  IFS=, read -r first second angle <<< "$zones"
+  [[ -n $first && -n $second && -n $angle ]] || fail "NAOQI_SIM_ENGAGEMENT_ZONES must be first,second,angle, got $zones"
+  if awk -v s="$second" 'BEGIN { exit !(s > 1.5) }'; then
+    set -- "setSecondLimitDistance $second" "setFirstLimitDistance $first"
+  else
+    set -- "setFirstLimitDistance $first" "setSecondLimitDistance $second"
+  fi
+  for setter in "$@" "setLimitAngle $angle"; do
+    # shellcheck disable=SC2086  # the method and its value
+    out=$(call ALEngagementZones.${setter% *} ${setter#* } --json 2>&1) \
+      || fail "ALEngagementZones.${setter% *} ${setter#* } failed: $out"
+  done
+  log "engagement zones: $first m, $second m, $angle degrees"
+}
+
 # robot_state: the robot as the config's setup block asks when the sim is ready
 # (specs/container/autonomous-life.md, "The state at boot"): Life first, since switching it on
 # stands the robot up, then the posture, then the stiffness. The config has refused the
