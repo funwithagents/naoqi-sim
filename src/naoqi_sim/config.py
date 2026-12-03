@@ -717,12 +717,6 @@ class NaoqiSimConfig(_Loaders):
         except ConfigError as e:
             raise e.within("robot") from None
         object.__setattr__(self, "robot", robot)
-        if self.setup.posture == "sit" and self.naoqi.version == "2.8":
-            raise ConfigError(
-                "the 2.8 sim cannot reliably sit (naoqi-fidelity.md: its desktop suite has no "
-                "inertial sensor); 'sit' is for 2.1",
-                key="setup.posture",
-            )
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:

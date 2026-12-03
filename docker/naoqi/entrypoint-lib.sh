@@ -236,6 +236,17 @@ allow_life_state_changes() {
   out=$(call ALAutonomousLife._setStateChangeEnabled true --hidden --json 2>&1) || fail "ALAutonomousLife._setStateChangeEnabled failed: $out"
 }
 
+# upright_posture_library: has ALRobotPosture load its library without the entries only the lying
+# postures use, before anything moves the robot. The desktop NAOqi leaves the torso's tilt out when
+# it names the posture family, so with them a standing robot reads as lying in the middle of a
+# gesture, and the sim cannot lie down (specs/services/posture-library.md).
+upright_posture_library() {
+  local out
+  out=$(QICLI_TIMEOUT=$MOVE_TIMEOUT call _NaoqiSimPostureLibrary.trim 2>&1) || fail "_NaoqiSimPostureLibrary.trim failed: $out"
+  # the answer alone, [erased, kept]: qicli prints its own warnings beside it
+  log "posture library loaded without its lying entries, so a standing robot is never read as lying: [erased,kept] $(printf '%s' "$out" | grep -o '\[[ 0-9,]*\]' | tail -n 1 | tr -d ' ')"
+}
+
 # move <Service.method> [args...]: a call that moves the robot, for seconds (a rest is about 5 s,
 # sitting down 12 to 16 s), so bounded by MOVE_TIMEOUT rather than the answers' QICLI_TIMEOUT.
 move() {

@@ -68,7 +68,7 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a
 |---|---|---|---|
 | `available_languages` | A list of language names | `["English", "French"]` | The languages installed on the robot, for its voice, its recognition and its dialog: what `getAvailableLanguages` answers |
 | `language` | One of them | `"English"` | The robot's language when it is ready |
-| `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready. `"sit"` is for NAOqi 2.1 only |
+| `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready |
 | `stiffness_on` | `true`, `false` | `false` | Its motors on, as after `wakeUp()`, or off, as after `rest()` |
 | `life_on` | `true`, `false` | `false` | Autonomous Life running, or off |
 | `engagement_zones` | A block, below | A NAO's | The zones `ALEngagementZones` sorts people into |

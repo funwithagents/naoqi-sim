@@ -19,8 +19,9 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 ## Postures
 
-- **The 2.8 robot cannot reliably sit.** Without an inertial sensor, NAOqi's posture manager takes the lean of the Stand-to-Sit transition for a perturbation. A config that starts it sitting is refused; Stand, StandInit, StandZero and Crouch work.
-- **On 2.1, a standing robot is sometimes read as lying** for about two seconds during animations: `ALRobotPosture.getPostureFamily()` turns to `LyingBack` or `LyingBelly` while the joints stand. No fall is detected; a program that reacts to the posture family may be misled.
+- **The robot cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on both versions.
+- **On NAOqi 2.8, sitting down sometimes answers `False`.** `goToPosture("Sit")` sits the robot down every time, and about one time in five answers `False`. Read `getPosture()`, or call it again: it answers `True` within a few seconds.
+- **While it sits down or gets up, the posture family reads `Sitting` or `Standing`**, where a NAO's reads `Left` or `Right` for a few seconds. A NAO's fall-recovery application takes a side for a fall, so naoqi-sim leaves it out: the robot sits down with Autonomous Life on.
 
 ## Senses
 

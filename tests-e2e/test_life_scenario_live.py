@@ -118,15 +118,15 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
         pm = nao.service("PackageManager")
         for name in names:
             pm.removePkg(name)
-    # at rest again: not awake, the stiffness off. On 2.1 an animation can leave the posture family
-    # on Lying, and the robot is then left where it stood rather than crouched (autonomous-life.md,
-    # "Tests"; naoqi-fidelity.md)
+    # at rest again: not awake, the stiffness off, crouched. (An animation used to leave the posture
+    # family on Lying, and the robot where it stood: autonomous-life.md, "Tests"; posture-library.md)
     motion = nao.service("ALMotion")
     wait_until(
         lambda: not motion.robotIsWakeUp() and max(motion.getStiffnesses("Body")) < 0.1,
         10.0,
         "the robot at rest",
     )
+    assert nao.service("ALRobotPosture").getPosture() == "Crouch"
 
 
 def test_a_person_walks_up_talks_starts_an_app_and_leaves(nao, tmp_path):
