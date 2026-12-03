@@ -90,8 +90,9 @@ def test_without_the_extra_the_error_names_it(monkeypatch):
 class FakeNaoqiViewer:
     """A viewer whose window the test closes, as a user would."""
 
-    def __init__(self, config):
+    def __init__(self, config, on_event=None):
         self.config = config
+        self.on_event = on_event
         self.exited = threading.Event()
         self.running = False
         self.props = None  # SimWorld wraps it; these tests don't use it
@@ -118,8 +119,8 @@ class FakeNaoqiViewer:
 def fake_viewer(monkeypatch):
     made: list[FakeNaoqiViewer] = []
 
-    def make(config):
-        made.append(FakeNaoqiViewer(config))
+    def make(config, on_event=None):
+        made.append(FakeNaoqiViewer(config, on_event))
         return made[-1]
 
     monkeypatch.setattr(naoqi_viewer, "NaoqiViewer", make)
@@ -224,3 +225,21 @@ def test_the_window_shows_the_people_when_asked():
         "nao",
     )
     assert config.people_display and not config.cameras_display
+
+
+def test_a_touch_in_the_window_goes_to_the_touch_handler(fake_viewer):
+    world = viewer.SimWorld("config")
+    world.launch()
+    on_event = fake_viewer[0].on_event
+    assert on_event is not None
+    touched: list[str] = []
+    event = naoqi_viewer.TouchEvent("Head/Touch/Front", "touch_Head_Front")
+
+    on_event(event)  # before the touch input runs: dropped
+    world.set_touch(touched.append)
+    on_event(event)
+    on_event(naoqi_viewer.TouchEvent("LHand/Touch/Back", "touch_LHand_Back"))
+    world.set_touch(None)
+    on_event(event)  # after it stopped: dropped
+    assert touched == ["Head/Touch/Front", "LHand/Touch/Back"]
+    world.close()
