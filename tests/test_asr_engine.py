@@ -442,7 +442,8 @@ def test_a_models_sounds_are_written_beside_it_once_and_read_back(
     model = str(tmp_path / "model-x")
     # a word eSpeak NG cannot say has no line
     assert server.ensure_sounds(model, "en-us") == [("gang", "ɡæŋ"), ("nam", "næm")]
-    assert (tmp_path / "model-x.sounds.tsv").read_text() == "gang\tɡæŋ\nnam\tnæm\n"
+    written = (tmp_path / "model-x.sounds.tsv").read_text(encoding="utf-8")
+    assert written == "gang\tɡæŋ\nnam\tnæm\n"
     assert not list(tmp_path.glob("*.part")) and calls == ["en-us"]
     # the second load reads the file: eSpeak NG is not run again
     monkeypatch.setattr(server, "_espeak", lambda words, voice: 1 / 0)
@@ -630,7 +631,8 @@ def test_respellings_that_cannot_be_written_still_work_and_it_is_said_once(
 
 def test_respellings_are_kept_in_the_language_packs_volume_for_the_images_models_too():
     path = server.respelled_file(server.BUILTIN_DIR + "/vosk-model-small-en-us-0.15")
-    assert path == server.MODEL_DIR + "/vosk-model-small-en-us-0.15.respelled.json"
+    kept = Path(server.MODEL_DIR) / "vosk-model-small-en-us-0.15.respelled.json"
+    assert Path(path) == kept
     # without a sounds table nothing is said, respelled or written
     none = server.Respeller(None, None, path)
     assert none.say(["gangnam"]) == {} and none.respell(["gaNnam"]) == {}

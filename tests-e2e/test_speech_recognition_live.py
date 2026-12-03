@@ -442,6 +442,88 @@ def robot_said(nao, text: str) -> np.ndarray:
     return np.concatenate([np.zeros(9600), resampled]).astype(np.int16)
 
 
+def test_a_phrase_with_a_word_the_model_does_not_know_is_heard_by_its_sound(
+    nao, asr, events
+):
+    """A trigger sentence with a name in it (asr-engine.md, "Words the model does not know"):
+    "gangnam" is no word of the English model, so the phrase is listened for as known words
+    that sound the same, and the caller gets its own phrase back. The module sends the phrases
+    ahead while nothing listens, so the respelling is made before the listening starts. Said by
+    the robot's own voice: the tier has no recording of it."""
+    said = {"Gangnam style": robot_said(nao, "Gangnam style")}
+    since = f"{time.time() - 1:.0f}"
+    asr.pause(True)
+    asr.setVocabulary(["Gangnam style", "hello robot"], False)
+    time.sleep(
+        1.5
+    )  # nothing listens: the module's idle turn sends the phrases to the engine
+    ahead = "1 words the engine does not know in the 2 phrases to come in English"
+    assert f"{LOG_CATEGORY}: {ahead}" in nao.container.logs(since)
+    asr.pause(False)
+    asr.subscribe(SUBSCRIBER)
+    try:
+        mark = events.mark()
+        say_to_the_robot(nao, said, "Gangnam style")
+        events.wait_word(mark)
+        assert [p for p, _ in events.words(mark)] == ["Gangnam style"]
+    finally:
+        asr.unsubscribe(SUBSCRIBER)
+    by_sound = "1 phrases with words the engine does not know are listened for by"
+    assert f"{LOG_CATEGORY}: {by_sound}" in nao.container.logs(since)
+
+
+TRIGGER_TOPIC = """topic: ~naoqi_sim_test_reco_trigger()
+language: enu
+u:(gangnam style) let us dance
+u:(hello robot) hello human
+"""
+
+
+def test_a_dialog_rule_with_a_word_the_model_does_not_know_is_answered(
+    nao, asr, events, tmp_path: Path
+):
+    """An application's trigger sentence in a topic: the dialog's grammar holds a word the
+    model does not have, sent ahead to the engine before the dialog listens, heard by its
+    sound and answered."""
+    said = {"gangnam style": robot_said(nao, "Gangnam style")}
+    dialog = nao.service("ALDialog")
+    topic_file = tmp_path / "naoqi_sim_test_reco_trigger.top"
+    topic_file.write_text(TRIGGER_TOPIC)
+    nao.container.copy_in(topic_file, "/tmp/naoqi_sim_test_reco_trigger.top")
+    dialog.setLanguage("English")
+    since = f"{time.time() - 1:.0f}"
+    topic = dialog.loadTopic("/tmp/naoqi_sim_test_reco_trigger.top")
+    try:
+        dialog.activateTopic(topic)
+        dialog.subscribe(SUBSCRIBER)
+        try:
+            time.sleep(2.0)  # the dialog gives the recognition its phrases
+            mark = events.mark()
+            say_to_the_robot(nao, said, "gangnam style")
+            events.wait(
+                mark,
+                lambda items: any(k == "Dialog/Answered" and v for _, k, v in items),
+                timeout=15,
+                what="the answer",
+            )
+            assert events.since(mark, "Dialog/Answered")[-1] == "let us dance"
+            log = [
+                line.split(f"{LOG_CATEGORY}: ", 1)[1]
+                for line in nao.container.logs(since).splitlines()
+                if f"{LOG_CATEGORY}: " in line
+            ]
+            by_sound = (
+                "1 phrases with words the engine does not know are listened for by "
+                "their sound, for example 'gangnam style' as "
+            )
+            assert any(line.startswith(by_sound) for line in log), log
+        finally:
+            dialog.unsubscribe(SUBSCRIBER)
+            dialog.deactivateTopic(topic)
+    finally:
+        dialog.unloadTopic(topic)
+
+
 def test_a_sim_that_boots_in_german_speaks_hears_and_talks_german(nao, tmp_path: Path):
     """A language beyond the images' English and French (asr-engine.md, "Models"): its voice and
     its model fetched into the language packs volume on first use, the robot's language at boot,

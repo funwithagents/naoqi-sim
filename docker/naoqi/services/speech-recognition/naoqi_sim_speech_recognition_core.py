@@ -686,7 +686,7 @@ class Recognition(object):
                 # words the engine's model does not have, listened for as words that sound the same
                 phrase, heard_as = sorted(reply["respelled"].items())[0]
                 self._report("%d phrases with words the engine does not know are listened for by "
-                             "their sound, for example %r as %r" % (
+                             "their sound, for example '%s' as '%s'" % (
                                  len(reply["respelled"]), phrase, heard_as[0]))
             if reply is not None and reply.get("dropped"):
                 self._log("%d phrases the engine cannot hear, for example %r" % (
