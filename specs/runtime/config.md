@@ -12,7 +12,7 @@ tests:
 
 # Configuration
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -61,7 +61,7 @@ class NaoqiSimConfig:
 
 @dataclass
 class NaoqiSettings:
-    # "2.1" | "2.8"; required, no default
+    # "2.1" | "2.5" | "2.8"; required, no default
     version: NaoqiVersion
     # start() waits this long for the container to be healthy
     ready_timeout_s: float = 240.0
@@ -219,13 +219,18 @@ class ControlsSettings:
 | `naoqi.version` | Robots (`robot.type` `robot.version`), the default first |
 | --- | --- |
 | `2.1` | `nao` `v5`, `nao` `v4` |
+| `2.5` | `pepper` `1.8` |
 | `2.8` | `nao` `v6` |
 
 - **Type and version are two fields** because they are two things: a NAO is a V4, a V5 or a V6, another robot type has versions of its own. They are also how NAOqi itself names a robot (`RobotConfig/Body/Type`, `RobotConfig/Body/Version`), which is what the sim publishes for the robot chosen ([status-service.md](../container/status-service.md), "The robot's keys").
 - **Each one left out takes its default from the NAOqi version**: the type the default robot's, the version that type's first in the row. `NaoqiSimConfig` fills them in when it is built, so `config.robot` always names both, and so does the JSON `to_dict()` gives (and `naoqi-sim config` prints).
 - **The real pairs only.** A robot outside its NAOqi's row is refused at load, on `robot.type` or `robot.version`, naming the row: `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`. The 2.8 suite does ship a NAO V5 model file; no NAO V5 ever ran NAOqi 2.8, so the sim does not either.
 - **What the choice changes**: the model file NAOqi loads and the robot's ALMemory keys; between a NAO V4 and a V5 on 2.1, the versions `ALMotion` reports and a few masses, the joints, their limits and the cameras being the same ([container.md](../container/container.md), "The robot model"). The window shows naoqi-viewer's one NAO model whatever the robot ([viewer.md](../host/viewer.md), open questions).
-- **Made for a second robot type.** A Pepper on NAOqi 2.5 is one more row (`2.5`: `pepper`, its versions) and one more `RobotType`; the rules above do not change, and 2.8's row can take it too. What depends on the robot beyond its model (the touch sensors, the postures it can take, the stop gesture) is keyed on the NAOqi version today, which is the same thing while each version runs one type; it moves to this table with the second type.
+- **A second robot type: a Pepper, on NAOqi 2.5.** `robot.type` takes `pepper`, on 2.5 only, where it is the default: `{"naoqi": {"version": "2.5"}}` is a Pepper, as `{"naoqi": {"version": "2.8"}}` is a NAO V6. The rules above hold across types, so a robot named for the wrong NAOqi is refused the same way: `robot.type: NAOqi 2.5 does not run a nao; it runs: pepper 1.8`, `robot.type: NAOqi 2.8 does not run a pepper; it runs: nao v6`. The 2.5 suite ships NAO model files and the 2.8 suite a Pepper's; no public NAO image runs 2.5 and no Pepper ran the desktop 2.8, so the sim runs neither.
+- **A Pepper's version is the one people call it by**: `1.8`, as a NAO's is `v5`; `1.6` and `1.7` are the earlier ones. The sim runs one Pepper, the model a Pepper's robot image on 2.5.10.7 names ([container.md](../container/container.md), "The robot model"), and the row calls it `1.8`, the last Pepper, as 2.5.10.7 is the last 2.5. The suite's files do not say which Pepper that model is (they name it by Aldebaran's internal codes only): to confirm on a real Pepper 1.8 (open question), and with it whether the suite's second, older model is a `1.6` or `1.7` worth a place in the row.
+- **From the config to NAOqi, the same path for every robot**: `NaoqiSim.start()` picks the NAOqi container from `naoqi.version` (`naoqi21`, `naoqi25` or `naoqi28`) and passes it the pair as `NAOQI_SIM_ROBOT_TYPE` and `NAOQI_SIM_ROBOT_VERSION`; that version's entrypoint maps the pair to its model file and points NAOqi at it before it starts ([container.md](../container/container.md), "The robot model"). Nothing else reads the NAOqi version to know the robot.
+- **What depends on the robot follows `robot.type`, not the NAOqi version**: the touch input's sensors ([touch-input.md](../host/touch-input.md)), the postures `setup.posture` may ask for (a Pepper has `Crouch`, `Stand`, `StandInit` and `StandZero`), the stop gesture the controls offer ([controls.md](../host/controls.md)), the model the window shows. Each was keyed on the NAOqi version while every version ran one type.
+- **What a 2.5 config cannot ask for yet** is refused at load on its key, with `not on NAOqi 2.5 yet`: `viewer` and a `video_input` source (no Pepper model in the window, a NAO's optics), `perception.enabled`, `speech_recognition.enabled`, `setup.life` on, the controls' stop gesture. Each goes as it is built ([container.md](../container/container.md), open question 4).
 - `ROBOTS`, in `config.py`, is the table; the entrypoint maps a pair to its model file.
 - **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("bobby, what did I say") and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `bobby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`, so `ALSystem.robotName` does not answer it.
 - **The robot's colour**, `robot.color`, is the colour of its shell, one that robot came in, its default first:
@@ -235,8 +240,9 @@ class ControlsSettings:
   | NAO V4 | `orange`, `light-blue` |
   | NAO V5 | `red`, `blue`, `orange` |
   | NAO V6 | `grey` |
+  | Pepper | `white` |
 
-  Left out, it takes the robot's default, which `NaoqiSimConfig` fills in like the type and the version; another colour is refused at load, naming the robot's: `robot.color: a nao v6 comes in: grey`. The sim publishes it as a NAO does, under `RobotConfig/Body/Color` and `RobotConfig/Head/Color`, in NAOqi's own naming (`RedP185C`; [status-service.md](../container/status-service.md), "The robot's colour"), so a client such as naoqi-viewer paints the robot in it, the same way on a robot and on the sim. The V5's default is red because Aldebaran's V5 model file says `RedP185C`, as a real red NAO V5 does. A colour changes nothing else: NAOqi itself does not read it.
+  Left out, it takes the robot's default, which `NaoqiSimConfig` fills in like the type and the version; another colour is refused at load, naming the robot's: `robot.color: a nao v6 comes in: grey`. The sim publishes it as a NAO does, under `RobotConfig/Body/Color` and `RobotConfig/Head/Color`, in NAOqi's own naming (`RedP185C`; [status-service.md](../container/status-service.md), "The robot's colour"), so a client such as naoqi-viewer paints the robot in it, the same way on a robot and on the sim. The V5's default is red because Aldebaran's V5 model file says `RedP185C`, as a real red NAO V5 does. A colour changes nothing else: NAOqi itself does not read it. A Pepper's model file gives both keys the value `0`, which the sim leaves as it is for `white` until a real Pepper's keys are read.
 
 ### Constructors and validation
 
@@ -308,7 +314,7 @@ JSON: a naoqi-sim file is pasted into another program's JSON config unchanged, a
 
 ### Example files
 
-`examples/configs/` holds three files to read and to copy. Two are the full robot, `2.1.json` and `2.8.json`: that NAOqi's default robot with everything a person usually turns on, every field of every block written out, so a file shows all there is to change. Each is exactly what `naoqi-sim config --naoqi <version> --viewer --webcam --mic --controls` prints ([cli.md](cli.md), "The `config` command"), which the fast tier checks, so they cannot drift from the config or from the command line: the window with both camera pictures and the people, speech on the loudspeaker, the robot hearing the host microphone, seeing the host's default webcam on its top camera and the render on its bottom one, and the controls opened in the browser. They need the `viewer` and `webcam` extras, and a camera and a microphone the terminal may use (macOS asks once).
+`examples/configs/` holds four files to read and to copy. Three are the full robot, `2.1.json`, `2.5.json` and `2.8.json`: that NAOqi's default robot with everything a person usually turns on, every field of every block written out, so a file shows all there is to change. Each is exactly what `naoqi-sim config --naoqi <version> --viewer --webcam --mic --controls` prints ([cli.md](cli.md), "The `config` command"), which the fast tier checks, so they cannot drift from the config or from the command line (2.5's with the options a 2.5 config can take today, `--mic --controls`): the window with both camera pictures and the people, speech on the loudspeaker, the robot hearing the host microphone, seeing the host's default webcam on its top camera and the render on its bottom one, and the controls opened in the browser. They need the `viewer` and `webcam` extras, and a camera and a microphone the terminal may use (macOS asks once).
 
 A variation (Life on, more languages, another scene) is a copy with the fields changed, or the `config` command's output for other options, not a file of its own.
 
@@ -317,3 +323,4 @@ A variation (Life on, more languages, another scene) is a copy with the fields c
 ## Open questions
 
 1. **More blocks.** Candidates, each deferred until its spec needs it: `speech.language` and voice, the audio output's device and volume ([audio-output.md](../host/audio-output.md), open questions), the microphone's device ([audio-input.md](../host/audio-input.md), open questions), an image data folder other than the default ([api.md](api.md), "Files on disk"), ports (today 9559, 9562 and the host link's 9563 are fixed, so one naoqi-sim runs per machine), props spawned at start from the config ([props.md](../host/props.md), open questions). Adding a block does not break existing files.
+2. **A Pepper's versions.** The row's `1.8` is assumed, not measured. Neither is its exact form (`1.8`, `1.8.1`, `1.8a`): the name is the one the robot itself gives, read on a real one. To read on a real Pepper on 2.5.10.7 whose version its owner knows: `RobotConfig/Body/Type`, `Version`, `BaseVersion`, the head's, the cameras' and both colour keys, against the two model files'. They say which model is which Pepper and the colour's value.

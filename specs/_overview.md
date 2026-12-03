@@ -92,16 +92,16 @@ The code is Apache-2.0. Nothing from Aldebaran is in the repository, a package o
 - `.gitignore` covers suite tarballs, `docker/image-data/`, meshes and textures. An automated asset guard (tree, wheel, sdist and Docker build context) is planned and deferred: it gets its spec when packaging starts.
 - The suite download fetches Aldebaran's own public files to the user's machine, as the user would by hand; nothing is redistributed. See [container.md](container/container.md).
 
-## NAOqi 2.1 and 2.8
+## NAOqi 2.1, 2.5 and 2.8
 
-Both lines are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint defaults. Each image matches a real NAO **on its own version**, not the other image: the two versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but a NAO on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
+2.1 and 2.8 are a NAO's, built and tested; 2.5 is a Pepper's, being added (the column below is what was measured Dec 3, 2026). All are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint defaults. Each image matches a real NAO **on its own version**, not the other image: the two versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but a NAO on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
 
-| | 2.1.4.13 | 2.8.7.4 |
-| --- | --- | --- |
-| Image | Ubuntu 14.04, boot about 5 s | Ubuntu 16.04, NAO V6 model, boot about 15 s |
-| Public port | `naoqi-bin` broker on 9559 | Suite's gateway on 9559, `naoqi-bin` on loopback 9558 |
-| Override object model | `naoqi.ALModule`, registered on the broker | `qi.Session` service, `@qi.multiThreaded()` |
-| Replacing a built-in | Its autoload entry left out, ours loaded in its place in NAOqi's boot | Same, in `naoqi-service`'s autoload |
+| | 2.1.4.13 | 2.8.7.4 | 2.5.10.7 |
+| --- | --- | --- | --- |
+| Image | Ubuntu 14.04, boot about 5 s | Ubuntu 16.04, NAO V6 model, boot about 15 s | Ubuntu 14.04, Pepper model, boot about 6 s |
+| Public port | `naoqi-bin` broker on 9559 | Suite's gateway on 9559, `naoqi-bin` on loopback 9558 | `naoqi-service` alone, as the service directory, on 9559 |
+| Override object model | `naoqi.ALModule`, registered on the broker | `qi.Session` service, `@qi.multiThreaded()` | As 2.1 |
+| Replacing a built-in | Its autoload entry left out, ours loaded in its place in NAOqi's boot | Same, in `naoqi-service`'s autoload | As 2.1, in `naoqi-service`'s autoload |
 
 Details and measurements: [container.md](container/container.md) and [service-replacement.md](container/service-replacement.md). The desktop `naoqi-bin` has no `ALSystem`, no version key in ALMemory, no `ALAudioDevice`, no face engine and a stub `ALAudioPlayer`. naoqi-sim fills the identity, audio input and sound-file gaps below, and the face engine's ([Perception](#perception)).
 
@@ -244,6 +244,10 @@ The toolkit document numbers the milestones across the three packages; naoqi-sim
 
 7. **Speech recognition** (decided Nov 21, 2026): `ALSpeechRecognition` on the `asr` container, for scripts and the dialog, on both versions ([Speech recognition](#speech-recognition); plan [202611211500](../plans/202611211500_speech-recognition.md)).
    - Exit: a sentence spoken into the fake room gives `WordRecognized`, and a hand-loaded dialog topic answers it, on both versions.
+
+8. **A Pepper on NAOqi 2.5** (measured on a trial image Dec 3, 2026): a third version, 2.5.10.7, and a second robot type ([container.md](container/container.md), [config.md](runtime/config.md), "The robot").
+   - First a Pepper that boots, speaks, plays sounds and moves, headless (plan [202612031536](../plans/202612031536_pepper-2-5-boot-and-speech.md)). Exit: `naoqi-sim run --naoqi 2.5` is a Pepper to Choregraphe and to a script, and the live tier passes on it for what it has.
+   - Then, each in its concept's spec ([container.md](container/container.md), open question 4): perception, speech recognition and the dialog, Life with a Pepper's built-ins, the window and the cameras (a Pepper model in naoqi-viewer, its base, the depth camera), the tablet.
 
 ## Open questions and risks
 
