@@ -5,7 +5,7 @@ ALRobotPosture names the robot's posture family after the nearest entry of its p
 the desktop NAOqi the comparison leaves the torso's tilt out, so a lying entry comes nearest to a
 standing robot in the middle of a gesture. The sim cannot lie down, so naoqi-sim writes a library
 without the entries only the lying postures use, and has ALRobotPosture load it once NAOqi has
-booted: the family then only ever names an upright one.
+booted: the family then never names a lying one.
 
 Python 2.7, as everything that runs inside NAOqi; no NAOqi import, so the host tests run it."""
 import heapq
@@ -17,9 +17,6 @@ STATUS_KEY = "NaoqiSim/PostureLibrary"
 # The families of a robot on its feet or sitting: the ones the fall recovery does not take for a fall.
 UPRIGHT = frozenset(["Standing", "Sitting", "SittingOnChair", "Crouching"])
 ROOT_END = "</boost_serialization>"
-# What the robot is while it sits down or gets up over a side: a real NAO reads a side family
-# there (Left, Right), which a NAO's fall recovery takes for a fall.
-ON_THE_WAY_DOWN = "Sitting"
 FILE = "naoqi_sim_postures.xml"  # our library, written beside the suite's
 SUITE_FILE = "postures_naoh25.xml"  # a NAO's (every robot naoqi-sim runs has a NAO H25's body)
 
@@ -128,8 +125,8 @@ def _typed(root):
 
 def rewrite(text):
     """The library file without its lying entries: (text, erased, kept). The erased entries and
-    every link to them are left out, and the kept entries that are not upright, the side the robot
-    sits down over, take the sitting family."""
+    every link to them are left out; the kept entries keep their family, the side the robot sits
+    down over reading a side as on a NAO."""
     root, postures = _tree(text)
     entries = parse(text)
     erase = set(to_erase(entries))
@@ -137,12 +134,6 @@ def rewrite(text):
     for key, element in _typed(root):
         if element.attrib and key not in declared:
             declared[key] = dict(element.attrib)
-    sitting = None
-    for item in postures.findall("item"):
-        second = item.find("second")
-        if (second.findtext("familyName") or "").strip() == ON_THE_WAY_DOWN:
-            sitting = second.findtext("familyId")
-            break
     kept = 0
     for item in postures.findall("item"):
         second = item.find("second")
@@ -151,11 +142,6 @@ def rewrite(text):
             postures.remove(item)
             continue
         kept += 1
-        if entry.family not in UPRIGHT:
-            if sitting is None:
-                raise LibraryError("the posture library has no %s entry" % ON_THE_WAY_DOWN)
-            second.find("familyId").text = sitting
-            second.find("familyName").text = ON_THE_WAY_DOWN
         neighbours = second.find("neighbours")
         if neighbours is not None:
             for link in neighbours.findall("item"):

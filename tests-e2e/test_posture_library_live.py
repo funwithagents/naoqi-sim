@@ -65,11 +65,11 @@ def test_a_lying_posture_is_refused(nao, lying):
     assert lying not in posture.getPostureList()
 
 
-def test_the_robot_sits_down_and_gets_up_under_life(nao):
-    """A side family on the way down is a fall for a NAO's fall recovery, which then stands the
-    robot up again: the side reads Sitting, so the robot sits, stays and gets up."""
+def test_the_robot_sits_down_over_its_side_and_gets_up(nao):
+    """The way to Sit goes over the right side, read as a side as on a NAO, never as lying."""
+    nao.service("ALMotion").wakeUp()
     posture = nao.service("ALRobotPosture")
-    life = nao.service("ALAutonomousLife")
+    assert posture.goToPosture("Stand", 0.8)
     families: list[str] = []
     done = threading.Event()
 
@@ -78,23 +78,17 @@ def test_the_robot_sits_down_and_gets_up_under_life(nao):
             families.append(posture.getPostureFamily())
             time.sleep(0.1)
 
-    life.setState("solitary")
     sampler = threading.Thread(target=sample)
+    sampler.start()
     try:
-        time.sleep(8)  # Life stands the robot up
-        sampler.start()
         answer = posture.goToPosture("Sit", 0.8)
         # 2.8 sits every time and answers False now and then (posture-library.md, "Known issue")
         assert answer or nao.version.name == "2.8"
-        time.sleep(6)  # long enough for a recovery to take the focus
         assert posture.getPosture() == "Sit"
-        assert life.getState() == "solitary"
         assert posture.goToPosture("Stand", 0.8)
         assert posture.getPosture() == "Stand"
     finally:
         done.set()
-        if sampler.is_alive():
-            sampler.join()
-        life.setState("disabled")
-    assert set(families) <= UPRIGHT
-    assert "Sitting" in families
+        sampler.join()
+    assert set(families) <= UPRIGHT | {"Right"}
+    assert {"Sitting", "Right"} <= set(families)

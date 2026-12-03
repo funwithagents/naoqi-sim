@@ -124,11 +124,14 @@ def test_the_written_library_has_the_kept_entries_and_no_link_to_an_erased_one()
     assert core.to_erase(entries) == []  # nothing lying is left to erase
 
 
-def test_the_side_the_robot_sits_down_over_reads_sitting():
-    """A NAO's fall recovery takes a side family for a fall: sitting down must not start it."""
+def test_the_side_the_robot_sits_down_over_keeps_its_family():
+    """A NAO reads a side family while it sits down: the kept entries are written as they were."""
     entries = core.parse(core.rewrite(LIBRARY)[0])
-    assert {e.family for e in entries.values()} == {"Standing", "Sitting", "Crouching"}
-    assert entries[3].family == entries[4].family == "Sitting"
+    before = core.parse(LIBRARY)
+    assert {i: e.family for i, e in entries.items()} == {
+        i: before[i].family for i in entries
+    }
+    assert entries[3].family == entries[4].family == "Right"
     assert (entries[1].name, entries[5].name, entries[7].name) == (
         "Stand",
         "Sit",

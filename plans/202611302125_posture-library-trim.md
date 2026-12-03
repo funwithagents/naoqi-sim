@@ -2,7 +2,7 @@
 
 **Status:** Done
 
-Implements [posture-library.md](../specs/services/posture-library.md): a hidden module the entrypoints call at boot writes `ALRobotPosture`'s library without the entries only the lying postures use, the side the robot sits down over read as `Sitting`, and has it loaded, so the posture family never reads a standing robot as lying and sitting down under Life is not taken for a fall, on both versions. With it, 2.8 sits, so the config's refusal of a robot sitting at boot on 2.8 goes too. Left out: lying down, which needs a floor.
+Implements [posture-library.md](../specs/services/posture-library.md): a hidden module the entrypoints call at boot writes `ALRobotPosture`'s library without the entries only the lying postures use, and has it loaded, so the posture family never reads a standing robot as lying, on both versions. The side the robot sits down over keeps its family, as on a NAO (first written as `Sitting`; undone Dec 3, 2026, once a real NAO 2.1 was measured doing the same as the sim). With it, 2.8 sits, so the config's refusal of a robot sitting at boot on 2.8 goes too. Left out: lying down, which needs a floor.
 
 ## Scope
 

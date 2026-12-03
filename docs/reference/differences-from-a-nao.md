@@ -21,7 +21,7 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 - **The robot cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on both versions.
 - **On NAOqi 2.8, sitting down sometimes answers `False`.** `goToPosture("Sit")` sits the robot down every time, and about one time in five answers `False`. Read `getPosture()`, or call it again: it answers `True` within a few seconds.
-- **While it sits down or gets up, the posture family reads `Sitting` or `Standing`**, where a NAO's reads `Left` or `Right` for a few seconds. A NAO's fall-recovery application takes a side for a fall, so naoqi-sim leaves it out: the robot sits down with Autonomous Life on.
+- **The robot always sits down over its right side**, the posture family reading `Right` for a second or two; a NAO goes over either side. As on a NAO, the fall-recovery application takes that for a fall when Autonomous Life is on and no activity has the focus: sit the robot down from an activity, not from a script outside.
 
 ## Senses
 
