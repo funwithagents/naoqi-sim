@@ -132,7 +132,7 @@ As measured on both versions, Nov 27, 2026, with no client but the probe:
 | Life `solitary` from rest | Life wakes the robot and stands it up | 4 to 6 s |
 | Life `disabled` | Life rests the robot: `Crouch`, stiffness off | 5 s |
 | `rest()` with Life `solitary` | The robot rests; Life stays `solitary` | 5 s |
-| `Stand` to `Crouch` or `Sit` | `True`, except 2.8's `Sit`, which answered `False` after 16 s in 8 of 9 attempts, the robot left standing ([naoqi-fidelity.md](../container/naoqi-fidelity.md), "cannot reliably reach Sit"): the panel shows that `False` | 9 to 16 s |
+| `Stand` to `Crouch` or `Sit` | `True`, except that 2.8's `Sit` now and then answers `False` with the robot sitting ([posture-library.md](../services/posture-library.md), "Known issue"): the panel shows that `False` | 9 to 16 s |
 
 `setState("interactive")` raises on 2.1 and is taken on 2.8; the page has no button for it (an activity's focus makes Life interactive).
 

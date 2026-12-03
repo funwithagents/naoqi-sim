@@ -506,10 +506,11 @@ def test_the_limits_are_included_as_on_a_nao():
         load({"setup": {"engagement_zones": zones}})
 
 
-def test_the_2_8_sim_cannot_sit():
-    error = error_for({"naoqi": {"version": "2.8"}, "setup": {"posture": "sit"}})
-    assert error.key == "setup.posture" and "inertial sensor" in error.message
-    assert load({"setup": {"posture": "sit"}}).setup.posture == "sit"
+@pytest.mark.parametrize("version", ["2.1", "2.8"])
+def test_a_robot_may_sit_on_both_versions(version):
+    """Both versions sit: the posture library has no lying entries (posture-library.md)."""
+    config = load({"naoqi": {"version": version}, "setup": {"posture": "sit"}})
+    assert config.setup.posture == "sit"
 
 
 def test_the_controls_are_off_unless_the_config_turns_them_on():

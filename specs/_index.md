@@ -61,6 +61,7 @@ The NAOqi services naoqi-sim replaces or adds, as Python 2.7 modules inside NAOq
 | [engagement-zones.md](services/engagement-zones.md) | `ALEngagementZones` replacement computing real zones from our population: the rule, the setters and their refusals as measured on a real NAO 2.1, each person's zone, the lists and the entered, approached and moved-away events; in place of the API-only stub | Implemented |
 | [launchpad-people.md](services/launchpad-people.md) | The launchpad's people keys (`Launchpad/NumPeopleZone1..3`, `ZoneOfTrackedHuman` and the others), which the desktop launchpads never write, written by a module of ours while Life is on, so Life's own conditions take it to a person | Implemented |
 | [brightness-statistics.md](services/brightness-statistics.md) | `_ALBrightnessStatistics` added on 2.8: the top camera's mean and deviation Life's rules read to know a hand covers the camera, the second half of 2.8's stop gesture | Implemented |
+| [posture-library.md](services/posture-library.md) | The posture library without its lying entries: a hidden module the entrypoint calls at boot writes `ALRobotPosture`'s library without the entries only the lying postures use and has it loaded, so a standing robot is never read as lying (speech keeps its gestures, no false fall recovery, Life's disable crouches), and 2.8 sits; the lying postures are refused | Implemented |
 
 ### Host: `host/`
 

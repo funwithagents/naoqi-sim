@@ -64,6 +64,8 @@ FAKE_QICLI = textwrap.dedent(
         sys.stderr.write("Call failed: no such service\\n"); sys.exit(1)
     if target in os.environ.get("FAKE_QICLI_REFUSE", "").split(","):  # a value the service refuses
         sys.stderr.write("Call failed: the value is refused\\n"); sys.exit(1)
+    if target == "_NaoqiSimPostureLibrary.trim":
+        print("[78,57]")
     if target == "ALRobotPosture.getPosture":
         print(os.environ.get("FAKE_QICLI_POSTURE", "Sit"))
     if target == "ALMotion.rest":  # a move, slower than an answer
@@ -187,6 +189,7 @@ ADDED = {
         *(["_NaoqiSimPerceptionSources"] if v == "2.8" else []),
         "_NaoqiSimLaunchpadPeople",
         *(["_ALBrightnessStatistics"] if v == "2.8" else []),
+        "_NaoqiSimPostureLibrary",
     ]
     for v in ("2.1", "2.8")
 }
@@ -213,13 +216,14 @@ MODULES = {
     "naoqi_sim_speech_recognition_almodule "
     "naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
     "naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule "
-    "naoqi_sim_perception_stubs_almodule",
+    "naoqi_sim_perception_stubs_almodule naoqi_sim_posture_library_almodule",
     "2.8": "naoqi_sim_status_qiservice naoqi_sim_life_qiservice naoqi_sim_speech_qiservice "
     "naoqi_sim_audio_device_qiservice naoqi_sim_audio_player_qiservice "
     "naoqi_sim_speech_recognition_qiservice "
     "naoqi_sim_face_detection_qiservice naoqi_sim_people_perception_qiservice "
     "naoqi_sim_engagement_zones_qiservice naoqi_sim_launchpad_people_qiservice "
-    "naoqi_sim_perception_stubs_qiservice naoqi_sim_brightness_statistics_qiservice",
+    "naoqi_sim_perception_stubs_qiservice naoqi_sim_brightness_statistics_qiservice "
+    "naoqi_sim_posture_library_qiservice",
 }
 URLS = {"2.1": "--qi-url tcp://127.0.0.1:9559", "2.8": "--qi-url tcp://127.0.0.1:9558"}
 # The vision modules put in 2D, as on a real NAO (no depth camera), before boot completes.
@@ -301,6 +305,7 @@ def expected_calls(
         + chosen
         + life
         + [f"call ALEngagementZones.{z} --json {url}" for z in zones]
+        + [f"call _NaoqiSimPostureLibrary.trim {url}"]
         + [f"call {c} {url}" for c in ROBOT_STATE[state]]
         + [f"call NaoqiSim.setReady {url}"]
     )
@@ -498,8 +503,8 @@ def test_2_8_chooses_every_installed_language_the_robots_own_last(fakes):
     ep.stop()
     assert calls_only(fakes) == expected_calls("2.8", ("French", "English"))
     url = URLS["2.8"]
-    # the dialog's language ends on French, the first of the list
-    assert calls_only(fakes)[-3] == f"call ALDialog.setLanguage French {url}"
+    # the dialog's language ends on French, the first of the list (then the library, rest, ready)
+    assert calls_only(fakes)[-4] == f"call ALDialog.setLanguage French {url}"
 
 
 def test_2_8_leaves_out_a_language_the_recognition_does_not_have(fakes):
@@ -983,3 +988,27 @@ def test_a_robot_the_suite_has_no_model_of_fails_the_boot(tmp_path):
     assert entrypoint.proc.wait(timeout=10) == 1
     assert "no model file NAOH25V60.xml" in entrypoint.output()
     assert not fakes.started_naoqi()
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.8"])
+def test_fails_when_the_posture_library_cannot_be_trimmed(fakes, version):
+    """A sim whose family could read lying is not a ready sim."""
+    ep = Entrypoint(
+        fakes, version, {"FAKE_QICLI_REFUSE": "_NaoqiSimPostureLibrary.trim"}
+    )
+    assert ep.wait_exit() != 0
+    assert "_NaoqiSimPostureLibrary.trim failed" in ep.output()
+    assert not any(
+        "ALMotion" in c for c in calls_only(fakes)
+    )  # nothing moved the robot
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.8"])
+def test_the_log_says_what_the_library_lost_before_the_robot_moves(fakes, version):
+    ep = Entrypoint(fakes, version)
+    ep.wait_for_ready()
+    ep.stop()
+    out = ep.output()
+    loaded = out.index("posture library loaded without its lying entries")
+    assert "[erased,kept] [78,57]" in out[loaded:].splitlines()[0]
+    assert loaded < out.index("robot: crouch")

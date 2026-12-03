@@ -8,7 +8,6 @@ import math
 import time
 
 import pytest
-from support import DESKTOP_FACTS
 
 SPEED = 0.8
 
@@ -126,13 +125,11 @@ def test_go_to_posture(nao, standing, target, family):
 
 
 def test_sit_down(nao, standing):
-    if nao.version.name == "2.8":
-        pytest.xfail(
-            "2.8's virtual robot has no inertial sensor, so Sit is unreliable "
-            f"({DESKTOP_FACTS})"
-        )
+    # on 2.8 as on 2.1: the posture library has no lying entries (posture-library.md)
     posture = nao.service("ALRobotPosture")
-    assert posture.goToPosture("Sit", SPEED)
+    answer = posture.goToPosture("Sit", SPEED)
+    # 2.8 sits every time and answers False now and then (posture-library.md, "Known issue")
+    assert answer or nao.version.name == "2.8"
     assert posture.getPosture() == "Sit"
     assert posture.getPostureFamily() == "Sitting"
 
