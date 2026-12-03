@@ -44,7 +44,7 @@ from naoqi_sim.stack import (
     NaoqiSimStatus,
 )
 from naoqi_sim.tablet import TabletClient
-from naoqi_sim.touch_input import Touch, TouchInput
+from naoqi_sim.touch_input import Touch, TouchInput, WindowTouch
 from naoqi_sim.video_input import FrameSource, RenderSource, VideoInput
 from naoqi_sim.viewer import SimProps, SimWorld, needs_viewer, viewer_config
 from naoqi_sim.webcam import Webcam, check_webcam
@@ -83,6 +83,7 @@ class NaoqiSim:
         self._world: SimWorld | None = None
         self._video_input: VideoInput | None = None
         self._touch: TouchInput | None = None
+        self._window_touch: WindowTouch | None = None
         self._controls: Controls | None = None
         self._tablet: TabletClient | None = None
         self._undo: list[tuple[str, Callable[[], None]]] = []
@@ -511,8 +512,16 @@ class NaoqiSim:
         self._undo.append(("touch input", self._stop_touch_input))
         self._touch = device
         device.start()
+        if self._world is not None:  # its double-clicks tap the sensors from now on
+            self._window_touch = WindowTouch(device)
+            self._world.set_touch(self._window_touch.touch)
 
     def _stop_touch_input(self) -> None:
+        if self._world is not None:
+            self._world.set_touch(None)
+        window, self._window_touch = self._window_touch, None
+        if window is not None:
+            window.close()
         device, self._touch = self._touch, None
         if device is not None:
             device.stop()  # releases every sensor first

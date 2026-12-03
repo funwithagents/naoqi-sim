@@ -78,6 +78,7 @@ class Viewer:
         self.events: list[str] = []
         self.config = None
         self.launch_fails = False
+        self.touch = None  # the world's touch handler, as NaoqiSim set it
 
     def viewer_config(self, settings, url, robot):
         self.config = (settings, url, robot)
@@ -97,6 +98,9 @@ class Viewer:
 
             def close(self):
                 viewer.events.append("close")
+
+            def set_touch(self, handler):
+                viewer.touch = handler
 
             props = "the world's props"
 
@@ -912,6 +916,26 @@ def test_the_output_device_buffer_comes_from_the_config():
     assert player().latency == audio_output.DEVICE_LATENCY
     assert player(latency="high").latency == "high"
     assert player(latency=0.05).latency == 0.05
+
+
+def test_the_windows_double_click_taps_a_sensor_while_the_touch_input_runs(env):
+    naoqisim = sim.NaoqiSim(sim_config(viewer=WINDOW), sink=MemorySink())
+    key = "Device/SubDeviceList/Head/Touch/Front/Sensor/Value"
+
+    async def scenario() -> None:
+        async with naoqisim:
+            assert env.viewer.touch is not None
+            env.viewer.touch("Head/Touch/Front")  # what SimWorld does with a TouchEvent
+            assert naoqisim.touch.pressed() == ["Head/Touch/Front"]
+            await asyncio.sleep(0.4)
+            assert naoqisim.touch.pressed() == []
+
+    asyncio.run(scenario())
+    assert [e for e in env.viewer.events if e.startswith(key)] == [
+        f"{key} = 1.0",
+        f"{key} = 0.0",
+    ]
+    assert env.viewer.touch is None  # unset when the touch input stopped
 
 
 # --- A Pepper's tablet (specs/services/tablet.md, "On the host") -------------------------------
