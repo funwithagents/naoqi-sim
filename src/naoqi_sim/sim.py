@@ -198,7 +198,8 @@ class NaoqiSim:
         """The gesture a person stops the focused activity with on this version
         (specs/host/touch-input.md, "What a touch does, per version"): on 2.1 the three head
         sensors held 3.5 s; on 2.8 the top camera covered and the front sensor held 2 s. Returns
-        once the gesture is done; Life stops the activity a few seconds later."""
+        once the gesture is done; Life stops the activity a few seconds later.
+        `GestureUnavailableError` on 2.5: a Pepper's gesture is not known yet."""
         self.url  # noqa: B018  (raises NotRunningError)
         assert self._touch is not None
         await asyncio.to_thread(
@@ -449,7 +450,7 @@ class NaoqiSim:
     def _start_touch_input(self) -> None:
         """Always on: it captures nothing of the user (specs/host/touch-input.md, "The device")."""
         log.info("%s: starting the touch input", self._label)
-        device = TouchInput()
+        device = TouchInput(robot=self._config.robot.type or "nao")
         self._undo.append(("touch input", self._stop_touch_input))
         self._touch = device
         device.start()
@@ -467,7 +468,9 @@ class NaoqiSim:
             self._config.naoqi.version,
             self._touch,
             self._video_input,
-            robot=Robot(),  # the robot's buttons, relayed to NAOqi on a session of its own
+            robot=Robot(
+                robot=self._config.robot.type or "nao"
+            ),  # the robot's buttons, relayed to NAOqi on a session of its own
             mic=self._mic(),
             player=self._sink if isinstance(self._sink, DevicePlayer) else None,
         )

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support import CONTROLS_PORT, wait_until
+from support import CONTROLS_PORT, nao_only, wait_until
 from test_life_scenario_live import build
 
 ACTIVITY = "naoqi_sim_test_activity/."
@@ -73,9 +73,28 @@ def test_a_tap_reaches_altouch_and_its_events(nao):
     )
 
 
+def test_a_peppers_bumper_reaches_altouch_and_its_event(nao):
+    if nao.version.robot != "pepper":
+        pytest.skip("a Pepper's sensor: a NAO has no bumper on a base")
+    memory = nao.service("ALMemory")
+    events = Events(memory, "BackBumperPressed", "TouchChanged")
+    nao.runner.run(nao.sim.touch.tap("Bumper/Back", duration_s=0.5))
+    wait_until(
+        lambda: events.values("BackBumperPressed") == [1.0, 0.0], 5.0, "press, release"
+    )
+    touched = [list(t) for t in events.values("TouchChanged")[0]]
+    assert touched[0][:2] == ["Bumper/Back", True]
+    # a NAO's sensor is refused by name, at the API and at the controls
+    with pytest.raises(ValueError, match="LFoot/Bumper/Left"):
+        nao.runner.run(nao.sim.touch.tap("LFoot/Bumper/Left"))
+    status, answer = post("/api/touch/press", {"sensors": ["LFoot/Bumper/Left"]})
+    assert status == 400 and "LFoot/Bumper/Left" in answer["error"]
+
+
 @pytest.fixture
 def activity(nao, tmp_path: Path):
     """Life on, our activity installed and focused; Life off and the package removed after."""
+    nao_only(nao, "no Life set up and no stop gesture yet")
     name = ACTIVITY.split("/")[0]
     nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
     pm = nao.service("PackageManager")

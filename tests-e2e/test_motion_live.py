@@ -8,6 +8,7 @@ import math
 import time
 
 import pytest
+from support import nao_only
 
 SPEED = 0.8
 
@@ -47,15 +48,31 @@ def settles(read, value, timeout: float = 1.0) -> bool:
 
 def crouch_family(nao) -> str:
     """What getPostureFamily() answers in Crouch: a NAO 2.1 says "Standing", as a real one
-    does (naoqi-fidelity.md, "Desktop NAOqi facts"); 2.8 says "Crouching"."""
-    return "Standing" if nao.version.name == "2.1" else "Crouching"
+    does (naoqi-fidelity.md, "Desktop NAOqi facts"), and so does 2.5's Pepper; 2.8 says
+    "Crouching"."""
+    return "Crouching" if nao.version.name == "2.8" else "Standing"
+
+
+def stand(nao) -> str:
+    """What getPosture() answers once in Stand: a Pepper's Stand reads as its StandInit."""
+    return "StandInit" if nao.version.robot == "pepper" else "Stand"
+
+
+def joint_stiffnesses(motion) -> list[float]:
+    """The body's stiffnesses without a Pepper's three wheels, which stay at 0."""
+    names = motion.getBodyNames("Body")
+    return [
+        value
+        for name, value in zip(names, motion.getStiffnesses("Body"), strict=True)
+        if not name.startswith("Wheel")
+    ]
 
 
 def test_wake_up_and_rest(nao):
     motion = nao.service("ALMotion")
     motion.wakeUp()
     assert motion.robotIsWakeUp()
-    assert min(motion.getStiffnesses("Body")) > 0.9
+    assert min(joint_stiffnesses(motion)) > 0.9
 
     motion.rest()
     assert not motion.robotIsWakeUp()
@@ -120,12 +137,13 @@ def test_move_toward_walks_until_stopped(standing):
 def test_go_to_posture(nao, standing, target, family):
     posture = nao.service("ALRobotPosture")
     assert posture.goToPosture(target, SPEED)
-    assert posture.getPosture() == target
+    assert posture.getPosture() == (stand(nao) if target == "Stand" else target)
     assert posture.getPostureFamily() == (family or crouch_family(nao))
 
 
 def test_sit_down(nao, standing):
     # on 2.8 as on 2.1: the posture library has no lying entries (posture-library.md)
+    nao_only(nao, "it does not sit")
     posture = nao.service("ALRobotPosture")
     answer = posture.goToPosture("Sit", SPEED)
     # 2.8 sits every time and answers False now and then (posture-library.md, "Known issue")
@@ -153,10 +171,11 @@ def test_self_collision_protection_toggles(standing):
     assert settles(lambda: standing.getCollisionProtectionEnabled("LArm"), True)
 
 
-def test_external_collision_protection_reads_back(standing):
+def test_external_collision_protection_reads_back(nao, standing):
     """The Set External Anti-Collision box on "Move", the one external protection a NAO has: on a
     real NAO 2.1 "Arms" (the box's default) reads false whatever is set, "All" sets "Move"
     (naoqi-fidelity.md, measured Oct 16, 2026)."""
+    nao_only(nao, "its Move protection cannot be taken off without first allowing it")
     standing.setExternalCollisionProtectionEnabled("Move", True)
     try:
         assert settles(

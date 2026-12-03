@@ -88,6 +88,9 @@ def test_a_config_naming_only_its_naoqi_version_is_the_defaults():
         ("2.1", {"type": "nao"}, ("nao", "v5")),
         ("2.1", {"version": "v4"}, ("nao", "v4")),
         ("2.1", {"type": "nao", "version": "v5"}, ("nao", "v5")),
+        ("2.5", {}, ("pepper", "1.8")),
+        ("2.5", {"type": "pepper"}, ("pepper", "1.8")),
+        ("2.5", {"version": "1.8"}, ("pepper", "1.8")),
         ("2.8", {}, ("nao", "v6")),
         ("2.8", {"version": "v6"}, ("nao", "v6")),
         ("2.8", {"type": None, "version": None}, ("nao", "v6")),
@@ -102,7 +105,9 @@ def test_each_naoqi_version_has_a_default_robot_and_the_robots_it_runs(
     assert config.to_dict()["robot"] == {
         "type": runs[0],
         "version": runs[1],
-        "color": {"v4": "orange", "v5": "red", "v6": "grey"}[runs[1]],  # its default
+        "color": {"v4": "orange", "v5": "red", "v6": "grey", "1.8": "white"}[
+            runs[1]
+        ],  # its default
         "name": "nao",  # a new NAO's
     }
     assert NaoqiSimConfig.from_dict(config.to_dict()) == config
@@ -114,7 +119,10 @@ def test_each_naoqi_version_has_a_default_robot_and_the_robots_it_runs(
         ("2.8", {"version": "v5"}, "robot.version", "nao v6"),
         ("2.1", {"version": "v6"}, "robot.version", "nao v5, nao v4"),
         ("2.1", {"version": "V5"}, "robot.version", "nao v5, nao v4"),
-        ("2.8", {"type": "pepper"}, "robot.type", None),
+        ("2.8", {"type": "pepper"}, "robot.type", "nao v6"),
+        ("2.5", {"type": "nao"}, "robot.type", "pepper 1.8"),
+        ("2.5", {"version": "v6"}, "robot.version", "pepper 1.8"),
+        ("2.1", {"type": "romeo"}, "robot.type", None),
         ("2.1", {"version": 5}, "robot.version", None),
         ("2.1", {"model": "nao-v5"}, "robot", None),
     ],
@@ -167,7 +175,7 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
 @pytest.mark.parametrize(
     ("data", "key"),
     [
-        ({"naoqi": {"version": "2.5"}}, "naoqi.version"),
+        ({"naoqi": {"version": "2.6"}}, "naoqi.version"),
         ({"naoqi": {"version": 2.1}}, "naoqi.version"),
         ({"naoqi": {"version": "2.1", "ready_timeout_s": 0}}, "naoqi.ready_timeout_s"),
         (
@@ -508,6 +516,54 @@ def test_the_limits_are_included_as_on_a_nao():
         load({"setup": {"engagement_zones": zones}})
 
 
+def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
+    """Left out, perception and recognition are off on 2.5 and on elsewhere; asked for, each is
+    refused on its key until it is built (config.md, "The robot")."""
+    pepper = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}})
+    assert pepper.perception.enabled is False
+    assert pepper.speech_recognition.enabled is False
+    assert NaoqiSimConfig.from_dict(pepper.to_dict()) == pepper
+    nao = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.8"}})
+    assert nao.perception.enabled is True and nao.speech_recognition.enabled is True
+    for data, key in (
+        ({"perception": {"enabled": True}}, "perception.enabled"),
+        ({"speech_recognition": {"enabled": True}}, "speech_recognition.enabled"),
+        ({"viewer": {"headless": False}}, "viewer.headless"),
+        ({"video_input": {"top": {"source": "webcam"}}}, "video_input.top.source"),
+        (
+            {"video_input": {"bottom": {"source": "render"}}},
+            "video_input.bottom.source",
+        ),
+        (
+            {"setup": {"posture": "stand", "stiffness_on": True, "life_on": True}},
+            "setup.life_on",
+        ),
+    ):
+        with pytest.raises(ConfigError) as info:
+            NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}, **data})
+        assert info.value.key == key
+        assert "not on NAOqi 2.5 yet" in str(info.value)
+    # and what a Pepper does take: the microphone, the controls, standing
+    NaoqiSimConfig.from_dict(
+        {
+            "naoqi": {"version": "2.5"},
+            "audio_input": {"source": "mic"},
+            "controls": {"enabled": True},
+            "setup": {"posture": "stand", "stiffness_on": True},
+            "perception": {"enabled": False},
+        }
+    )
+
+
+def test_a_pepper_does_not_sit():
+    with pytest.raises(ConfigError) as info:
+        NaoqiSimConfig.from_dict(
+            {"naoqi": {"version": "2.5"}, "setup": {"posture": "sit"}}
+        )
+    assert info.value.key == "setup.posture"
+    assert "a pepper has no 'sit' posture; it has: 'crouch', 'stand'" in str(info.value)
+
+
 @pytest.mark.parametrize("version", ["2.1", "2.8"])
 def test_a_robot_may_sit_on_both_versions(version):
     """Both versions sit: the posture library has no lying entries (posture-library.md)."""
@@ -535,6 +591,7 @@ def test_the_controls_are_off_unless_the_config_turns_them_on():
         ("2.1", {}, "red"),  # a V5, as Aldebaran's V5 model file says
         ("2.1", {"version": "v4"}, "orange"),
         ("2.8", {}, "grey"),
+        ("2.5", {}, "white"),
         ("2.1", {"color": "blue"}, "blue"),
         ("2.1", {"version": "v4", "color": "light-blue"}, "light-blue"),
         ("2.1", {"color": "orange"}, "orange"),  # an orange V5 too

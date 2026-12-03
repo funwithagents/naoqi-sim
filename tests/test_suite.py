@@ -552,7 +552,7 @@ def test_every_real_download_has_its_size_pinned():
             assert f.size and f.size > 100_000_000, f.url
 
 
-@pytest.mark.parametrize("name", ["2.1", "2.8"])
+@pytest.mark.parametrize("name", ["2.1", "2.5", "2.8"])
 def test_the_dockerfile_builds_from_the_fetched_files(name):
     v = VERSIONS[name]
     dockerfile = (DOCKER / "naoqi" / f"Dockerfile.naoqi-{name}").read_text()
@@ -581,8 +581,14 @@ def test_the_dockerfile_builds_from_the_fetched_files(name):
         ), p.name
     compose = (DOCKER / "compose.yaml").read_text()
     assert f"image-data: ${{NAOQI_SIM_IMAGE_DATA:-./image-data}}/{name}\n" in compose
+    # Aldebaran's own sources: its GitHub repositories, or its download site for 2.5.
+    source = (
+        "https://community-static.aldebaran.com/resources/2.5.10/"
+        if name == "2.5"
+        else "https://media.githubusercontent.com/media/aldebaran/"
+    )
     for f in (v.suite, v.image):
-        assert f.url.startswith("https://media.githubusercontent.com/media/aldebaran/")
+        assert f.url.startswith(source)
         assert re.fullmatch(r"[0-9a-f]{64}", f.sha256)
     # The relay's build files come from the same context, each by its pinned name.
     assert v.build_files

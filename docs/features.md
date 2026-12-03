@@ -2,15 +2,17 @@
 
 naoqi-sim runs Aldebaran's own NAOqi, so most of what a NAO does is NAOqi itself doing it: motion, postures, behaviors, the dialog engine, Autonomous Life, ALMemory, the package manager. This page lists what naoqi-sim adds or replaces so that the rest behaves as on a robot, and what connects the robot to your machine. Where it falls short of a real NAO is in [reference/differences-from-a-nao.md](reference/differences-from-a-nao.md).
 
+The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is a first step and has part of them: [A Pepper on NAOqi 2.5](#a-pepper-on-naoqi-25) says which.
+
 ## The robot
 
 | | |
 |---|---|
-| **NAOqi 2.1.4.13 and 2.8.7.4** | Aldebaran's desktop NAOqi of each version, in its own Docker image, on `127.0.0.1:9559` |
-| **A NAO V4, V5 or V6** | 2.1 runs a NAO V5 by default, or a V4; 2.8 runs a NAO V6. The robot's `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say which, as on a robot |
+| **NAOqi 2.1.4.13, 2.5.10.7 and 2.8.7.4** | Aldebaran's desktop NAOqi of each version, in its own Docker image, on `127.0.0.1:9559` |
+| **A NAO V4, V5 or V6, or a Pepper** | 2.1 runs a NAO V5 by default, or a V4; 2.5 runs a Pepper; 2.8 runs a NAO V6. The robot's `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say which, as on a robot |
 | **Any qi client** | Choregraphe, Python or C++ scripts, existing applications: no naoqi-sim-specific code |
 | **Packages** | Behaviors, dialog topics and applications install from Choregraphe or over qi, and stay installed between runs |
-| **The robot's animations** | The `animations/Stand/Gestures/...` behaviors a NAO ships with, so animated speech moves as on a robot |
+| **The robot's animations** | The `animations/Stand/Gestures/...` behaviors a NAO or a Pepper ships with, so animated speech moves as on a robot |
 | **Its state at start** | Crouched and at rest by default; a config can start it standing, stiff, or with Autonomous Life on |
 
 ## Speech and sound
@@ -37,7 +39,7 @@ naoqi-sim runs Aldebaran's own NAOqi, so most of what a NAO does is NAOqi itself
 
 | | |
 |---|---|
-| **`ALAutonomousLife`** | NAOqi's own, on both versions: `solitary` and `interactive`, focused activities, launch conditions that depend on people |
+| **`ALAutonomousLife`** | NAOqi's own, on 2.1 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people |
 | **`ALDialog`** | NAOqi's own, listening through the speech recognition and speaking through the voice |
 | **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8 |
 
@@ -45,7 +47,7 @@ naoqi-sim runs Aldebaran's own NAOqi, so most of what a NAO does is NAOqi itself
 
 | | |
 |---|---|
-| **Touch sensors** | The 13 head, hand and foot sensors, pressed from the controls page, from Python or over HTTP; `ALTouch` and the touch events follow |
+| **Touch sensors** | A NAO's 13 head, hand and foot sensors, or a Pepper's 8 head, hand and bumper sensors, pressed from the controls page, from Python or over HTTP; `ALTouch` and the touch events follow |
 | **The controls page** | A web page on `127.0.0.1` to wake the robot up or rest it, set its stiffness and posture, switch Life on and off, touch its sensors, cover a camera, stop the running activity; mute your microphone or your loudspeakers |
 
 ## The window
@@ -64,3 +66,39 @@ naoqi-sim runs Aldebaran's own NAOqi, so most of what a NAO does is NAOqi itself
 | **A Python API** | `NaoqiSim`: start, stop, play a sound into the microphones, place a face in the scene, press a sensor, capture what the robot said |
 | **The `NaoqiSim` service** | Tells a client it is on naoqi-sim, with the versions and what feeds each sense |
 | **Headless** | No window, no sound device, no microphone needed: it runs on a server and in CI |
+
+## A Pepper on NAOqi 2.5
+
+NAOqi 2.5 (2.5.10.7) runs a Pepper. It is a first step: a Pepper without a window or cameras, which speaks, hears, moves and feels touch.
+
+```bash
+naoqi-sim fetch-and-build-images --naoqi 2.5    # about 1.3 GB of downloads, a 3.7 GB image
+naoqi-sim run --naoqi 2.5 --mic --controls
+```
+
+`run` takes `--mic`, `--controls`, `--robot-name` and `--config` on 2.5. NAOqi answers on `127.0.0.1:9559` as for a NAO, and Choregraphe 2.5.10.7 connects to it. [examples/configs/2.5.json](../examples/configs/2.5.json) is the config of the command above.
+
+What it has today:
+
+| | |
+|---|---|
+| **Speech** | `ALTextToSpeech`, and `ALAnimatedSpeech` with the 208 standing gestures of a Pepper's `animations` package |
+| **Sound** | `ALAudioPlayer`; `ALAudioDevice` fed from your microphone or from sounds a test plays |
+| **Motion** | A Pepper's 17 joints and 3 wheels; `ALMotion.moveTo` moves the base |
+| **Postures** | `Crouch`, `Stand`, `StandInit`, `StandZero`. A Pepper does not sit |
+| **Touch** | Its 8 sensors: the three on the head, the back of each hand, the three bumpers of the base, from the controls page or from Python |
+| **The controls page** | Draws a Pepper's sensors; wake up, rest, stiffness and posture as for a NAO |
+| **The rest of NAOqi** | `ALMemory`, behaviors, installing packages, and the `NaoqiSim` service |
+| **Its state at start** | As a NAO's: Autonomous Life off, at rest in its `Crouch`. A config can start it standing |
+
+What it does not have yet. A config that asks for one of these is refused when it loads, with a message ending in `not on NAOqi 2.5 yet`:
+
+| | |
+|---|---|
+| **The window** | `--viewer`, `viewer.headless: false`: there is no Pepper to draw yet |
+| **Cameras** | `--webcam`, a camera's `source`: the cameras receive no image |
+| **Perception** | Face detection and people perception. `perception.enabled` is `false` on 2.5 |
+| **Speech recognition** | So the dialog does not hear you either. `speech_recognition.enabled` is `false` on 2.5 |
+| **Autonomous Life at boot** | `setup.life_on`. A client can still call `ALAutonomousLife.setState`, but Life lacks what it needs on 2.5 for now |
+| **The gesture that stops an activity** | Not on the controls page; `sim.stop_activity_gesture()` raises `GestureUnavailableError` |
+| **The tablet** | `ALTabletService` does not exist in the desktop NAOqi |

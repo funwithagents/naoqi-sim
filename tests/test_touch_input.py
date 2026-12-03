@@ -6,7 +6,15 @@ import time
 
 import pytest
 
-from naoqi_sim.touch_input import HEAD, KEY, SENSORS, Touch, TouchInput, resolve
+from naoqi_sim.touch_input import (
+    HEAD,
+    KEY,
+    PEPPER_SENSORS,
+    SENSORS,
+    Touch,
+    TouchInput,
+    resolve,
+)
 
 
 class FakeMemory:
@@ -142,3 +150,46 @@ def test_the_api_refuses_an_unknown_sensor_before_pressing_anything(device, memo
     with pytest.raises(ValueError, match="at least one sensor"):
         asyncio.run(touch.tap())
     assert memory.writes == []
+
+
+@pytest.fixture
+def pepper(memory):
+    device = TouchInput(connect=lambda: memory, robot="pepper")
+    device.start()
+    yield device
+    device.stop()
+
+
+def test_a_pepper_has_its_own_eight_sensors(pepper, memory):
+    assert pepper.sensors == PEPPER_SENSORS and len(PEPPER_SENSORS) == 8
+    pepper.press("api", ["Head", "RHand/Touch/Back"])
+    assert pepper.pressed() == [*HEAD, "RHand/Touch/Back"]
+    # the head and the hands are written where a NAO's are
+    assert [k for k, _ in memory.values()] == [
+        key(sensor) for sensor in (*HEAD, "RHand/Touch/Back")
+    ]
+
+
+def test_a_peppers_bumpers_are_written_under_its_platform(pepper, memory):
+    """ALTouch names them `Bumper/<side>`; their value keys are the platform's (measured)."""
+    bumpers = ["Bumper/Back", "Bumper/FrontLeft", "Bumper/FrontRight"]
+    pepper.press("api", bumpers)
+    pepper.release("api")
+    written = [
+        f"Device/SubDeviceList/Platform/{side}/Bumper/Sensor/Value"
+        for side in ("Back", "FrontLeft", "FrontRight")
+    ]
+    assert memory.values() == [(k, 1.0) for k in written] + [(k, 0.0) for k in written]
+
+
+def test_a_robot_refuses_a_sensor_it_does_not_have(pepper, device, memory):
+    # a NAO's foot on a Pepper, a Pepper's bumper on a NAO: named, nothing pressed
+    with pytest.raises(ValueError, match="unknown touch sensor 'LFoot/Bumper/Left'"):
+        pepper.press("api", ["Head", "LFoot/Bumper/Left"])
+    with pytest.raises(ValueError, match="Bumper/FrontRight"):
+        asyncio.run(
+            Touch(pepper).tap("LHand/Touch/Left")
+        )  # the message lists a Pepper's
+    with pytest.raises(ValueError, match="unknown touch sensor 'Bumper/Back'"):
+        device.press("api", ["Bumper/Back"])
+    assert memory.values() == []

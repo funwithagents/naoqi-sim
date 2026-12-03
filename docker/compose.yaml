@@ -119,6 +119,53 @@ services:
       - packages-2.1:/home/nao/.local/share/PackageManager
     extra_hosts:
       - "host.docker.internal:host-gateway"
+  naoqi25:
+    profiles: ["2.5"]
+    build:
+      context: ./naoqi
+      dockerfile: Dockerfile.naoqi-2.5
+      # The suite and animations.pkg (COPY --from=image-data): the image data folder naoqi-sim passes as
+      # NAOQI_SIM_IMAGE_DATA, or a checkout's ./image-data when compose runs by hand.
+      additional_contexts:
+        image-data: ${NAOQI_SIM_IMAGE_DATA:-./image-data}/2.5
+      args:
+        NAOQI_SIM_VERSION: ${NAOQI_SIM_VERSION:-dev}
+      labels:
+        io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
+        io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
+    image: naoqi-sim/naoqi:2.5.10.7
+    platform: linux/amd64
+    container_name: naoqi-sim-naoqi25
+    # The robot's name (the config's robot.name): NAOqi's dialog reads it from the hostname.
+    hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}
+    # One naoqi-service process on 9559, inside as outside: no redirect, no capability
+    # (container.md, "Network layout"). No perception or recognition engine yet on this version.
+    environment:
+      NAOQI_SIM_TTS_URL: http://tts:8080
+      # The installed languages, what ALTextToSpeech.getAvailableLanguages answers (specs/services/speech.md).
+      NAOQI_SIM_LANGUAGES: ${NAOQI_SIM_LANGUAGES:-English,French}
+      # The robot's state when the sim is ready (the config's setup block; autonomous-life.md).
+      NAOQI_SIM_ROBOT_POSTURE: ${NAOQI_SIM_ROBOT_POSTURE:-crouch}
+      NAOQI_SIM_ROBOT_STIFFNESS: ${NAOQI_SIM_ROBOT_STIFFNESS:-off}
+      NAOQI_SIM_ROBOT_LIFE: ${NAOQI_SIM_ROBOT_LIFE:-off}
+      # Which robot the NAOqi runs (the config's robot block): the entrypoint picks the suite's
+      # model file from them, this NAOqi's default robot when they are empty (container.md).
+      NAOQI_SIM_ROBOT_TYPE: ${NAOQI_SIM_ROBOT_TYPE:-}
+      NAOQI_SIM_ROBOT_VERSION: ${NAOQI_SIM_ROBOT_VERSION:-}
+      # Its colour (robot.color), which the status module publishes in RobotConfig/Body/Color and
+      # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
+      NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
+      # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
+      NAOQI_SIM_HOST_LINK: host.docker.internal:9563
+      # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+    depends_on: [tts]
+    ports:
+      - "127.0.0.1:9559:9559"
+    volumes:
+      - packages-2.5:/home/nao/.local/share/PackageManager
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   naoqi28:
     profiles: ["2.8"]
     build:
@@ -184,5 +231,6 @@ services:
 # `down -v` empties it and the images' English and French remain.
 volumes:
   packages-2.1:
+  packages-2.5:
   packages-2.8:
   language-packs:

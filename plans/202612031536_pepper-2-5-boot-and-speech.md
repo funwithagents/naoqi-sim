@@ -1,6 +1,6 @@
 # A Pepper on NAOqi 2.5 boots, speaks, plays sounds and moves
 
-**Status:** Todo
+**Status:** In progress
 
 Implements what `specs/container/container.md` and `specs/runtime/config.md` say of NAOqi 2.5 and are `Updated` for: the 2.5 image in the one-process layout ("Image data and licensing", "The native build", "Images", "The robot model", "Network layout", "Entrypoint"), and the config's `2.5` row with `pepper` ("The robot"). With them: the status, speech, audio device and audio player modules on 2.5 and the touch input with a Pepper's sensors. It leaves out perception, speech recognition and the dialog, Life, the window and the cameras, and the tablet: a 2.5 config that asks for one of them is refused at load.
 
@@ -37,6 +37,18 @@ Steps 1 and 6 start with a measurement that closes an open question of a spec.
 8. **Live tests.** `tests-e2e` runs the three versions; each test that needs what 2.5 lacks skips there with its reason. New on 2.5: every service on `tcp://127.0.0.1:9559`, an `ALMemory` subscriber's event from the host, `PackageManager` and `ALServiceManager` answering, the body's 20 names, `moveTo` moving the base, a say with its events and an animated say with a gesture of the 2.5 package.
 9. **CI and docs.** The third version in `ci.yml`'s matrix and in the daily image data check; the user docs (getting started, what is simulated, the differences page: a Pepper's limits today), the README, the project map.
 10. **Specs.** `service-replacement.md` (2.5 loads as 2.1, in `naoqi-service`), `status-service.md`, `touch-input.md` and `controls.md` (the sensors and the stop gesture by robot type) and `ci.md` each go `Updated` when their step starts. All of them, with `container.md` and `config.md`, go back to `Implemented` when this plan is `Done`, their `code:` and `tests:` lists naming the new files.
+
+## Progress (Dec 3, 2026)
+
+Steps 1 to 7 and 9 are built, and step 8's tests are written. Measured on the way: `AL_DISABLE_LIFE=1` keeps Life `disabled` at boot (step 1); every one of a Pepper's eight sensors raises its event from a write of its value key, the bumpers' keys being the platform's (step 6); a Pepper's `ALMotion` ignores `setStiffnesses` on its body, so the controls refuse that button on a Pepper.
+
+Checked so far: lint, types and the fast tier pass; the 2.5 image builds and boots to ready in about 30 s; the live tier on 2.5 alone passes but for the four tests that read the image's naoqi-sim version, the image having been built with `docker compose build` and not by `fetch-and-build-images`.
+
+Left before `Done`:
+
+- `naoqi-sim fetch-and-build-images --naoqi 2.5`, then the whole live tier on the three versions. Both rebuild the images every checkout on the machine shares, so they wait for the machine to be free.
+- By hand: a say heard on the loudspeaker, Choregraphe 2.5.10.7 connected.
+- A real Pepper's version name (step 5), then step 10's statuses.
 
 ## Verification
 

@@ -28,7 +28,8 @@ def test_animations_is_installed_at_boot(nao):
     assert nao.service("PackageManager").hasPackage("animations")
     assert behaviors.isBehaviorInstalled(GESTURE)
     gestures = [b for b in behaviors.getInstalledBehaviors() if "/Stand/Gestures/" in b]
-    assert len(gestures) >= 224
+    # a NAO's package has 224 standing gestures and more, a Pepper's 208
+    assert len(gestures) >= (208 if nao.version.robot == "pepper" else 224)
 
 
 def test_packages_survive_a_restart(nao, tmp_path):

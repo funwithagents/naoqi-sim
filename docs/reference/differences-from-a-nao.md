@@ -2,6 +2,8 @@
 
 naoqi-sim behaves like a NAO in its API: the same services, the same calls, the same events. Its NAOqi is Aldebaran's desktop build, made to run on a computer, not a robot's, and there is no body: nothing is simulated physically. This page lists what follows from that, so you know what a test on naoqi-sim does and does not tell you about the robot.
 
+It describes a NAO, on NAOqi 2.1 or 2.8. A Pepper on NAOqi 2.5 has more missing for now: see [A Pepper on NAOqi 2.5](#a-pepper-on-naoqi-25) first.
+
 The design reference, with every difference measured and dated, is [specs/container/naoqi-fidelity.md](../../specs/container/naoqi-fidelity.md).
 
 ## No physics
@@ -19,7 +21,7 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 ## Postures
 
-- **The robot cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on both versions.
+- **The robot cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on 2.1 and 2.8.
 - **On NAOqi 2.8, sitting down sometimes answers `False`.** `goToPosture("Sit")` sits the robot down every time, and about one time in five answers `False`. Read `getPosture()`, or call it again: it answers `True` within a few seconds.
 - **The robot always sits down over its right side**, the posture family reading `Right` for a second or two; a NAO goes over either side. As on a NAO, the fall-recovery application takes that for a fall when Autonomous Life is on and no activity has the focus: sit the robot down from an activity, not from a script outside.
 
@@ -36,11 +38,25 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 - **Life is off when the robot starts**, and the robot is crouched, at rest. Switch it on from the controls page, with `ALAutonomousLife.setState("solitary")`, or in the config.
 - **Nothing is installed but the robot's animations** (and, on 2.8, its tactile gestures and its signs and feedback). Dialog topics, applications and the launcher that starts them are yours to install, as on a robot out of the box.
-- **On 2.1, activities whose launch conditions read the battery, the temperature, the posture or the time are not launched by themselves**: the robot's plugins that write those conditions do not exist on the desktop NAOqi. Conditions on people work on both versions.
+- **On 2.1, activities whose launch conditions read the battery, the temperature, the posture or the time are not launched by themselves**: the robot's plugins that write those conditions do not exist on the desktop NAOqi. Conditions on people work on 2.1 and 2.8.
 
 ## The window
 
 - **One NAO model for every robot.** A NAO V4, V5 or V6 is drawn, and its cameras rendered, the same.
+
+## A Pepper on NAOqi 2.5
+
+The Pepper is a first step. Beyond what this page says of a NAO:
+
+- **No window.** There is no Pepper to draw yet: the robot runs headless.
+- **It does not see.** The cameras receive no image, and there is no face detection and no people perception.
+- **It does not recognise speech**, so its dialog does not hear you. It speaks, plays sounds and hears the microphone through `ALAudioDevice`.
+- **Autonomous Life is not set up.** It cannot be on at boot. `ALAutonomousLife.setState` can still be called, but Life lacks what it needs on 2.5 for now.
+- **No gesture to stop an activity.**
+- **No tablet.** `ALTabletService` does not exist in the desktop NAOqi.
+- **Its postures are `Crouch`, `Stand`, `StandInit` and `StandZero`**: a Pepper does not sit.
+
+A config that asks for the window, a camera source, perception, speech recognition or Life at boot is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
 
 ## What you can rely on
 

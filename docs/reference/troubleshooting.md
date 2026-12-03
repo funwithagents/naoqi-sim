@@ -19,14 +19,14 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 |---|---|
 | The downloads (suites, robot images, SDKs) and the list of verified images | `~/Library/Application Support/naoqi-sim/image-data` on macOS, `~/.local/share/naoqi-sim/image-data` on Linux, `%LOCALAPPDATA%\naoqi-sim\image-data` on Windows; `docker/image-data/` in a checkout of the repository |
 | The Docker images | Docker's own storage: `docker images "naoqi-sim/*"` |
-| The packages you installed on the robot | Docker volumes `naoqi-sim_packages-2.1` and `naoqi-sim_packages-2.8` |
+| The packages you installed on the robot | Docker volumes `naoqi-sim_packages-2.1`, `naoqi-sim_packages-2.5` and `naoqi-sim_packages-2.8`, one per NAOqi version |
 | The voices and recognition models of the languages you added | Docker volume `naoqi-sim_language-packs` |
 | Aldebaran's NAO meshes | naoqi-viewer's own user data folder, shared by every project on the machine: `~/Library/Application Support/naoqi-viewer/meshes` on macOS, `~/.local/share/naoqi-viewer/meshes` on Linux, under `%LOCALAPPDATA%` on Windows; `naoqi-sim fetch-meshes --remove` deletes them |
 
 - `NAOQI_SIM_IMAGE_DATA=<folder>` points naoqi-sim at another download folder, so a checkout and an installed naoqi-sim can share one copy.
-- To reset the robot's installed packages: `docker volume rm naoqi-sim_packages-2.8` (or `-2.1`) while nothing runs.
-- To drop a NAOqi version you no longer run: `docker rmi naoqi-sim/naoqi:2.1.4.13` (or `:2.8.7.4`), then delete its folder (`2.1` or `2.8`) in the download folder.
-- To free everything: remove the three volumes, the images and the download folder.
+- To reset the robot's installed packages: `docker volume rm naoqi-sim_packages-2.8` (or `-2.1`, `-2.5`) while nothing runs.
+- To drop a NAOqi version you no longer run: `docker rmi naoqi-sim/naoqi:2.1.4.13` (or `:2.5.10.7`, `:2.8.7.4`), then delete its folder (`2.1`, `2.5` or `2.8`) in the download folder.
+- To free everything: remove the volumes, the images and the download folder.
 
 ## Common errors
 
@@ -39,7 +39,8 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 | The webcam or the microphone cannot be opened | On macOS, allow your terminal in *System Settings > Privacy & Security > Camera* (or *Microphone*), then restart the terminal |
 | A port is in use | See "Ports" above |
 | The boot failed, with the end of a log | `naoqi-sim logs` has the whole log. A boot on a heavily loaded machine can miss its checks: run it again with less running |
-| `which NAOqi?` | Name the version: `--naoqi 2.1` or `--naoqi 2.8` |
+| `which NAOqi?` | Name the version: `--naoqi 2.1`, `--naoqi 2.5` or `--naoqi 2.8` |
+| A reason ending in `not on NAOqi 2.5 yet` | The Pepper on 2.5 does not have that yet (the window, a camera source, perception, speech recognition, Life at boot): drop the option or the field. [features.md](../features.md#a-pepper-on-naoqi-25) lists what it has |
 | A config key, then a reason (`robot.version: ...`) | The option or the config field named is wrong: [configuration.md](configuration.md) |
 
 ## Things that surprise

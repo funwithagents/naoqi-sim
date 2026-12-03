@@ -3,7 +3,7 @@
 # Three jobs side by side on GitHub's hosted runners, on every pull request and push to main:
 # `check` (lint, format, types), `fast-tier` (tests/) and `e2e-sim` (tests-e2e/ against real
 # NAOqi stacks the runner fetches, builds and verifies itself), once per NAOqi version, each
-# entry on its own runner since both publish 9559. None waits on another. The fast tier runs on
+# entry on its own runner since every one publishes 9559. None waits on another. The fast tier runs on
 # Linux, macOS and Windows; the rest on Linux: macOS and Windows runners can't run naoqi-sim's
 # Linux containers. No secret is needed.
 
@@ -81,10 +81,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["2.1", "2.8"]
+        version: ["2.1", "2.5", "2.8"]
     steps:
       # The 2.8 image and its `docker save` archive take about 13 GB, the suite 1.3 GB more on
-      # a cold build: drop the toolchains naoqi-sim never uses. Both entries, so they stay alike.
+      # a cold build: drop the toolchains naoqi-sim never uses. Every entry, so they stay alike.
       - name: Free disk space
         run: |
           df -h /

@@ -189,14 +189,14 @@ def test_the_naoqi_version_must_be_named(stand_in, command, capsys):
     with pytest.raises(SystemExit) as exit:
         cli.main([command])
     assert exit.value.code == 2
-    assert "--naoqi 2.1 or --naoqi 2.8" in capsys.readouterr().err
+    assert "--naoqi 2.1 or --naoqi 2.5 or --naoqi 2.8" in capsys.readouterr().err
     assert stand_in.made == []
 
 
 @pytest.mark.parametrize(
     ("options", "key"),
     [
-        (["--naoqi", "2.5"], "naoqi.version"),
+        (["--naoqi", "2.6"], "naoqi.version"),
         (["--naoqi", "2.8", "--robot-version", "v5"], "robot.version"),
         (["--naoqi", "2.1", "--robot", "pepper"], "robot.type"),
     ],
@@ -237,18 +237,36 @@ def test_config_prints_what_run_would_run(stand_in, options, config, tmp_path, c
     assert stand_in.made[0].config == config
 
 
-@pytest.mark.parametrize("version", ["2.1", "2.8"])
+@pytest.mark.parametrize("version", ["2.1", "2.5", "2.8"])
 def test_the_example_files_are_what_everything_turned_on_prints(version, capsys):
     # examples/configs/<version>.json: the window, the webcam, the microphone and the controls,
-    # every field written out, to read and to copy.
+    # every field written out, to read and to copy. 2.5's with what a 2.5 config takes today.
     everything = ["--viewer", "--webcam", "--mic", "--controls"]
+    if version == "2.5":
+        everything = ["--mic", "--controls"]
     assert cli.main(["config", "--naoqi", version, *everything]) == 0
     assert capsys.readouterr().out == (EXAMPLES / f"{version}.json").read_text()
     assert sorted(p.name for p in EXAMPLES.iterdir()) == [
         "2.1.json",
+        "2.5.json",
         "2.8.json",
         "ci.json",
     ]
+
+
+def test_naoqi_2_5_is_a_pepper_and_refuses_what_it_does_not_have_yet(capsys):
+    assert cli.main(["config", "--naoqi", "2.5"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["robot"]["type"] == "pepper" and printed["robot"]["version"] == "1.8"
+    assert cli.main(["config", "--naoqi", "2.5", "--robot", "pepper"]) == 0
+    capsys.readouterr()
+    for option, key in (
+        ("--viewer", "viewer.headless"),
+        ("--webcam", "video_input.top.source"),
+    ):
+        assert cli.main(["config", "--naoqi", "2.5", option]) == 2
+        err = capsys.readouterr().err
+        assert key in err and "not on NAOqi 2.5 yet" in err
 
 
 def test_config_prints_a_file_with_its_defaults_filled_in(tmp_path, capsys):

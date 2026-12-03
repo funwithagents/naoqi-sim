@@ -24,7 +24,7 @@ tests:
 
 # API: the simulated NAO (`NaoqiSim`)
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -122,7 +122,7 @@ So `start()` only checks: an image missing or not verified (the four of them, wh
 | `props` | `SimProps`, over naoqi-viewer's `PropsClient` | The props of the simulated world a test spawns, places and despawns, in the scene's frame or the robot's ([props.md](../host/props.md)); `NotRunningError` when not running, `NaoqiSimError` when the config runs no viewer |
 | `touch` | `Touch` | The touch sensors ([touch-input.md](../host/touch-input.md), "The API"): `await touch.press(*sensors)`, `release(*sensors)`, `tap(*sensors, duration_s=0.2)`, `touch.pressed()`; `NotRunningError` when not running |
 | `await cover_camera(camera)`, `await uncover_camera(camera)` | `None` | A hand over the `top` or `bottom` camera, or taken away ([controls.md](../host/controls.md), "The camera cover"); `CameraNotFedError` for a camera the video input does not feed |
-| `await stop_activity_gesture()` | `None` | The version's gesture that stops the focused activity ([touch-input.md](../host/touch-input.md), "What a touch does, per version"), returning once done; on 2.8 `CameraNotFedError` when the top camera has no source |
+| `await stop_activity_gesture()` | `None` | The version's gesture that stops the focused activity ([touch-input.md](../host/touch-input.md), "What a touch does, per version"), returning once done; on 2.8 `CameraNotFedError` when the top camera has no source; on 2.5 `GestureUnavailableError`, a Pepper's gesture not being known yet |
 | `await mute_input(muted=True)` | `None` | Mutes the host microphone (`False` unmutes it): its device is closed and the robot hears silence ([audio-input.md](../host/audio-input.md), "Muting the microphone"); `NaoqiSimError` when `audio_input.source` is not `mic` |
 | `await mute_output(muted=True)` | `None` | Mutes the loudspeakers (`False` unmutes them): the device plays silence, the robot plays on ([audio-output.md](../host/audio-output.md), "Muting the loudspeakers"); `NaoqiSimError` when the sink is not a `DevicePlayer` (`audio_output.mode` is not `play`) |
 | `controls_url` | `str` or `None` | The controls page's address, `http://127.0.0.1:<port>/`; `None` when the `controls` block is off |
@@ -148,6 +148,7 @@ Both check Docker first (`DockerUnavailableError`).
 | `NaoqiSimError(RuntimeError)` | The base of naoqi-sim's own errors; raised as such for lifecycle misuse (a double `start()`) |
 | `NotRunningError(NaoqiSimError)` | `url` or `status()` when not running |
 | `CameraNotFedError(NaoqiSimError)` | A camera covered or uncovered while the video input does not feed it |
+| `GestureUnavailableError(NaoqiSimError)` | A gesture asked of a robot the sim does not know it on yet (a Pepper's stop gesture) |
 | `DockerUnavailableError`, `ImagesMissingError`, `ImagesOutdatedError`, `MissingExtraError`, `DeviceNotBuiltError`, `DeviceUnavailableError`, `PortInUseError` (each a `NaoqiSimError`) | Step 1 of `start()`, each naming what to do (start Docker, run `naoqi-sim fetch-and-build-images`, `naoqi-sim[viewer]` or `naoqi-sim[webcam]`, which device is missing, which host device or library is unavailable (no PortAudio, no default input device, a webcam that does not open), which port is taken) |
 | `BootError(NaoqiSimError)` | The NAOqi container, or then the `tts` one, exited, turned `unhealthy` or was not `healthy` within `ready_timeout_s` (at start or at verification); carries the end of its log |
 | `FetchError(NaoqiSimError)`, `ImageBuildError(NaoqiSimError)` | `fetch_and_build_images`: a download or hash failure (naming the file), a failed `docker build` (with the end of its output) |

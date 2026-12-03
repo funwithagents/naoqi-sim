@@ -57,7 +57,7 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
         "--robot-version",
         metavar="VERSION",
         help=f"the robot's version: {', '.join(versions)} "
-        "(default: the NAOqi version's, v5 on 2.1 and v6 on 2.8)",
+        "(default: the NAOqi version's, v5 on 2.1, 1.8 on 2.5 and v6 on 2.8)",
     )
     described.add_argument(
         "--robot-name",

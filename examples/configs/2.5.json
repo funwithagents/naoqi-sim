@@ -1,0 +1,66 @@
+{
+  "naoqi": {
+    "version": "2.5",
+    "ready_timeout_s": 240.0
+  },
+  "robot": {
+    "type": "pepper",
+    "version": "1.8",
+    "color": "white",
+    "name": "nao"
+  },
+  "setup": {
+    "available_languages": [
+      "English",
+      "French"
+    ],
+    "language": "English",
+    "posture": "crouch",
+    "stiffness_on": false,
+    "life_on": false,
+    "engagement_zones": {
+      "first_limit_distance": 1.5,
+      "second_limit_distance": 2.5,
+      "limit_angle": 90.0
+    }
+  },
+  "audio_output": {
+    "mode": "play",
+    "record": null,
+    "latency": "auto"
+  },
+  "audio_input": {
+    "source": "mic",
+    "mono": "duplicate"
+  },
+  "video_input": {
+    "top": {
+      "source": "none",
+      "fps": 15,
+      "device": 0
+    },
+    "bottom": {
+      "source": "none",
+      "fps": 15,
+      "device": 0
+    }
+  },
+  "viewer": {
+    "headless": true,
+    "scene": "empty",
+    "variant": "auto",
+    "cameras_display": false,
+    "people_display": false
+  },
+  "perception": {
+    "enabled": false
+  },
+  "speech_recognition": {
+    "enabled": false
+  },
+  "controls": {
+    "enabled": true,
+    "port": 9564,
+    "open": true
+  }
+}

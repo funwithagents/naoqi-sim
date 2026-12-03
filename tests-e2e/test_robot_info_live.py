@@ -6,7 +6,7 @@ raising their events is the touch input's (specs/host/touch-input.md, Draft)."""
 import time
 
 import pytest
-from support import DESKTOP_FACTS, known_issue
+from support import DESKTOP_FACTS, known_issue, nao_only
 
 TOUCH_EVENTS = [
     "FrontTactilTouched",
@@ -16,9 +16,15 @@ TOUCH_EVENTS = [
     "HandRightBackTouched",
     "LeftBumperPressed",
     "RightBumperPressed",
-    "footContactChanged",
     "robotHasFallen",
 ]
+# What only one robot has: a NAO's feet on the ground, a Pepper's third bumper.
+ROBOT_EVENTS = {"nao": ["footContactChanged"], "pepper": ["BackBumperPressed"]}
+# The sonars' value keys: a NAO's two in its chest, a Pepper's two in its base.
+SONARS = {
+    "nao": ["US/Left", "US/Right"],
+    "pepper": ["Platform/Front/Sonar", "Platform/Back/Sonar"],
+}
 
 
 def test_battery_charge(nao):
@@ -38,7 +44,10 @@ def test_body_id(request, nao):
     """Get Body ID reads the chest board's id from ALMemory: published with the robot's keys on a
     NAO V5, whose model file has one; the V6's has none (naoqi-fidelity.md)."""
     known_issue(
-        request, nao, f"a NAO V6's model has no body id ({DESKTOP_FACTS})", ("2.8",)
+        request,
+        nao,
+        f"a NAO V6's model has no body id, nor a Pepper's ({DESKTOP_FACTS})",
+        ("2.5", "2.8"),
     )
     body_id = nao.service("ALMemory").getData("Device/DeviceList/ChestBoard/BodyId")
     assert isinstance(body_id, str) and body_id
@@ -62,8 +71,8 @@ def test_sonar_values(nao):
         time.sleep(0.5)
         values = nao.service("ALMemory").getListData(
             [
-                "Device/SubDeviceList/US/Left/Sensor/Value",
-                "Device/SubDeviceList/US/Right/Sensor/Value",
+                f"Device/SubDeviceList/{sonar}/Sensor/Value"
+                for sonar in SONARS[nao.version.robot]
             ]
         )
     finally:
@@ -74,11 +83,12 @@ def test_sonar_values(nao):
 def test_the_touch_and_fall_keys_exist(nao):
     """The keys the touch and fall boxes subscribe to are in ALMemory."""
     keys = set(nao.service("ALMemory").getDataListName())
-    assert not set(TOUCH_EVENTS) - keys
+    assert not set(TOUCH_EVENTS + ROBOT_EVENTS[nao.version.robot]) - keys
 
 
 def test_select_camera(nao):
     """Select Camera: the active camera switches, and the top camera still gets its frames."""
+    nao_only(nao, "its cameras get no frames yet")
     video = nao.service("ALVideoDevice")
     assert video.setActiveCamera(1)
     try:

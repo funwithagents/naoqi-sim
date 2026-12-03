@@ -12,16 +12,17 @@ def test_the_target_identifies_as_naoqi_sim(nao):
     assert naoqisim.getNaoqiVersion() == nao.version.naoqi_version
     assert memory.getData("NaoqiSim/Version") == built_with
     assert memory.getData("NaoqiSim/NaoqiVersion") == nao.version.naoqi_version
-    assert (
-        memory.getData("NaoqiSim/Camera/Source") == "render"
-    )  # the live tier's render camera
+    # the live tier's render camera; a Pepper's cameras get no frames yet
+    camera = "none" if nao.version.name == "2.5" else "render"
+    assert memory.getData("NaoqiSim/Camera/Source") == camera
     assert (
         memory.getData("NaoqiSim/Audio/Source") == "fake"
     )  # the live tier's fake source
     assert memory.getData("NaoqiSim/Audio/Channels") == "duplicate"
     # The face detection and people perception modules say whether an engine is behind them
     # (specs/container/status-service.md); the live tier runs it.
-    assert memory.getData("NaoqiSim/Perception/Source") == "engine"
+    if nao.version.name != "2.5":  # no perception of ours on 2.5 yet
+        assert memory.getData("NaoqiSim/Perception/Source") == "engine"
     # Robot software inside the container reaches NAOqi on 127.0.0.1:9559, as on a robot (2.8: through
     # the entrypoint's redirect, which the host running the live tier allows).
     assert memory.getData("NaoqiSim/Loopback9559") == "naoqi"

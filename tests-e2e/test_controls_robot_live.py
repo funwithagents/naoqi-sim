@@ -45,6 +45,8 @@ def at_rest(nao):
 
 
 def test_each_robot_button_reaches_naoqi(nao, at_rest):
+    # what a Pepper's Stand reads as
+    standing = "StandInit" if nao.version.robot == "pepper" else "Stand"
     status, state = send("GET", "/api/state")
     assert status == 200
     rest = state["robot"]
@@ -58,26 +60,32 @@ def test_each_robot_button_reaches_naoqi(nao, at_rest):
     # a posture with the motors off: NAOqi stiffens the robot itself
     stand = robot("posture", {"posture": "Stand"})
     assert (stand["posture"], stand["awake"], stand["stiffness"]) == (
-        "Stand",
+        standing,
         True,
         [1.0, 1.0],
     )
 
-    # setStiffnesses returns before 2.1 applies it: the page's next polls show it
-    robot("stiffness", {"on": False})
-    wait_until(lambda: polled()["stiffness"] == [0.0, 0.0], 5.0, "stiffness off")
-    off = polled()
-    assert (off["awake"], off["posture"]) == (
-        False,
-        "Stand",
-    )  # no physics: still standing
-    robot("stiffness", {"on": True})
-    wait_until(lambda: polled()["stiffness"] == [1.0, 1.0], 5.0, "stiffness on")
+    if nao.version.robot == "pepper":
+        # a Pepper's ALMotion does not take setStiffnesses on its body: the controls say so
+        status, answer = send("POST", "/api/robot/stiffness", {"on": False})
+        assert status == 409 and "Wake up or Rest" in answer["error"]
+        assert polled()["stiffness"] == [1.0, 1.0]
+    else:
+        # setStiffnesses returns before 2.1 applies it: the page's next polls show it
+        robot("stiffness", {"on": False})
+        wait_until(lambda: polled()["stiffness"] == [0.0, 0.0], 5.0, "stiffness off")
+        off = polled()
+        assert (off["awake"], off["posture"]) == (
+            False,
+            standing,
+        )  # no physics: still standing
+        robot("stiffness", {"on": True})
+        wait_until(lambda: polled()["stiffness"] == [1.0, 1.0], 5.0, "stiffness on")
 
     resting = robot("motors", {"action": "rest"})
     assert (resting["awake"], resting["posture"]) == (False, "Crouch")
     awake = robot("motors", {"action": "wake_up"})
-    assert (awake["awake"], awake["posture"]) == (True, "Stand")
+    assert (awake["awake"], awake["posture"]) == (True, standing)
 
     assert robot("life", {"on": True})["life"] == "solitary"
     life_off = robot("life", {"on": False})  # Life rests the robot as it stops

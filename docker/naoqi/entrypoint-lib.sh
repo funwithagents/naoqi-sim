@@ -1,9 +1,9 @@
-# What both versions' entrypoints share (entrypoint-2.1.sh, entrypoint-2.8.sh source it): writing the
-# autoload copy our modules load from (in place of the built-ins they replace), starting naoqi-bin,
+# What the versions' entrypoints share (entrypoint-2.1.sh, entrypoint-2.5.sh, entrypoint-2.8.sh source
+# it): writing the autoload copy our modules load from (in place of the built-ins they replace), starting NAOqi,
 # waiting for a settled service list, checking the replacements answer, and marking boot complete. Each version's script reads as its
 # exact procedure; see specs/container/container.md ("Entrypoint") and specs/container/service-replacement.md.
 #
-# Any failure exits non-zero after terminating naoqi-bin, so a failed boot shows as an exited
+# Any failure exits non-zero after terminating NAOqi, so a failed boot shows as an exited
 # container, never as a half-robot. Tunables (images never change them; the host-side tests do):
 # NAOQI_SIM_READY_TRIES, NAOQI_SIM_SETTLE_POLLS, NAOQI_SIM_POLL_INTERVAL, NAOQI_SIM_QICLI_TIMEOUT, NAOQI_SIM_MOVE_TIMEOUT,
 # NAOQI_SIM_QICLI_HANGS, NAOQI_HOME.
@@ -73,18 +73,19 @@ write_autoload() {
     }' "$suite" > "$AUTOLOAD" || fail "writing $AUTOLOAD failed"
 }
 
-# robot_model <this NAOqi's default robot version>: the robot the config names (NAOQI_SIM_ROBOT_TYPE
-# and NAOQI_SIM_ROBOT_VERSION; a NAO of the default version without them), as the suite's model
+# robot_model <this NAOqi's default robot version> [<its type>, a NAO's without]: the robot the
+# config names (NAOQI_SIM_ROBOT_TYPE and NAOQI_SIM_ROBOT_VERSION; the default robot without them), as the suite's model
 # file, which NAOqi's model preference is pointed at before NAOqi starts. Exports the file's path:
 # the status module publishes the RobotConfig keys it lists (specs/container/container.md, "The
 # robot model"; specs/container/status-service.md, "The robot's keys").
 robot_model() {
-  local type=${NAOQI_SIM_ROBOT_TYPE:-nao} version=${NAOQI_SIM_ROBOT_VERSION:-$1} file
+  local type=${NAOQI_SIM_ROBOT_TYPE:-${2:-nao}} version=${NAOQI_SIM_ROBOT_VERSION:-$1} file
   local preference=$NAOQI_HOME/etc/naoqi/ALRobotModel.xml copy=${TMPDIR:-/tmp}/ALRobotModel.xml
   case $type-$version in
     nao-v4) file=NAOH25V40.xml ;;
     nao-v5) file=NAOH25V50.xml ;;
     nao-v6) file=NAOH25V60.xml ;;
+    pepper-1.8) file=JULIETTEY20B2C.xml ;;
     *) fail "unknown robot: $type $version" ;;
   esac
   NAOQI_SIM_ROBOT_MODEL_FILE=$NAOQI_HOME/share/alrobotmodel/models/$file
@@ -114,11 +115,12 @@ loopback_to_naoqi() {
   export NAOQI_SIM_LOOPBACK_9559
 }
 
-# start_naoqi <url the entrypoint reaches NAOqi on> <naoqi-bin arguments...>
+# start_naoqi <url the entrypoint reaches NAOqi on> <NAOqi's arguments...>: starts NAOQI_BIN, the
+# binary that is NAOqi on this version (naoqi-bin; 2.5: naoqi-service, alone).
 start_naoqi() {
   URL=$1
   shift
-  naoqi-bin "$@" &
+  "${NAOQI_BIN:-naoqi-bin}" "$@" &
   NAOQI_PID=$!
   trap 'kill -TERM $NAOQI_PID 2>/dev/null' TERM INT
 }
@@ -157,7 +159,7 @@ wait_for_naoqi() {
       stable=0
     fi
     previous=$services
-    kill -0 "$NAOQI_PID" 2>/dev/null || fail "naoqi-bin exited"
+    kill -0 "$NAOQI_PID" 2>/dev/null || fail "${NAOQI_BIN:-naoqi-bin} exited"
     sleep "$INTERVAL"
   done
   fail "NAOqi not ready after $TRIES polls (waiting for $* and a stable service list): giving up"
@@ -308,7 +310,7 @@ robot_state() {
   log "robot: $posture, stiffness $stiffness, life $life"
 }
 
-# mark_ready: the whole sequence succeeded. Then wait on naoqi-bin (signals are forwarded to it).
+# mark_ready: the whole sequence succeeded. Then wait on NAOqi (signals are forwarded to it).
 mark_ready() {
   call NaoqiSim.setReady >/dev/null 2>&1 || fail "NaoqiSim.setReady failed: the status module is not loaded"
   log "naoqi-sim ready"

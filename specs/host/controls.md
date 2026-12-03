@@ -20,7 +20,7 @@ tests:
 
 # Controls
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -63,9 +63,9 @@ Decided Nov 25, 2026; the block's name, `controls`, is the user's.
 One page, no build step, no external resource, shipped as package data (`src/naoqi_sim/controls.html`, served at `/`). It shows the robot's state as the server reports it, whoever changed it (the page, another page, a test in Python), polled a few times a second.
 
 - **The title line**: the page's title and its connection status, and at its right end two small toggle buttons, one per mute ("The mutes"): **Mic** (a microphone icon) and **Robot** (a loudspeaker icon). Each shows only when its side can be muted: Mic with the `mic` source, Robot with a `DevicePlayer`. While muted, the button is filled in the warning colour, its icon struck through and its label says so ("Mic muted", "Robot muted"), so a forgotten mute is seen at once; `aria-pressed` and a tooltip say what it does. In a narrow window the title line wraps and the buttons stay at the top.
-- **Touch**: an outline of the robot with its 13 sensors and a legend for its two states, kept apart: **pressed** (filled: the robot feels it, whoever pressed it) and **selected** (a dashed outline: what the buttons press; the selection is the page's own and presses nothing). A click selects or unselects a sensor; "Select the head" selects the three head sensors, "Clear selection" empties it. The buttons press the selection, all its sensors together: "Tap" for 0.2 s, "Press for" the duration in the field beside it (0 to 60 s), "Keep pressed" until "Release all", which releases everything the page keeps pressed. Two lines under the buttons name the selected sensors and the pressed ones, with those the page keeps pressed.
+- **Touch**: an outline of the robot with its sensors (a NAO's 13, or a Pepper's 8 on its own outline, base and bumpers in place of legs and feet: the state names the robot's type and sensors, and the page draws those) and a legend for its two states, kept apart: **pressed** (filled: the robot feels it, whoever pressed it) and **selected** (a dashed outline: what the buttons press; the selection is the page's own and presses nothing). A click selects or unselects a sensor; "Select the head" selects the three head sensors, "Clear selection" empties it. The buttons press the selection, all its sensors together: "Tap" for 0.2 s, "Press for" the duration in the field beside it (0 to 60 s), "Keep pressed" until "Release all", which releases everything the page keeps pressed. Two lines under the buttons name the selected sensors and the pressed ones, with those the page keeps pressed.
 - **Robot**, first in the side column, and first of all in one column (a narrow window, as beside the sim window), above Touch: four lines, each the robot's state as NAOqi reports it beside the buttons that change it ("The robot"): **Motors** (awake or resting) with "Wake up" and "Rest"; **Stiffness** (on, off, or partial with its range) with "On" and "Off"; **Posture** (NAOqi's name for it) with "Stand", "StandInit", "Sit" and "Crouch"; **Life** (its state and the focused activity) with "On" and "Off". While an action runs, the panel names it and its buttons are disabled; an action NAOqi refuses shows NAOqi's answer on the panel's own message line.
-- **Cameras and gestures**, one panel: a "covered" switch per head camera, disabled for a camera with no source; "Stop the activity", which does the running version's gesture ([touch-input.md](touch-input.md), "What a touch does"): on 2.1 the three head sensors for 3.5 s; on 2.8 the top camera covered, the front sensor for 2 s, the camera uncovered.
+- **Cameras and gestures**, one panel: a "covered" switch per head camera, disabled for a camera with no source; "Stop the activity", which does the running version's gesture ([touch-input.md](touch-input.md), "What a touch does"): on 2.1 the three head sensors for 3.5 s; on 2.8 the top camera covered, the front sensor for 2 s, the camera uncovered. On 2.5 the button is not shown: a Pepper's gesture is not known yet ("The gesture").
 
 ### The HTTP API
 
@@ -74,7 +74,7 @@ JSON over HTTP on the same port; the page uses nothing else.
 | Request | Body | Does |
 | --- | --- | --- |
 | `GET /` | | The page |
-| `GET /api/state` | | `{"naoqi_version", "touch": {"pressed": [...], "held": [...]}, "cameras": {"top": {"covered": false, "fed": true}, "bottom": {...}}, "robot": {...}, "audio": {"input": {"mutable": true, "muted": false}, "output": {...}}}`: `pressed` by anyone, `held` by the controls; `robot` as "The robot" says; `audio` as "The mutes" says |
+| `GET /api/state` | | `{"naoqi_version", "robot_type", "gestures": {"stop_activity": true}, "touch": {"sensors": [...], "pressed": [...], "held": [...]}, "cameras": {"top": {"covered": false, "fed": true}, "bottom": {...}}, "robot": {...}, "audio": {"input": {"mutable": true, "muted": false}, "output": {...}}}`: `robot_type` and `sensors` are the robot's (`nao` or `pepper`, and its touch sensors); `gestures.stop_activity` is false where the version has no stop gesture yet; `pressed` by anyone, `held` by the controls; `robot` as "The robot" says; `audio` as "The mutes" says |
 | `POST /api/touch/press` | `{"sensors": [...]}` | Presses them together |
 | `POST /api/touch/release` | `{"sensors": [...]}`, or `{}` for all the controls hold | Releases them |
 | `POST /api/touch/tap` | `{"sensors": [...], "duration_s": 0.2}` | Presses, waits, releases; answers at the release |
@@ -83,7 +83,7 @@ JSON over HTTP on the same port; the page uses nothing else.
 | `POST /api/audio/output` | `{"muted": true}` | Mutes or unmutes the loudspeakers |
 | `POST /api/gestures/stop-activity` | | The version's stop gesture ("The gesture"); answers when it is done |
 | `POST /api/robot/motors` | `{"action": "wake_up"}` or `"rest"` | `ALMotion.wakeUp()` or `rest()`; answers when it returns |
-| `POST /api/robot/stiffness` | `{"on": true}` | `ALMotion.setStiffnesses("Body", 1.0 or 0.0)` |
+| `POST /api/robot/stiffness` | `{"on": true}` | `ALMotion.setStiffnesses("Body", 1.0 or 0.0)`. On a Pepper, 409 naming Wake up and Rest: its `ALMotion` ignores the call on the body with a warning in its log (`This API is not allowed on Body ... please use wakeUp() or rest()`, measured Dec 3, 2026), and a button that does nothing says nothing |
 | `POST /api/robot/posture` | `{"posture": "Stand"}`: `Stand`, `StandInit`, `Sit` or `Crouch` | `ALRobotPosture.goToPosture(posture, 0.8)`; answers when it returns |
 | `POST /api/robot/life` | `{"on": true}` | `ALAutonomousLife.setState("solitary" or "disabled")` |
 
@@ -99,6 +99,8 @@ Every `POST` answers the state as `GET /api/state` does, after the change.
 
 - **2.1**: the three head sensors pressed together, held 3.5 s (past the 3 s threshold, [touch-input.md](touch-input.md)), released.
 - **2.8**: the top camera covered, 0.5 s for the covered frames to reach [brightness-statistics.md](../services/brightness-statistics.md), the front sensor held 2 s (inside Life's 1 to 2.9 s window) and released, 0.5 s more so the release is seen while dark, as a hand leaves the head before the forehead, then the camera uncovered, unless it was covered before the gesture. `CameraNotFedError` (409 over HTTP) without a fed top camera.
+
+- **2.5**: none yet. How a person stops an activity on a Pepper is to read on a real one, and Life is not set up on 2.5 ([container.md](../container/container.md), open question 4): `GestureUnavailableError` (409 over HTTP), saying so and naming `ALAutonomousLife.stopFocus()`; nothing is pressed.
 
 Life stops the activity a few seconds after the release on both versions (2.6 s on the 2.1 sim, 0 to 3 s on 2.8); the gesture does not wait for it.
 
@@ -116,7 +118,7 @@ Decided Nov 27, 2026, at the user's request: the person at the computer silences
 
 The four lines of the page's Robot panel, through the `/api/robot/*` requests. The server keeps its own qi session to NAOqi, opened when it starts and closed when it stops.
 
-- **State**: `robot` in `GET /api/state` is `{"awake": ALMotion.robotIsWakeUp(), "stiffness": [min, max] of getStiffnesses("Body"), "posture": ALRobotPosture.getPosture(), "life": ALAutonomousLife.getState(), "focus": focusedActivity(), "running": the action running or null}`, read at each request, so the page shows where the robot really is whoever moved it (the page, a qi client, Life). When NAOqi does not answer, `robot` is `{"error": ...}` and the rest of the state is served as usual.
+- **State**: `robot` in `GET /api/state` is `{"awake": ALMotion.robotIsWakeUp(), "stiffness": [min, max] of getStiffnesses("Body") (without a Pepper's three wheels, which have no stiffness and stay at 0, so a stiff Pepper reads on, not partial), "posture": ALRobotPosture.getPosture(), "life": ALAutonomousLife.getState(), "focus": focusedActivity(), "running": the action running or null}`, read at each request, so the page shows where the robot really is whoever moved it (the page, a qi client, Life). When NAOqi does not answer, `robot` is `{"error": ...}` and the rest of the state is served as usual.
 - **One action at a time.** A posture takes up to 15 s; a second action while one runs answers 409 naming the running one, rather than two motions competing. The page disables the robot's buttons while `running` is set.
 - **No rule of NAOqi's in the page.** A button is never disabled because of what the robot's state would make NAOqi do: NAOqi decides, and the page shows its answer. `goToPosture` answering `False` is a 409 naming the posture, an exception NAOqi raises a 500 with its message.
 - **The postures** are the four a client uses most; the others of `getPostureList()` (`SitRelax`, `StandZero`, the lying ones, 2.1's `SitOnChair`) need physics the sim does not have.

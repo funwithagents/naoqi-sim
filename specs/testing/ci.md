@@ -14,7 +14,7 @@ tests:
 
 # Continuous integration
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -42,7 +42,7 @@ One file, `.github/workflows/ci.yml`. It triggers on `pull_request`, on `push` t
 | --- | --- |
 | `check` | `uv sync --locked`, then `ruff check .`, `ruff format --check src tests tests-e2e docker/tts-engine`, `pyright` |
 | `fast-tier` | Matrix `ubuntu-24.04`, `macos-15`, `windows-2025`, `fail-fast: false`, steps in bash: the same sync; `uv run pytest -rs` (in parallel, [testing.md](testing.md), "Tooling"), with `-m "not container_code"` off Linux |
-| `e2e-sim` | A matrix over the NAOqi versions (`2.1`, `2.8`), `fail-fast: false`, each entry on its own runner: restore or build the version's images, then `uv run pytest tests-e2e -rs` on that version only |
+| `e2e-sim` | A matrix over the NAOqi versions (`2.1`, `2.5`, `2.8`), `fail-fast: false`, each entry on its own runner: restore or build the version's images, then `uv run pytest tests-e2e -rs` on that version only |
 
 - The three jobs (seven runners: the fast tier's three entries and the live tier's two) run side by side and none waits on another: a run takes as long as its slowest job, a live entry.
 - **`--locked`**: the sync fails when `uv.lock` does not match `pyproject.toml`, so a dependency edit lands with its relock. The sync installs the `dev` group, so the `viewer` extra (naoqi-viewer, from its pinned Git commit) is there in every job.
@@ -55,11 +55,11 @@ One file, `.github/workflows/ci.yml`. It triggers on `pull_request`, on `push` t
 
 In order:
 
-1. **Disk.** The 2.8 image is about 6.3 GB, its `docker save` archive as much again, and the suite 1.3 GB on a cold build: the entry first deletes the runner's preinstalled toolchains naoqi-sim never uses (Android SDK, .NET, GHC, CodeQL), which frees about 25 GB. Both entries do it, so they stay alike.
+1. **Disk.** The 2.8 image is about 6.3 GB, its `docker save` archive as much again, and the suite 1.3 GB on a cold build: the entry first deletes the runner's preinstalled toolchains naoqi-sim never uses (Android SDK, .NET, GHC, CodeQL), which frees about 25 GB. Every entry does it, so they stay alike.
 2. **Sync**: `uv sync --locked`.
 3. **The cache key**, computed by naoqi-sim itself: `naoqi-<version>-<naoqi-sim version>-<recipes digest>-<hash of src/naoqi_sim/suite.py>`. The first two parts are what `check_images` compares to the image labels ([api.md](../runtime/api.md), "Images"), so the key changes exactly when a start would find the images outdated; the suite pins' hash covers a new suite or package, which the labels do not see.
 4. **Restore** (`actions/cache/restore`): one archive per version, `docker save` of the version's NAOqi image, the `tts` image, the `perception` image and the `asr` image, together with `docker/image-data/images.json`, the record of the verified image IDs. On a hit, `docker load` and the archive is deleted at once to free its space: the image IDs survive the save and load, so `check_images` accepts the images as verified.
-5. **On a miss**: `uv run naoqi-sim fetch-and-build-images --naoqi <version>`, which fetches the pinned image data (the suite, the robot image for the `animations` package, and the build files of the native relay: the version's C++ SDK, 334 MB for 2.1 and 1.3 GB for 2.8; [container.md](../container/container.md), "Build files"), builds the images and verifies they boot, as on a user's machine; then `docker save` and **save** (`actions/cache/save`) right away, before the tests, so a failing live tier does not rebuild on the next run. The image data are never cached, as in naoqi-viewer's CI: they are needed only on a miss, and a miss downloads them from Aldebaran's repositories.
+5. **On a miss**: `uv run naoqi-sim fetch-and-build-images --naoqi <version>`, which fetches the pinned image data (the suite, the robot image for the `animations` package, and the build files of the native relay: the version's C++ SDK, 334 MB for 2.1, 353 MB for 2.5 and 1.3 GB for 2.8; [container.md](../container/container.md), "Build files"), builds the images and verifies they boot, as on a user's machine; then `docker save` and **save** (`actions/cache/save`) right away, before the tests, so a failing live tier does not rebuild on the next run. The image data are never cached, as in naoqi-viewer's CI: they are needed only on a miss, and a miss downloads them from Aldebaran's repositories (2.5's from Aldebaran's download site, which has no repository for them).
 6. **System packages**: Mesa's GL and a virtual display (`xvfb`, `xauth`, `libgl1`, `libglx-mesa0`, `libegl1`, `libgl1-mesa-dri`), and audio (`pulseaudio`, `pulseaudio-utils` for `pactl`, `paplay` and `parec`, `libportaudio2`, which `sounddevice` takes from the system on Linux, and `libasound2-plugins`, which routes ALSA's default device, the one PortAudio opens, to PulseAudio).
 7. **The audio loopback**: `pulseaudio --start --exit-idle-time=-1`, a null sink `ci` (`pactl load-module module-null-sink sink_name=ci`), set as the default sink with `ci.monitor` as the default source; `pactl info` and `sounddevice`'s device list in the log. Plus **a silent client at 10 ms** (`pacat --latency-msec=10 < /dev/zero`, in the background for the whole job): a null sink renders at the latency its clients ask for, and with none asking for less it renders about 1.5 s late (measured on the runner and reproduced in an Ubuntu 24.04 container), so the robot's own voice would come back into the microphone 1.5 s late. With the client, what is played is heard within a few ms.
 8. **The live tier**: `uv run pytest tests-e2e -rs` with `NAOQI_SIM_E2E_VERSION` and `NAOQI_SIM_E2E_AUDIO=loopback`, under `xvfb-run`, so the sim-window test runs on the 2.1 entry instead of skipping for want of a display, and the loopback tests fail rather than skip if the loopback is missing. Warnings and errors are logged live (`-o log_cli=true --log-cli-level=WARNING`).
@@ -74,7 +74,7 @@ In order:
 A second workflow, `.github/workflows/e2e-windows.yml`, runs the live tier on Windows: naoqi-sim's host side on `windows-2025` against NAOqi in Docker Engine inside WSL 2 ([container.md](../container/container.md), "Linux containers on GitHub's Windows runner"). It is not Docker Desktop, which Windows users run, but the Windows host side against real containers, which nothing else tests: its first run found that `naoqi-sim run` ignored Ctrl-Break ([cli.md](../runtime/cli.md)).
 
 - **Started by hand only** (`workflow_dispatch`; the Actions tab's "Run workflow", or `gh workflow run e2e-windows.yml`), never on a pull request or a push: about 20 minutes cold per version, and more moving parts (WSL, a systemd-managed Docker Engine, firewalls) than a pull request should wait on. Its own file, so that starting it runs it alone, not the whole of `ci.yml`. Worth starting before a release, and after a change to Windows-sensitive code (`cli.py`, `stack.py`, `docker_images.py`, `files.py`, `docker/compose.yaml`).
-- **One runner per NAOqi version**, side by side (`fail-fast: false`): its `versions` input is `both` (the default), `2.1` or `2.8`.
+- **One runner per NAOqi version**, side by side (`fail-fast: false`): its `versions` input is `all` (the default), `2.1`, `2.5` or `2.8`.
 - **Steps**: sync; Mesa's OpenGL next to the base `python.exe` (as naoqi-viewer's Windows fast tier) for the headless viewer; Ubuntu 24.04 under WSL 2 with `docker.io`; a Windows Firewall rule for 9562 and 9563 and WSL's Hyper-V firewall letting inbound traffic in, then a WSL restart; systemd's `dockerd` configured with a TCP socket (`"tls": false`) and `host-gateway-ip` at WSL's gateway, so the containers' `host.docker.internal` is Windows; Windows' Docker CLI at the WSL VM's address (`DOCKER_HOST`), with the buildx plugin; `naoqi-sim fetch-and-build-images --naoqi <version>` from Windows; `uv run pytest tests-e2e -rs` with `NAOQI_SIM_E2E_VERSION`. Free disk is printed before and after the build.
 - **No image cache** yet: each run fetches and builds, as on a user's machine. Measured cold ([run 38410829728](https://github.com/funwithagents/naoqi-sim/actions/runs/38410829728)): 17 minutes for 2.1 (54 passed, 6 skipped) and 19 for 2.8 (55 passed, 5 skipped); 2.8 leaves 21 GB in WSL's virtual disk, with 32 GB free on `C:` before the run.
 - **Expected skips**: the audio loopback tests (no virtual sound device on Windows), the sim window (no display), and as on Linux the sound set and, on 2.1, the `languageTTS` test. Any other skip is a fault.
@@ -85,11 +85,11 @@ A second workflow, `.github/workflows/e2e-windows.yml`, runs the live tier on Wi
 A third workflow, `.github/workflows/image-data-check.yml`, asks every day whether the files the NAOqi images are built from are still served at their pinned URLs ([container.md](../container/container.md), "Image data and licensing"). They are Aldebaran's, on its GitHub repositories and its download site, and nothing says they stay there. The image cache hides them from `ci.yml`: a hit downloads nothing, so a file taken offline would go unnoticed until the next cold build, or a user's first `fetch-and-build-images`.
 
 - **Scheduled** (`cron: "0 9 * * *"`, 09:00 UTC: 10 am in Paris in winter, 11 am in summer, a cron being in UTC; in the working day, so a failure is seen when it happens) and startable by hand (`workflow_dispatch`); never on a pull request or a push, which have nothing to say about Aldebaran's servers. GitHub may start a schedule some minutes late, more so on the hour. Its own file, so it does not run the jobs of `ci.yml` every day. GitHub runs a schedule from the default branch only, and disables it after 60 days without activity in a public repository (it sends an email first; re-enable it in the Actions tab).
-- **What is asked**: the six downloads pinned in `src/naoqi_sim/suite.py`, each version's suite, robot image and C++ SDK. The files extracted from a robot image (`animations.pkg`, 2.8's Life configuration and packages) have no URL of their own.
+- **What is asked**: the nine downloads pinned in `src/naoqi_sim/suite.py`, each version's suite, robot image and C++ SDK. The files extracted from a robot image (`animations.pkg`, 2.8's Life configuration and packages) have no URL of their own.
 - **A HEAD request each, nothing downloaded** (`suite.check_image_data`): a few seconds for the 4.5 GB the six files weigh. A file is there when:
   - the answer is a 200;
   - its `Content-Length` is the size pinned beside the hash (`PinnedFile.size`), which tells the file from a Git LFS pointer or an error page served with a 200;
-  - its `ETag`, when it is a SHA-256, is the pinned hash. GitHub's LFS storage answers with the file's SHA-256 as its ETag (measured Nov 27, 2026, on the five files it serves), so for those the check is on the content, not only on the size. Aldebaran's download site (2.1's SDK) gives another kind of ETag, which is not compared.
+  - its `ETag`, when it is a SHA-256, is the pinned hash. GitHub's LFS storage answers with the file's SHA-256 as its ETag (measured Nov 27, 2026, on the five files it serves), so for those the check is on the content, not only on the size. Aldebaran's download site (2.1's SDK and 2.5's three files) gives another kind of ETag, which is not compared: for those four the check is the answer and the size.
 - **Three tries, 10 s apart**, before a file counts as unavailable, so a passing network fault does not raise the alarm.
 - **On a failure** the job is red and, on a scheduled run, opens an issue titled "The image data are unavailable" with the check's output and a link to the run, through the job's own token (`issues: write`; no secret). While that issue is open the following days add nothing to it. A run started by hand opens no issue.
 - **The full hashes** stay the cold build's job: `fetch-and-build-images` hashes every byte it downloads, on a runner at each cache miss and on every user's machine.
@@ -104,7 +104,8 @@ The tests that skip by design on a runner; any other skip in a CI log is a fault
 | --- | --- | --- |
 | `e2e-sim` (2.8) | `test_naoqisim_live.py::test_the_sim_window` | The window does not depend on the NAOqi version: checked on the 2.1 entry |
 | `e2e-sim` (2.1) | `test_speech_live.py`'s `languageTTS` test | `languageTTS` is a 2.8 signal |
-| `e2e-sim` (both) | `test_audio_player_live.py`'s sound set test | Aldebaran's sound set (`soundsetaldebaran`) is a package the user supplies; CI has none |
+| `e2e-sim` (2.5) | The tests of what a Pepper's sim does not have yet: perception, speech recognition, Life, the cameras, the posture library, and those of other modules that need a NAO | Skipped by name with the reason, from one table (`tests-e2e/support.py`, `NOT_YET`) and `nao_only`; a module leaves the table as its part is built ([container.md](../container/container.md), open question 4) |
+| `e2e-sim` (all) | `test_audio_player_live.py`'s sound set test | Aldebaran's sound set (`soundsetaldebaran`) is a package the user supplies; CI has none |
 | `fast-tier` (Linux, macOS) | `test_cli.py::test_ctrl_break_stops_the_robot_on_windows` | Ctrl-Break (`SIGBREAK`) exists on Windows only |
 
 On macOS and Windows the 88 `container_code` tests are deselected, not skipped: the log counts them as deselected.
@@ -116,7 +117,7 @@ The runner downloads Aldebaran's suites and robot images from their public repos
 ### Secrets and protection
 
 - **No secret is required**: every job is green with none.
-- **The status checks to require on `main`** are `check`, the three `fast-tier` entries and both `e2e-sim` entries; requiring them is a repository setting on GitHub, outside the repo.
+- **The status checks to require on `main`** are `check`, the three `fast-tier` entries and the three `e2e-sim` entries; requiring them is a repository setting on GitHub, outside the repo.
 
 ### Downstream repositories
 

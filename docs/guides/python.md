@@ -36,7 +36,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- `NaoqiSim("2.8")` is the robot of `naoqi-sim run --naoqi 2.8`: no window, no camera, no microphone.
+- `NaoqiSim("2.8")` is the robot of `naoqi-sim run --naoqi 2.8`: no window, no camera, no microphone. `NaoqiSim("2.5")` is a Pepper, which has part of what this page shows: [features.md](../features.md#a-pepper-on-naoqi-25).
 - `async with` starts it and stops it on the way out, also after an error. `await sim.start()` and `await sim.stop()` do the same by hand.
 - A start checks everything first (Docker, the images, the extras, the ports) and raises an error that says what to do before anything runs.
 - `sim.url` is `tcp://127.0.0.1:9559`. Your code opens its own `qi.Session`, exactly as for a NAO; naoqi-sim gives no session of its own.
@@ -75,7 +75,7 @@ take = sim.fake_audio.play(
 take.wait(5)  # until it has finished playing
 ```
 
-**What the robot sees.** With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
+**What the robot sees** (not on NAOqi 2.5 yet). With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
 
 ```python
 face = sim.props.spawn("face", (1.0, 0.0, 0.5), frame="robot")  # a face one metre ahead
@@ -85,7 +85,7 @@ sim.props.place(
 sim.props.despawn(face.name)
 ```
 
-**What the robot feels.** Its 13 touch sensors, by NAOqi's names (`Head/Touch/Front`, `LHand/Touch/Back`, `RFoot/Bumper/Left`...; `"Head"` is the three head sensors):
+**What the robot feels.** Its touch sensors, by NAOqi's names: a NAO's 13 (`Head/Touch/Front`, `LHand/Touch/Back`, `RFoot/Bumper/Left`...), or a Pepper's 8 (`Head/Touch/Front`, `Head/Touch/Middle`, `Head/Touch/Rear`, `LHand/Touch/Back`, `RHand/Touch/Back`, `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight`). `"Head"` is the three head sensors:
 
 ```python
 await sim.touch.tap("Head/Touch/Front")  # pressed 0.2 s
@@ -97,6 +97,8 @@ await (
     sim.stop_activity_gesture()
 )  # this NAOqi version's gesture to stop the running activity
 ```
+
+On NAOqi 2.5 the cameras are not fed, so `cover_camera` raises `CameraNotFedError`, as for any camera with no source, and `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
 
 **Your microphone and loudspeakers.** With the `mic` source, muting switches your microphone off and the robot hears silence; with the `play` mode, muting silences your loudspeakers while the robot speaks on, its timing and events unchanged. Both end with the run:
 

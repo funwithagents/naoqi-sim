@@ -12,6 +12,9 @@ from naoqi_sim.config import RobotSettings
 # Each NAOqi version's default robot, as its model file says it, and its default colour.
 DEFAULT = {"2.1": "5.0.0", "2.8": "6.0.0"}
 COLOR = {"2.1": "RedP185C", "2.8": "Grey"}
+# A Pepper, in Aldebaran's own name for it; body and head have each their version, and the colour
+# keys stay as the model file has them (status-service.md).
+PEPPER = ["Juliette", "Juliette", "1.1.0", "1.1.1"]
 COLOR_KEYS = ["RobotConfig/Body/Color", "RobotConfig/Head/Color"]
 KEYS = [
     "RobotConfig/Body/Type",
@@ -26,6 +29,17 @@ def robot_keys(session) -> list[str]:
 
 
 def test_the_default_robot_says_what_it_is_as_a_robot_does(nao):
+    if nao.version.robot == "pepper":
+        robot = nao.sim.config.robot
+        assert (robot.type, robot.version, robot.color) == ("pepper", "1.8", "white")
+        assert robot_keys(nao.session) == PEPPER
+        assert nao.service("ALMemory").getListData(COLOR_KEYS) == ["0", "0"]
+        # NAOqi itself runs that robot: 17 joints and the three wheels, no legs
+        names = nao.service("ALMotion").getBodyNames("Body")
+        assert len(names) == 20
+        assert {"HipPitch", "KneePitch", "WheelFL", "WheelFR", "WheelB"} <= set(names)
+        assert "LHipPitch" not in names
+        return
     version = DEFAULT[nao.version.name]
     assert (nao.sim.config.robot.type, nao.sim.config.robot.version) == (
         "nao",

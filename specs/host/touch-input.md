@@ -11,7 +11,7 @@ tests:
 
 # Touch input
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -23,7 +23,7 @@ Several sensors held at once, for a chosen time, is the case that matters: it is
 
 ### The sensors
 
-The 13 sensors `ALTouch.getSensorList()` names on both sims, as on a NAO, by those names:
+The sensors `ALTouch.getSensorList()` names, by those names. They are the robot's, so the device takes them from the config's `robot.type` ([config.md](../runtime/config.md), "The robot"), not from the NAOqi version. A NAO's 13, on 2.1 and 2.8:
 
 | Group | Sensors |
 | --- | --- |
@@ -31,7 +31,17 @@ The 13 sensors `ALTouch.getSensorList()` names on both sims, as on a NAO, by tho
 | Hands | `LHand/Touch/Back`, `LHand/Touch/Left`, `LHand/Touch/Right`, `RHand/Touch/Back`, `RHand/Touch/Left`, `RHand/Touch/Right` |
 | Feet | `LFoot/Bumper/Left`, `LFoot/Bumper/Right`, `RFoot/Bumper/Left`, `RFoot/Bumper/Right` |
 
-The chest button is left out (decided Nov 25, 2026): `ALTouch` does not list it and `ALChestButton` runs on neither sim.
+A Pepper's 8, on 2.5 (what its `ALTouch` lists, measured Dec 3, 2026):
+
+| Group | Sensors |
+| --- | --- |
+| Head | `Head/Touch/Front`, `Head/Touch/Middle`, `Head/Touch/Rear` |
+| Hands | `LHand/Touch/Back`, `RHand/Touch/Back` |
+| Base | `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight` |
+
+A sensor the robot does not have is refused by name, listing the robot's (a NAO's foot on a Pepper, a Pepper's bumper on a NAO): `ValueError` from the API, 400 from the controls.
+
+The chest button is left out (decided Nov 25, 2026): `ALTouch` does not list it and `ALChestButton` runs on neither NAO sim.
 
 ### The device
 
@@ -41,7 +51,8 @@ The chest button is left out (decided Nov 25, 2026): `ALTouch` does not list it 
   - the sensor's event (`FrontTactilTouched`, `HandRightBackTouched`, `LeftBumperPressed`...) with 1.0 within 40 ms of the press and 0.0 within 30 ms of the release; the event's value reads the same afterwards (`getData`), which Life's rules on 2.8 and `ALTactileGesture` rely on;
   - `TouchChanged` at the press, with the sensor and its body part (`[["Head", true, [1]], ["Head/Touch/Front", true, [1]]]`), sensors pressed together in one event; the release's `TouchChanged` comes 2 s after the release;
   - `ALTouch.getStatus()` follows the key.
-  Nothing writes the key back: neither sim has a `DCM` service. The device raises no event itself: an event raised by hand reaches its subscribers but leaves `ALTouch`'s status and the key unchanged.
+  - **A Pepper on 2.5, the same** (measured Dec 3, 2026, each of the eight sensors): the write raises the sensor's event with 1.0 then 0.0 (`FrontTactilTouched`, `MiddleTactilTouched`, `RearTactilTouched`, `HandLeftBackTouched`, `HandRightBackTouched`, `BackBumperPressed`, `LeftBumperPressed`, `RightBumperPressed`), `TouchChanged` at the press with the sensor and its part (`Head`, `LArm`, `RArm`; a bumper alone), the release's `TouchChanged` later, and `getStatus()` follows. One difference: a bumper's value key is not named as `ALTouch` names the sensor. `Bumper/Back` is `Device/SubDeviceList/Platform/Back/Bumper/Sensor/Value`, and so for `FrontLeft` and `FrontRight`; the device maps the three.
+  Nothing writes the key back: no sim has a `DCM` service. The device raises no event itself: an event raised by hand reaches its subscribers but leaves `ALTouch`'s status and the key unchanged.
 - **Real time.** A touch lasts as long as it is held: a press of 3 s is a press event, 3 s, then a release event. Nothing is shortened in tests.
 
 ### The API
@@ -73,7 +84,9 @@ await sim.touch.tap("Head", duration_s=3.5)  # a NAO 2.1's stop gesture
 ### Tests
 
 - **Fast tier**: the device against a fake memory: the keys and events of a press and a release, several sensors in one `TouchChanged`, two holders of one sensor, the release at stop.
-- **Live tier**, both versions: a tap raises the sensor's event and `TouchChanged`, and `ALTouch.getStatus()` follows; awareness answers `StimulusDetected "Touch"`; with Life on and an activity focused, each version's stop gesture stops it. On 2.8, `ALTactileGesture` reached from the host: a double tap gives `DoubleFront` on `onGesture` and on its event (`tests-e2e/test_robot_software_live.py`). The sims ship no interactive activity, and one borrowed from a robot lost the focus by itself now and then during the measurements, so the test installs a minimal activity of its own that keeps the focus until stopped.
+- **Fast tier, a Pepper**: its eight sensors, the bumpers' keys, a sensor of the other robot refused.
+- **Live tier**, a Pepper on 2.5: a tap of a head sensor and of a bumper raises the sensor's event and `TouchChanged`, and `ALTouch.getStatus()` follows.
+- **Live tier**, 2.1 and 2.8: a tap raises the sensor's event and `TouchChanged`, and `ALTouch.getStatus()` follows; awareness answers `StimulusDetected "Touch"`; with Life on and an activity focused, each version's stop gesture stops it. On 2.8, `ALTactileGesture` reached from the host: a double tap gives `DoubleFront` on `onGesture` and on its event (`tests-e2e/test_robot_software_live.py`). The sims ship no interactive activity, and one borrowed from a robot lost the focus by itself now and then during the measurements, so the test installs a minimal activity of its own that keeps the focus until stopped.
 
 ## Open questions
 

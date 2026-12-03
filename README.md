@@ -1,9 +1,9 @@
 # naoqi-sim
 
-naoqi-sim is a simulated NAOqi robot on your computer: today a NAO, on NAOqi 2.1 or 2.8. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code.
+naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper is a first step: it speaks, hears, moves and feels touch, with no window, no cameras and no perception yet ([what it has today](docs/features.md#a-pepper-on-naoqi-25)).
 
 > [!IMPORTANT]
-> **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.
+> **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, Pepper, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.
 
 [docs/features.md](docs/features.md) lists what is simulated, and [docs/reference/differences-from-a-nao.md](docs/reference/differences-from-a-nao.md) what is not.
 
@@ -38,6 +38,7 @@ Other ways to run it, changing only step 4:
 naoqi-sim run --naoqi 2.8 --viewer --webcam --mic --controls   # the robot sees you through your webcam
 naoqi-sim run --naoqi 2.8 --controls                           # no window, no microphone: the robot and its controls page
 naoqi-sim run --naoqi 2.1 --viewer --mic --controls            # a NAO V5 on NAOqi 2.1 (build it first: step 2 with --naoqi 2.1)
+naoqi-sim run --naoqi 2.5 --mic --controls                     # a Pepper on NAOqi 2.5, without a window (build it first: step 2 with --naoqi 2.5)
 ```
 
 The rest of this page explains each step; [docs/getting-started.md](docs/getting-started.md) goes through the first session in more detail.
@@ -47,7 +48,7 @@ The rest of this page explains each step; [docs/getting-started.md](docs/getting
 - **macOS on Apple silicon, Linux x86_64 or Windows x64.** The `qi` wheels exist for those only. Developed on macOS, tested on Linux in CI; Windows is not tested end to end yet.
 - **Docker**, running (Docker Desktop or OrbStack on macOS, Docker Engine on Linux).
 - **[uv](https://docs.astral.sh/uv/)**, which installs Python 3.12 or 3.13 itself. pip is not supported: naoqi-sim takes `qi` and naoqi-viewer from their own sources, which pip ignores.
-- **Disk space**: about 7 GB for NAOqi 2.1, 11 GB for 2.8, 16 GB for both. That is the downloads (0.7 GB for 2.1, 3.2 GB for 2.8), the NAOqi image built from them (4.5 GB and 6.3 GB) and the three engines' images (1.5 GB, shared by both versions).
+- **Disk space**: about 7 GB for NAOqi 2.1, 7 GB for 2.5, 11 GB for 2.8, 21 GB for all three. That is the downloads (0.7 GB for 2.1, 1.3 GB for 2.5, 3.2 GB for 2.8), the NAOqi image built from them (4.5 GB, 3.7 GB and 6.3 GB) and the three engines' images (1.5 GB, shared by every version).
 
 ## The steps, explained
 
@@ -67,13 +68,13 @@ To use naoqi-sim from a Python project instead, see [Use it from Python](#use-it
 
 `fetch-and-build-images` downloads Aldebaran's desktop NAOqi, the robot's animations and the C++ SDK of the version you name from Aldebaran's public repositories (hash-checked), builds the Docker images and boots the robot once to verify them.
 
-- `--naoqi` is required: `2.1`, `2.8`, or both (`--naoqi 2.1 2.8`). Name only the versions you run, since each one is gigabytes of downloads and images.
+- `--naoqi` is required: `2.1`, `2.5`, `2.8`, or several (`--naoqi 2.1 2.8`). Name only the versions you run, since each one is gigabytes of downloads and images.
 - It is the one slow step, about 20 minutes per version, done once per machine.
 - Run it again after upgrading naoqi-sim.
 
 ### 3. Get the meshes (optional)
 
-`fetch-meshes` makes the window show the real NAO. Without it the robot is drawn with simple placeholder shapes, and everything else works the same. Aldebaran's meshes are under CC BY-NC-ND 4.0 (non-commercial): the command shows the license, waits for you to type `yes`, then installs them from [funwithagents/naoqi-meshes](https://github.com/funwithagents/naoqi-meshes), once for every project on the machine.
+`fetch-meshes` makes the window show the real NAO (a Pepper has no window yet). Without it the robot is drawn with simple placeholder shapes, and everything else works the same. Aldebaran's meshes are under CC BY-NC-ND 4.0 (non-commercial): the command shows the license, waits for you to type `yes`, then installs them from [funwithagents/naoqi-meshes](https://github.com/funwithagents/naoqi-meshes), once for every project on the machine.
 
 ### 4. Run
 
@@ -81,13 +82,13 @@ To use naoqi-sim from a Python project instead, see [Use it from Python](#use-it
 
 | Option | What it does |
 |---|---|
-| `--naoqi 2.1` or `--naoqi 2.8` | The NAOqi version. Required. 2.1 runs a NAO V5 (or a V4 with `--robot-version v4`), 2.8 a NAO V6 |
-| `--viewer` | Opens the 3D window, and feeds the robot's cameras what it sees there |
-| `--webcam` | Feeds the robot's top camera your webcam instead (macOS asks for camera access once) |
+| `--naoqi 2.1`, `--naoqi 2.5` or `--naoqi 2.8` | The NAOqi version. Required. 2.1 runs a NAO V5 (or a V4 with `--robot-version v4`), 2.5 a Pepper, 2.8 a NAO V6 |
+| `--viewer` | Opens the 3D window, and feeds the robot's cameras what it sees there. Not on 2.5 yet |
+| `--webcam` | Feeds the robot's top camera your webcam instead (macOS asks for camera access once). Not on 2.5 yet |
 | `--mic` | Lets the robot hear your microphone |
 | `--controls` | Opens a web page to wake the robot up, change its posture, switch Autonomous Life on, touch its sensors and cover its cameras |
 
-With `--naoqi` alone the robot runs with no window, no camera and no microphone, speaking on your loudspeaker: nothing more than a plain install needs.
+With `--naoqi` alone the robot runs with no window, no camera and no microphone, speaking on your loudspeaker: nothing more than a plain install needs. A Pepper on 2.5 takes `--mic` and `--controls`; `--viewer` and `--webcam` are refused for now.
 
 While it runs, from another terminal:
 
@@ -142,6 +143,7 @@ A `NaoqiSim` takes a NAOqi version or a full config (`NaoqiSim.from_json_file("m
 | naoqi-sim | NAOqi | Robots | Python | `qi` |
 |---|---|---|---|---|
 | 0.1 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12, 3.13 | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
+| | 2.5.10.7 | Pepper 1.8, headless ([what it has today](docs/features.md#a-pepper-on-naoqi-25)) | | |
 | | 2.8.7.4 | NAO V6 | | |
 
 naoqi-viewer comes pinned to the commit naoqi-sim is tested with.
@@ -151,7 +153,7 @@ naoqi-viewer comes pinned to the commit naoqi-sim is tested with.
 | | |
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | The first session: install, build, run, connect Choregraphe or a script, stop |
-| [docs/features.md](docs/features.md) | What is simulated, service by service |
+| [docs/features.md](docs/features.md) | What is simulated, service by service, and what a Pepper on 2.5 has today |
 | [docs/guides/python.md](docs/guides/python.md) | `NaoqiSim` in a program, in tests and in CI |
 | [docs/reference/cli.md](docs/reference/cli.md) | Every command and option |
 | [docs/reference/configuration.md](docs/reference/configuration.md) | Every config field and its default |

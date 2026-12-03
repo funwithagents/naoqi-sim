@@ -91,6 +91,9 @@ IMAGES = {
     "2.1": Images(
         "2.1", "naoqi-sim/naoqi:2.1.4.13", "naoqi21", "naoqi-sim-naoqi21", "2.1"
     ),
+    "2.5": Images(
+        "2.5", "naoqi-sim/naoqi:2.5.10.7", "naoqi25", "naoqi-sim-naoqi25", "2.5"
+    ),
     "2.8": Images(
         "2.8", "naoqi-sim/naoqi:2.8.7.4", "naoqi28", "naoqi-sim-naoqi28", "2.8"
     ),
@@ -98,7 +101,7 @@ IMAGES = {
 
 
 def label(version: str) -> str:
-    """What every line naoqi-sim logs or prints about a version's simulated NAO starts with."""
+    """What every line naoqi-sim logs or prints about a version's simulated robot starts with."""
     return f"NAOqi {version} (sim)"
 
 

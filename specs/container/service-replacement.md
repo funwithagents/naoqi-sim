@@ -20,7 +20,7 @@ tests:
 
 # Service replacement
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -46,7 +46,9 @@ naoqi-sim makes the container look like a real NAO by replacing or adding NAOqi 
 | `version()` | A Python `ALModule`'s generic answers `'PythonModule'`: the class defines `version` | A qi service has none: the class defines `version` |
 | `ALProxy.post` | A task id; `wait`/`isRunning` served by the generics | Runs the call synchronously and returns `-1`; `wait`, `stop`, `isRunning` are "Can't find method" (measured on both versions for a qi service) |
 
-`ALModule` rules (2.1):
+**2.5 is 2.1's column** (measured Dec 3, 2026): our modules load in 2.5 as `naoqi.ALModule` subclasses, the same `_almodule` shells, registered in the one `naoqi-service` process that is NAOqi there ([container.md](container.md), "Network layout"), which serves them on 9559 with the built-ins. The C++ modules build from 2.1's code path (no `NAOQISIM_NAOQI_28`), in C++11 against 2.5's SDK ([container.md](container.md), "The native build"). The autoload is 2.1's shape too: `audioout` holds both `ALTextToSpeech` and `ALAudioPlayer`.
+
+`ALModule` rules (2.1 and 2.5):
 
 - It auto-binds every method that has a docstring, with the arity from `inspect.getargspec`; defaults count toward that arity. An overload with fewer arguments needs an explicit `self.BIND_PYTHON(name, "<method>", <arity>)`, for example `say(text)` next to `say(text, language)`.
 - It binds no method whose name starts with `_`, whatever its docstring: a hidden method a caller needs (the dialog calls several on `ALSpeechRecognition`) is bound by hand with `functionName`, `addParam` and `_bindWithParam` in the constructor (measured Nov 21, 2026: unbound, the dialog's call failed without a word). The perception modules' shells do the same through the shared `bind()` of `naoqi_sim_perception_stubs_core` (Life's user sessions call `ALPeoplePerception._matchInLTM`).

@@ -17,8 +17,8 @@ from naoqi_sim import controls as controls_module
 from naoqi_sim.audio_input import MicSource
 from naoqi_sim.audio_output import DevicePlayer
 from naoqi_sim.controls import Controls, stop_activity_gesture
-from naoqi_sim.errors import CameraNotFedError
-from naoqi_sim.touch_input import KEY, SENSORS, TouchInput
+from naoqi_sim.errors import CameraNotFedError, GestureUnavailableError
+from naoqi_sim.touch_input import KEY, PEPPER_SENSORS, SENSORS, TouchInput
 from naoqi_sim.video_input import VideoInput
 
 
@@ -95,7 +95,13 @@ def test_state_shows_the_version_the_touches_and_the_cameras(server, touch):
     assert status == 200
     assert state == {
         "naoqi_version": "2.8",
-        "touch": {"pressed": ["LHand/Touch/Back"], "held": []},
+        "robot_type": "nao",
+        "gestures": {"stop_activity": True},
+        "touch": {
+            "sensors": list(SENSORS),
+            "pressed": ["LHand/Touch/Back"],
+            "held": [],
+        },
         "cameras": {
             "top": {"covered": False, "fed": True},
             "bottom": {"covered": False, "fed": False},
@@ -282,6 +288,38 @@ def test_the_28_stop_gesture_needs_a_top_camera(touch, memory):
     assert memory.writes == []
 
 
+def test_a_pepper_on_2_5_has_its_sensors_and_no_stop_gesture_yet(memory):
+    pepper = TouchInput(connect=lambda: memory, robot="pepper")
+    pepper.start()
+    controls = Controls(free_port(), "2.5", pepper, None, sleep=lambda s: None)
+    controls.start()
+    try:
+        _, state = request(controls, "GET", "/api/state")
+        # what the page draws: a Pepper's sensors, and no stop button
+        assert state["robot_type"] == "pepper"
+        assert state["touch"]["sensors"] == list(PEPPER_SENSORS)
+        assert state["gestures"] == {"stop_activity": False}
+        status, state = request(
+            controls, "POST", "/api/touch/press", {"sensors": ["Bumper/Back"]}
+        )
+        assert status == 200 and state["touch"]["held"] == ["Bumper/Back"]
+        # a NAO's sensor is refused by name, the gesture with what to do instead
+        status, answer = request(
+            controls, "POST", "/api/touch/press", {"sensors": ["LFoot/Bumper/Left"]}
+        )
+        assert status == 400 and "LFoot/Bumper/Left" in answer["error"]
+        status, answer = request(controls, "POST", "/api/gestures/stop-activity", {})
+        assert status == 409 and "not on NAOqi 2.5 yet" in answer["error"]
+        assert pepper.pressed() == [
+            "Bumper/Back"
+        ]  # the refused gesture pressed nothing
+        with pytest.raises(GestureUnavailableError):
+            stop_activity_gesture("2.5", pepper, None, "api")
+    finally:
+        controls.stop()
+        pepper.stop()
+
+
 def test_the_gesture_over_http(server, memory):
     status, _ = request(server, "POST", "/api/gestures/stop-activity", {})
     assert status == 200
@@ -301,6 +339,7 @@ class FakeRobot:
 
     def __init__(self):
         self.stiffness = [0.0] * 26
+        self.wheels: list[str] = []  # a Pepper's, which have no stiffness
         self.posture = "Crouch"
         self.life = "disabled"
         self.calls: list[str] = []
@@ -321,7 +360,10 @@ class FakeRobot:
         return min(self.stiffness) > 0
 
     def getStiffnesses(self, names):
-        return list(self.stiffness)
+        return [*self.stiffness, *([0.0] * len(self.wheels))]
+
+    def getBodyNames(self, names):
+        return [f"Joint{i}" for i in range(len(self.stiffness))] + self.wheels
 
     def setStiffnesses(self, names, value):
         self.calls.append(f"setStiffnesses {value}")
@@ -500,7 +542,7 @@ def test_naoqi_not_answering_leaves_the_rest_of_the_page(robot_server, robot):
     status, state = request(robot_server, "GET", "/api/state")
     assert status == 200
     assert state["robot"] == {"error": "the session is closed", "running": None}
-    assert state["touch"] == {"pressed": [], "held": []}
+    assert state["touch"] == {"sensors": list(SENSORS), "pressed": [], "held": []}
 
 
 def test_the_robot_session_closes_with_the_server(touch, video, robot):
@@ -572,3 +614,24 @@ def test_the_page_has_the_two_mute_buttons_on_its_title_line(server):
     _, page = request(server, "GET", "/")
     header = page.decode().split("<header>")[1].split("</header>")[0]
     assert 'id="mute-input"' in header and 'id="mute-output"' in header
+
+
+def test_a_peppers_wheels_do_not_make_its_stiffness_partial():
+    """A Pepper's three wheels stay at 0 with every joint stiff: the page says on, not partial."""
+    pepper = FakeRobot()
+    pepper.wheels = ["WheelFL", "WheelFR", "WheelB"]
+    pepper.stiffness = [1.0] * 17
+    panel = controls_module.Robot(lambda: pepper)
+    panel.start()
+    assert panel.state()["stiffness"] == [1.0, 1.0]
+
+
+def test_a_peppers_stiffness_buttons_say_what_naoqi_takes_instead():
+    pepper = FakeRobot()
+    panel = controls_module.Robot(lambda: pepper, robot="pepper")
+    panel.start()
+    with pytest.raises(controls_module.RequestError, match="Wake up or Rest") as info:
+        panel.post("stiffness", {"on": False})
+    assert info.value.status == 409 and pepper.calls == []  # NAOqi was not asked
+    panel.post("motors", {"action": "wake_up"})  # the buttons a Pepper does take
+    assert pepper.calls[0] == "wakeUp"

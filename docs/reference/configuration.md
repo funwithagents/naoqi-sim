@@ -43,25 +43,27 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 }
 ```
 
+That is a NAO V6 on NAOqi 2.8. A Pepper on NAOqi 2.5 has other defaults in `robot`, `perception` and `speech_recognition`, and refuses some fields for now: [On NAOqi 2.5](#on-naoqi-25).
+
 A misspelt or unknown key, a wrong value or an impossible combination is refused when the file loads, with the key named: `setup.language: 'German' is not one of available_languages (English, French)`.
 
 ## `naoqi`: which NAOqi
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `version` | `"2.1"`, `"2.8"` | Required | The NAOqi version: 2.1.4.13 or 2.8.7.4 |
+| `version` | `"2.1"`, `"2.5"`, `"2.8"` | Required | The NAOqi version: 2.1.4.13, 2.5.10.7 or 2.8.7.4 |
 | `ready_timeout_s` | A positive number | `240` | How long a start waits for NAOqi to be ready before failing |
 
 ## `robot`: which robot
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `type` | `"nao"` | The NAOqi version's robot | The robot's type |
-| `version` | `"v4"`, `"v5"`, `"v6"` | `"v5"` on NAOqi 2.1, `"v6"` on 2.8 | The robot's version |
-| `color` | A colour that robot came in: V4 `"orange"`, `"light-blue"`; V5 `"red"`, `"blue"`, `"orange"`; V6 `"grey"` | The robot's first: `"orange"`, `"red"`, `"grey"` | The colour of its shell, which the window paints it in |
+| `type` | `"nao"`, `"pepper"` | The NAOqi version's robot: a Pepper on 2.5, a NAO on the others | The robot's type |
+| `version` | A NAO's `"v4"`, `"v5"`, `"v6"`; a Pepper's `"1.8"` | `"v5"` on NAOqi 2.1, `"1.8"` on 2.5, `"v6"` on 2.8 | The robot's version |
+| `color` | A colour that robot came in: V4 `"orange"`, `"light-blue"`; V5 `"red"`, `"blue"`, `"orange"`; V6 `"grey"`; Pepper `"white"` | The robot's first: `"orange"`, `"red"`, `"grey"`, `"white"` | The colour of its shell, which the window paints it in |
 | `name` | 1 to 63 letters, digits or hyphens | `"nao"` | The robot's name, as its owner gives it: what it answers to and says it is called in its dialog |
 
-Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a NAO V6. Any other pair is refused. The robot chosen is the model NAOqi loads, and what its `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say, as on a robot. On NAOqi 2.1, a V4 and a V5 have the same joints, limits and cameras; NAOqi reports another version and slightly different masses. The window draws the same NAO for all three. The colour is published as a NAO publishes its own, in `RobotConfig/Body/Color` and `RobotConfig/Head/Color` (`RedP185C` for red), and changes nothing else.
+Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.5 a Pepper, 2.8 a NAO V6. Any other pair is refused. A Pepper's version name, `1.8`, is still to be confirmed on a real one. The robot chosen is the model NAOqi loads, and what its `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say, as on a robot. On NAOqi 2.1, a V4 and a V5 have the same joints, limits and cameras; NAOqi reports another version and slightly different masses. The window draws the same NAO for all three, and no Pepper yet. The colour is published as a NAO publishes its own, in `RobotConfig/Body/Color` and `RobotConfig/Head/Color` (`RedP185C` for red), and changes nothing else.
 
 ## `setup`: how the robot is set up
 
@@ -69,9 +71,9 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.8 a
 |---|---|---|---|
 | `available_languages` | A list of language names | `["English", "French"]` | The languages installed on the robot, for its voice, its recognition and its dialog: what `getAvailableLanguages` answers |
 | `language` | One of them | `"English"` | The robot's language when it is ready |
-| `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready |
+| `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready. A Pepper does not sit: `"sit"` is refused on 2.5 |
 | `stiffness_on` | `true`, `false` | `false` | Its motors on, as after `wakeUp()`, or off, as after `rest()` |
-| `life_on` | `true`, `false` | `false` | Autonomous Life running, or off |
+| `life_on` | `true`, `false` | `false` | Autonomous Life running, or off. Not on NAOqi 2.5 yet |
 | `engagement_zones` | A block, below | A NAO's | The zones `ALEngagementZones` sorts people into |
 
 - **The languages**: English, French, German, Dutch, Swedish, Spanish, Brazilian, Czech, Italian, Polish, Portuguese, Russian, Turkish. English and French are in the images; another one is downloaded the first time a robot starts with it, so that start takes longer.
@@ -115,7 +117,7 @@ One block per head camera, `top` and `bottom`:
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam |
+| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam. Only `"none"` on NAOqi 2.5 for now |
 | `fps` | 1 to 30 | `15` | Frames per second given to that camera |
 | `device` | 0 or more | `0` | Which webcam, for `"webcam"` |
 
@@ -125,7 +127,7 @@ One block per head camera, `top` and `bottom`:
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `headless` | `true`, `false` | `true` | No window, or the window |
+| `headless` | `true`, `false` | `true` | No window, or the window. Only `true` on NAOqi 2.5 for now |
 | `scene` | A scene name, or the path of a MuJoCo `.xml` file | `"empty"` | What surrounds the robot: `"empty"`, `"table"`, or a scene of yours, relative to the config file |
 | `variant` | `"auto"`, `"placeholder"`, `"aldebaran"` | `"auto"` | How the robot is drawn: with Aldebaran's meshes when installed, with simple shapes, or with the meshes or fail |
 | `cameras_display` | `true`, `false` | `false` | The robot's two camera images in the window |
@@ -137,10 +139,10 @@ The window, or a camera on `"render"`, needs the `viewer` extra. The two display
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `perception.enabled` | `true`, `false` | `true` | Face detection. Off, the robot's vision modules still answer and find nobody |
-| `speech_recognition.enabled` | `true`, `false` | `true` | Speech recognition. Off, `ALSpeechRecognition` still answers and hears nothing |
+| `perception.enabled` | `true`, `false` | `true`; `false` on NAOqi 2.5 | Face detection. Off, the robot's vision modules still answer and find nobody |
+| `speech_recognition.enabled` | `true`, `false` | `true`; `false` on NAOqi 2.5 | Speech recognition. Off, `ALSpeechRecognition` still answers and hears nothing |
 
-Turning one off spares its container on a machine that does not use it.
+Turning one off spares its container on a machine that does not use it. Neither is on NAOqi 2.5 yet: `true` is refused there.
 
 ## `controls`: the controls page
 
@@ -149,6 +151,21 @@ Turning one off spares its container on a machine that does not use it.
 | `enabled` | `true`, `false` | `false` | Serves the page on `127.0.0.1` |
 | `port` | 1 to 65535 | `9564` | Its port |
 | `open` | `true`, `false` | `false` | Opens it in your browser once the robot is ready |
+
+## On NAOqi 2.5
+
+`{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`, and `perception.enabled` and `speech_recognition.enabled` are `false`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
+
+A Pepper on 2.5 is a first step ([features.md](../features.md#a-pepper-on-naoqi-25)). These fields are refused when the file loads, with the key named and a reason ending in `not on NAOqi 2.5 yet`:
+
+| Field | Refused value |
+|---|---|
+| `viewer.headless` | `false` |
+| `video_input.top.source`, `video_input.bottom.source` | `"render"`, `"webcam"` |
+| `perception.enabled`, `speech_recognition.enabled` | `true` |
+| `setup.life_on` | `true` |
+
+`setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
 
 ## In another program's config
 

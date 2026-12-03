@@ -32,6 +32,7 @@ from support import (
     connect,
     e2e_versions,
     ensure_images,
+    not_yet,
     require_docker,
     require_free_ports,
 )
@@ -79,16 +80,22 @@ def live_config(version: str, **blocks) -> NaoqiSimConfig:
     """Headless and silent, with the render camera on naoqi-viewer's empty scene (the tests spawn
     what the cameras look at, as props), the fake audio source and the controls: what the live
     tier runs, unless a test asks for something else."""
+    # On 2.5 without the cameras: a Pepper's get no frames yet.
+    cameras = (
+        VideoInputSettings()
+        if version == "2.5"
+        else VideoInputSettings(
+            top=CameraSettings(source="render"),
+            bottom=CameraSettings(source="render", fps=5),
+        )
+    )
     settings = {
         "naoqi": NaoqiSettings(version=version),  # type: ignore[arg-type]
         "audio_output": AudioOutputSettings(mode="silent"),
         "viewer": ViewerSettings(headless=True, variant="placeholder"),
         # The bottom camera slow: a CI runner renders in software, and its renders are what
         # the live tier's timing tests compete with for the CPU (ci.md).
-        "video_input": VideoInputSettings(
-            top=CameraSettings(source="render"),
-            bottom=CameraSettings(source="render", fps=5),
-        ),
+        "video_input": cameras,
         "audio_input": AudioInputSettings(source="fake"),
         "controls": ControlsSettings(enabled=True),
         **blocks,
@@ -225,6 +232,8 @@ def _the_robot_runs(request):
         yield
         return
     nao = request.getfixturevalue("nao")
+    if reason := not_yet(nao.version.name, request.node.module.__name__):
+        pytest.skip(reason)
     if nao.boot_error is None and not nao.running:
         try:
             nao.start()
