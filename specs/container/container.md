@@ -313,5 +313,5 @@ Result: **54 passed, 6 skipped** (the audio loopback, which has no virtual sound
    - ~~The dialog asks `ALSpeechRecognition.createContextSet`~~: built Dec 4, 2026, the recognition with 2.8's method table ([speech-recognition.md](../services/speech-recognition.md), "What it listens for").
    - The built-ins a Pepper autoloads (92 entries, the suite's 59) and the suite ships without loading: ~~`expressiveness`, `autonomousblinking`, `autonomousmoves`~~ (added Dec 4, 2026, Life needs them: [autonomous-life.md](autonomous-life.md)), and after `dialog` `autonomoustablet`, `poddetection`, `alrecharge`, `mood`, the `semantic` ones.
    - ~~The window and the rendered cameras~~: built Dec 4, 2026, with naoqi-viewer's Pepper ([viewer.md](../host/viewer.md), open question 3).
-   - The suite has no `ALTabletService`.
+   - The suite has no `ALTabletService`: designed in [tablet.md](../services/tablet.md) (Draft).
 5. **2.5: a Pepper's robot packages**: which of the robot image's the sim takes (`altactilegesture`, `signs-and-feedback` 0.1.6, `boot-config`, `sleep-reactions`).

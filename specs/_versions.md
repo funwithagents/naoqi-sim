@@ -45,7 +45,7 @@ Each gap with the open question that owns it; the question stays in its spec.
   - What takes a Pepper's Life to `interactive` ([autonomous-life.md](container/autonomous-life.md), open question 9).
   - The gesture that stops an activity ([controls.md](host/controls.md), "The gesture").
   - The listening feedback a real Pepper gives ([speech-recognition.md](services/speech-recognition.md), open question 8).
-  - A Pepper's robot packages ([container.md](container/container.md), open question 5) and the built-ins it autoloads after the dialog; the tablet ([container.md](container/container.md), open question 4).
+  - A Pepper's robot packages ([container.md](container/container.md), open question 5) and the built-ins it autoloads after the dialog; the tablet ([tablet.md](services/tablet.md), Draft; [container.md](container/container.md), open question 4).
   - A real Pepper's version name ([config.md](runtime/config.md), "The robot").
   - How the image compares with a real Pepper ([naoqi-fidelity.md](container/naoqi-fidelity.md) covers the NAO images only).
 - **2.8**
