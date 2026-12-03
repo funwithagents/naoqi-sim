@@ -2,6 +2,7 @@
 code:
   - src/naoqi_sim/touch_input.py
   - src/naoqi_sim/sim.py
+  - src/naoqi_sim/viewer.py
 tests:
   - tests-e2e/test_robot_software_live.py
   - tests/test_touch_input.py
@@ -15,9 +16,9 @@ tests:
 
 ## Purpose
 
-The robot's touch sensors as a host device ([devices.md](devices.md)): a NAO's three head tactile sensors, six hand sensors and four foot bumpers; a Pepper's three head sensors, the back of each hand and the three bumpers of its base ("The sensors"). On naoqi-sim a test touches the robot through the API, and a person through the controls page ([controls.md](controls.md)), so code that reacts to touch runs as on the robot: Choregraphe's tactile head boxes, `ALBasicAwareness`'s touch stimulus, Autonomous Life's gesture that stops the running activity, a client's own handlers.
+The robot's touch sensors as a host device ([devices.md](devices.md)): a NAO's three head tactile sensors, six hand sensors and four foot bumpers; a Pepper's three head sensors, the back of each hand and the three bumpers of its base ("The sensors"). On naoqi-sim a test touches the robot through the API, and a person through the controls page ([controls.md](controls.md)) or with a double-click on a sensor in the sim window ("The sim window"), so code that reacts to touch runs as on the robot: Choregraphe's tactile head boxes, `ALBasicAwareness`'s touch stimulus, Autonomous Life's gesture that stops the running activity, a client's own handlers.
 
-Several sensors held at once, for a chosen time, is the case that matters: it is how a person stops an activity on a NAO (below), and a mouse click on the robot cannot do it. So the API and the controls page come first, and clicks in the sim window are a later convenience.
+Several sensors held at once, for a chosen time, is the case that matters: it is how a person stops an activity on a NAO (below), and a mouse click on the robot cannot do it. So the API and the controls page come first, and the sim window's double-click on one sensor is a convenience on top.
 
 ## Decided
 
@@ -45,7 +46,7 @@ The chest button is left out (decided Nov 25, 2026): `ALTouch` does not list it 
 
 ### The device
 
-- **One state, several hands.** The device holds the set of pressed sensors. The API, the controls page and later the sim window all press and release through it, so each sees what the others did, and a sensor stays pressed while at least one of them holds it.
+- **One state, several hands.** The device holds the set of pressed sensors. The API (holder `api`), the controls page (`controls`) and the sim window (`window`) all press and release through it, so each sees what the others did, and a sensor stays pressed while at least one of them holds it.
 - **Always on.** The device has no source to choose and captures nothing of the user, so it has no config block: a running `NaoqiSim` starts it with the other inputs (step 6 of "Lifecycle", [api.md](../runtime/api.md)) and stops it with them, releasing every sensor first.
 - **An ordinary qi client that writes one key per sensor**, as the video input calls one method: no service is replaced. A press writes 1.0 into the sensor's value key (`Device/SubDeviceList/<sensor>/Sensor/Value`), a release 0.0, and the sims' own `ALTouch` does the rest, as it does from a NAO's sensors (measured Nov 26, 2026, the same on 2.1 and 2.8):
   - the sensor's event (`FrontTactilTouched`, `HandRightBackTouched`, `LeftBumperPressed`...) with 1.0 within 40 ms of the press and 0.0 within 30 ms of the release; the event's value reads the same afterwards (`getData`), which Life's rules on 2.8 and `ALTactileGesture` rely on;
@@ -82,9 +83,19 @@ await sim.touch.tap("Head", duration_s=3.5)  # a NAO 2.1's stop gesture
   - **The event lasts one second.** The service raises `ALTactileGesture/Gesture`, then removes the key 1 s later (`ALMemory.removeData`), and the removal takes the key's subscribers with it: a `subscriber("ALTactileGesture/Gesture")` made before a gesture gets that gesture and no other. That is the robot's package; a client subscribes again after each gesture, or connects to `onGesture`, which lasts.
   - **Life's double tap into `interactive` does not fire**, and the cause is a NAO 6's own Life configuration ([autonomous-life.md](../container/autonomous-life.md), "2.8: a NAO's Life configuration").
 
+### The sim window
+
+Decided Dec 3, 2026: a double-click on one of the robot's touch sensors in the sim window taps it, as "Tap" on the controls page does for one sensor.
+
+- **The window reports, naoqi-sim presses.** naoqi-viewer turns a double-click on a touch zone of its model into a `touch` event naming the sensor (`TouchEvent(sensor, zone)`, its `viewer.md` "Touch by double-click" and `api.md` "Events") and flashes the zone; it writes nothing to NAOqi. The simulated world ([viewer.md](viewer.md)) receives the event and hands the sensor to the touch input, which presses it for the holder `window` and releases it `TAP_S` (0.2 s) later. So the window's touch is seen by `sim.touch.pressed()` and the controls page like any other, and the stop of the touch input releases it with the rest.
+- **One sensor, one tap.** A mouse holds one thing at a time and the window has no buttons, so the window neither holds a sensor nor presses several: the stop gesture and every hold stay the controls page's and the API's. A second double-click on a sensor the window is already tapping starts its 0.2 s again, so two quick double-clicks are one press that lasts until 0.2 s after the second.
+- **Only the robot's sensors, by `ALTouch`'s names.** The event names the sensor as `ALTouch` does, a Pepper's base bumpers included (`Bumper/FrontLeft`, not their key's `Platform/FrontLeft/Bumper`), so it is the name the touch input takes. A sensor the running robot does not have is dropped (logged at debug level): the NAO model's chest button, which no sim has ("The sensors").
+- **Only while the touch input runs.** The world starts before the touch input (step 5 and step 6 of "Lifecycle", [api.md](../runtime/api.md)): the touch input becomes the world's handler when it starts and stops being it when it stops; a double-click outside that time is dropped. A headless viewer has no window, so no touch.
+- In the code: `WindowTouch` in `touch_input.py` (the holder `window` and its release timers); `SimWorld.set_touch` in `viewer.py`, which `NaoqiSim` calls when the touch input starts and stops.
+
 ### Tests
 
-- **Fast tier**: the device against a fake memory: the keys and events of a press and a release, several sensors in one `TouchChanged`, two holders of one sensor, the release at stop.
+- **Fast tier**: the device against a fake memory: the keys and events of a press and a release, several sensors in one `TouchChanged`, two holders of one sensor, the release at stop. The sim window: a touch event pressed for `window` and released 0.2 s later, a Pepper's bumper pressed by its name, a second touch extending the press, the chest button dropped, a touch before the handler is set or after it is unset dropped, the release when the touch input stops; `SimWorld` handing a `TouchEvent` from naoqi-viewer to its handler.
 - **Fast tier, a Pepper**: its eight sensors, the bumpers' keys, a sensor of the other robot refused.
 - **Live tier**, a Pepper on 2.5: a tap of a head sensor and of a bumper raises the sensor's event and `TouchChanged`, and `ALTouch.getStatus()` follows.
 - **Live tier**, 2.1 and 2.8: a tap raises the sensor's event and `TouchChanged`, and `ALTouch.getStatus()` follows; awareness answers `StimulusDetected "Touch"`; with Life on and an activity focused, each version's stop gesture stops it. On 2.8, `ALTactileGesture` reached from the host: a double tap gives `DoubleFront` on `onGesture` and on its event (`tests-e2e/test_robot_software_live.py`). The sims ship no interactive activity, and one borrowed from a robot lost the focus by itself now and then during the measurements, so the test installs a minimal activity of its own that keeps the focus until stopped.
@@ -93,5 +104,5 @@ await sim.touch.tap("Head", duration_s=3.5)  # a NAO 2.1's stop gesture
 
 Decided Nov 27, 2026: the device publishes no `NaoqiSim/Touch/Source` key (it is always on with one source, so the key would say nothing).
 
-1. **Clicks in the sim window.** Deferred to naoqi-viewer. Its window has no buttons and a mouse cannot hold several sensors, so the window is not where touches are made ([controls.md](controls.md), "Why a page"). Showing the pressed sensors on the robot, and a tap by a click on a sensor, are naoqi-viewer's to add ([viewer.md](viewer.md)); which bodies of its model map to which sensors is decided with it.
+1. ~~**Clicks in the sim window.**~~ Settled Dec 3, 2026: a double-click on a sensor taps it ("The sim window"). Still open: showing the sensors pressed by anyone on the robot in the window (naoqi-viewer would read them from `ALTouch`, which works on a real robot too), and a hold from the window, which waits for a need the controls page does not meet.
 2. ~~`ALTactileGesture` on the 2.8 image.~~ Settled Nov 27, 2026: the image installs the robot's package and makes it reachable from the host ("What a touch does, per version"). Of the three gaps found on Nov 26, the interpreter and the reach were the image's ([container.md](../container/container.md), "Robot software in the image"); the event seen once is the package's own design.
