@@ -3,8 +3,10 @@
 # it for a list of phrases (specs/container/asr-engine.md).
 FROM python:3.12-slim
 
+# espeak-ng (GPL-3.0, run as a program of its own) says how words sound, for the words a model
+# does not know (asr-engine.md, "Words the model does not know").
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates libatomic1 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates libatomic1 espeak-ng \
  && rm -rf /var/lib/apt/lists/*
 
 # Apache-2.0 (specs/_overview.md, "Licensing").
@@ -33,5 +35,7 @@ COPY server.py /app/server.py
 ENV NAOQI_SIM_BUILTIN_MODELS=/asr-models-builtin \
     NAOQI_SIM_ASR_MODELS=/language-packs/asr-models \
     NAOQI_SIM_LANGUAGES=English,French
+# How the words of the image's models sound, written beside them once, here.
+RUN python /app/server.py --sounds
 EXPOSE 8080
 CMD ["python", "-u", "/app/server.py"]

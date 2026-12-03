@@ -33,6 +33,7 @@ NAME = "ALSpeechRecognition"
 COMPILER = "_AsrCompiler1"  # 2.8: the dialog waits for it and calls its init()
 ENGINE_URL = os.environ.get("NAOQI_SIM_ASR_URL", "")
 ENGINE_TIMEOUT_S = 2.0
+PREPARE_TIMEOUT_S = 10.0  # the respellings of a whole grammar's unknown words, made once
 SOURCE_KEY = "NaoqiSim/SpeechRecognition/Source"
 # The languages the engine has a model for (docker/asr-engine/server.py, MODELS; the fast tier
 # checks the two lists agree), in NAOqi's names
@@ -100,12 +101,13 @@ class Engine(object):
         self._log = log
         self._failing = False
 
-    def _post(self, path, body, content_type):
+    def _post(self, path, body, content_type, timeout=None):
         if not self.url:
             return None
         try:
             req = urllib2.Request(self.url + path, body, {"Content-Type": content_type})
-            reply = json.loads(urllib2.urlopen(req, timeout=self.timeout).read().decode("utf-8"))
+            reply = json.loads(urllib2.urlopen(
+                req, timeout=timeout or self.timeout).read().decode("utf-8"))
         except Exception as e:  # unreachable, a 4xx/5xx: silence, logged once
             if not self._failing:
                 self._log("the engine at %s fails (%s): hearing nothing" % (self.url, e))
@@ -120,6 +122,11 @@ class Engine(object):
         body = json.dumps({"language": language, "phrases": list(phrases),
                            "word_spotting": bool(word_spotting)}).encode("utf-8")
         return self._post("/start", body, "application/json")
+
+    def prepare(self, language, phrases):
+        """Has the engine respell these phrases' words it does not know, ahead of a `start`."""
+        body = json.dumps({"language": language, "phrases": list(phrases)}).encode("utf-8")
+        return self._post("/prepare", body, "application/json", PREPARE_TIMEOUT_S)
 
     def audio(self, pcm):
         return self._post("/audio", pcm, "application/octet-stream")
@@ -299,7 +306,7 @@ class Recognition(object):
         self.contexts = {}  # name -> _Context
         self.compiled = {}  # 2.1: lcf path -> Grammar
         self.context_sets = {}  # 2.8: name -> [contexts]
-        self._dirty = True
+        self._dirty = self._unprepared = True
 
         # the worker's own state
         self.phase = "idle"  # idle, listen, speech, process
@@ -410,7 +417,7 @@ class Recognition(object):
             self.vocabulary = [text(p) for p in phrases if p]
             self.word_spotting = bool(word_spotting)
             self.source = "vocabulary"
-            self._dirty = True
+            self._dirty = self._unprepared = True
         self._changed()
 
     def set_language(self, language):
@@ -420,7 +427,7 @@ class Recognition(object):
         with self._lock:
             if language != self.language:
                 self.language = language
-                self._dirty = True
+                self._dirty = self._unprepared = True
         self._changed()
 
     def get_parameter(self, name):
@@ -446,7 +453,7 @@ class Recognition(object):
     def _dialog_changed(self):
         with self._lock:
             self.source = "dialog"
-            self._dirty = True
+            self._dirty = self._unprepared = True
         self._changed()
 
     def compile(self, bnf, lcf, language):
@@ -487,13 +494,13 @@ class Recognition(object):
             for members in self.context_sets.values():
                 if name in members:
                     members.remove(name)
-            self._dirty = True
+            self._dirty = self._unprepared = True
         self._changed()
 
     def remove_all_contexts(self):
         with self._lock:
             self.contexts.clear()
-            self._dirty = True
+            self._dirty = self._unprepared = True
         self._changed()
 
     def _context(self, name):
@@ -626,6 +633,8 @@ class Recognition(object):
                     with self._applied:
                         self._done = self._requested
                         self._applied.notify_all()
+                    if kind == "tick":  # nothing asked for a moment: the changes have settled
+                        self._prepare()
                 wanted_audio = self.phase != "idle" and self.engine is not None
                 if wanted_audio != listening_audio:
                     if wanted_audio:
@@ -646,14 +655,39 @@ class Recognition(object):
             self._open_session()
             self._report("listening for " + self._listened_for)
 
+    def _prepare(self):
+        """While nothing listens, the phrases that changed are sent ahead to the engine, which
+        respells their words it does not know (asr-engine.md, "Words the model does not know"):
+        the listening that follows finds it done and starts at once."""
+        if not self._unprepared or self.phase != "idle" or self.engine is None:
+            return
+        with self._lock:
+            self._unprepared = False  # before, as in _open_session
+            language = self.language
+        phrases = self._phrases()[0]
+        if not phrases or not language:
+            return
+        reply = self.engine.prepare(language, phrases)
+        if reply is not None and reply.get("unknown"):
+            self._report("%d words the engine does not know in the %d phrases to come in %s: "
+                         "%d respelled by their sound" % (
+                             reply["unknown"], len(phrases), language, reply.get("respelled", 0)))
+
     def _open_session(self):
         with self._lock:
-            self._dirty = False  # before: a change while the phrases are computed marks it again
+            # before: a change while the phrases are computed marks it again
+            self._dirty = self._unprepared = False
         phrases, spotting, name, dialog = self._phrases()
         with self._lock:
             self._session = (name, dialog, spotting)
         if self.engine is not None:
             reply = self.engine.start(self.language, phrases, spotting)
+            if reply is not None and reply.get("respelled"):
+                # words the engine's model does not have, listened for as words that sound the same
+                phrase, heard_as = sorted(reply["respelled"].items())[0]
+                self._report("%d phrases with words the engine does not know are listened for by "
+                             "their sound, for example '%s' as '%s'" % (
+                                 len(reply["respelled"]), phrase, heard_as[0]))
             if reply is not None and reply.get("dropped"):
                 self._log("%d phrases the engine cannot hear, for example %r" % (
                     len(reply["dropped"]), reply["dropped"][:3]))
