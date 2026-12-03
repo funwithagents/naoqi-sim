@@ -168,18 +168,14 @@ def test_the_robot_s_colour_is_published_in_both_keys_in_place_of_the_file_s(tmp
     assert blue == {
         "RobotConfig/Body/Version": "5.0.0",
         "RobotConfig/Head/Device/Micro/Version": "2",
-        "RobotConfig/Body/Color": "BlueP326C",
-        "RobotConfig/Head/Color": "BlueP326C",  # not the file's RedP185C
+        "RobotConfig/Body/Color": "Blue",
+        "RobotConfig/Head/Color": "Blue",  # not the file's RedP185C
     }
     red = published(tmp_path, V5_COLOURED_MODEL, NAOQI_SIM_ROBOT_COLOR="red")
     assert red["RobotConfig/Body/Color"] == red["RobotConfig/Head/Color"] == "RedP185C"
     # a V6's file has no colour key: both added
     grey = published(tmp_path, V6_MODEL, NAOQI_SIM_ROBOT_COLOR="grey")
-    assert (
-        grey["RobotConfig/Body/Color"]
-        == grey["RobotConfig/Head/Color"]
-        == "GreyCoolGray8C"
-    )
+    assert grey["RobotConfig/Body/Color"] == grey["RobotConfig/Head/Color"] == "Grey"
     # published with the robot's other keys, before NaoqiSim/Ready is raised
     memory = FakeMemory()
     path = tmp_path / "model.xml"

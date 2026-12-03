@@ -88,12 +88,12 @@ A NAO publishes the colour of its shell in two keys, `RobotConfig/Body/Color` an
 | `robot.color` | Published | Source |
 | --- | --- | --- |
 | `red` | `RedP185C` | Measured on a red NAO V5; also Aldebaran's V5 model file |
-| `orange` | `Orange021C` | Reported by robot owners, not verified |
-| `blue` | `BlueP326C` | Reported by robot owners, not verified |
-| `light-blue` | `Blue2995C` | Reported by robot owners, not verified |
-| `grey` | `GreyCoolGray8C` | Reported by robot owners, not verified |
+| `orange` | `Orange021C` | Known from robot owners, not measured here |
+| `blue` | `Blue` | The colour word only: the real name is not known |
+| `light-blue` | `LightBlue` | The colour word only: the real name is not known |
+| `grey` | `Grey` | The colour word only: the real name is not known |
 
-- **The names are published as found**, with or without a `P` before the Pantone number: NAOqi has no fixed format for them. A reported name is corrected once someone reads it on a real robot of that colour.
+- **Only the names known are published with their Pantone reference.** Names reported for the other colours did not match those robots' shells, so they are left out: the colour word alone says the colour, which is what a client such as naoqi-viewer reads (the leading word). A colour's real name replaces its word once someone reads it on a real robot of that colour.
 - **A colour the module does not know**, or no `NAOQI_SIM_ROBOT_COLOR` (the module run outside the entrypoint), publishes no colour of ours: the model file's keys stay as they are, the V5's `RobotConfig/Head/Color` included. The config only passes known colours; the fast tier checks that every colour it accepts has a name here.
 
 ### Readiness

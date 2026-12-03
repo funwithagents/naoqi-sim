@@ -34,15 +34,16 @@ _ROBOT_KEY = re.compile(r'<Preference\b[^>]*\bmemoryName="([^"]+)"[^>]*\bvalue="
 
 
 # The robot's colour, as a NAO publishes it: a colour word then a Pantone reference, kept on the
-# robot's hardware, so in no model file but the V5's head key. `red` is measured on a red NAO V5;
-# the others are reported by robot owners (specs/container/status-service.md, "The robot's colour").
+# robot's hardware, so in no model file but the V5's head key. `red` is measured on a red NAO V5,
+# `orange` known from robot owners; the others' real names are not known, so a plain colour word
+# stands for them (specs/container/status-service.md, "The robot's colour").
 # The config's `ROBOT_COLORS` takes only these words (the fast tier checks it).
 COLORS = {
     "red": "RedP185C",
     "orange": "Orange021C",
-    "blue": "BlueP326C",
-    "light-blue": "Blue2995C",
-    "grey": "GreyCoolGray8C",
+    "blue": "Blue",
+    "light-blue": "LightBlue",
+    "grey": "Grey",
 }
 COLOR_KEYS = ("RobotConfig/Body/Color", "RobotConfig/Head/Color")
 

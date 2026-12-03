@@ -11,7 +11,7 @@ from naoqi_sim.config import RobotSettings
 
 # Each NAOqi version's default robot, as its model file says it, and its default colour.
 DEFAULT = {"2.1": "5.0.0", "2.8": "6.0.0"}
-COLOR = {"2.1": "RedP185C", "2.8": "GreyCoolGray8C"}
+COLOR = {"2.1": "RedP185C", "2.8": "Grey"}
 COLOR_KEYS = ["RobotConfig/Body/Color", "RobotConfig/Head/Color"]
 KEYS = [
     "RobotConfig/Body/Type",
