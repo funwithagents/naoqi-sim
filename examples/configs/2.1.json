@@ -6,6 +6,7 @@
   "robot": {
     "type": "nao",
     "version": "v5",
+    "color": "red",
     "name": "nao"
   },
   "setup": {

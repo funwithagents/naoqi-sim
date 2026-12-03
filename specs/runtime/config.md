@@ -29,7 +29,7 @@ This config is the **host-level** description. The container keeps its own inter
 ```json
 {
   "naoqi": { "version": "2.1", "ready_timeout_s": 240 },
-  "robot": { "type": "nao", "version": "v5", "name": "nao" },
+  "robot": { "type": "nao", "version": "v5", "color": "red", "name": "nao" },
   "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false,
              "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 } },
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
@@ -75,6 +75,8 @@ class RobotSettings:
     type: RobotType | None = None
     # a NAO's: "v4" | "v5" | "v6"; None takes the NAOqi version's default for that type
     version: str | None = None
+    # its shell's colour, one that robot came in; None takes that robot's default
+    color: str | None = None
     # the robot's name, its owner's choice: the NAOqi container's hostname
     name: str = "nao"
 
@@ -226,6 +228,15 @@ class ControlsSettings:
 - **Made for a second robot type.** A Pepper on NAOqi 2.5 is one more row (`2.5`: `pepper`, its versions) and one more `RobotType`; the rules above do not change, and 2.8's row can take it too. What depends on the robot beyond its model (the touch sensors, the postures it can take, the stop gesture) is keyed on the NAOqi version today, which is the same thing while each version runs one type; it moves to this table with the second type.
 - `ROBOTS`, in `config.py`, is the table; the entrypoint maps a pair to its model file.
 - **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("bobby, what did I say") and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `bobby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`, so `ALSystem.robotName` does not answer it.
+- **The robot's colour**, `robot.color`, is the colour of its shell, one that robot came in, its default first:
+
+  | Robot | `robot.color`, the default first |
+  | --- | --- |
+  | NAO V4 | `orange`, `light-blue` |
+  | NAO V5 | `red`, `blue`, `orange` |
+  | NAO V6 | `grey` |
+
+  Left out, it takes the robot's default, which `NaoqiSimConfig` fills in like the type and the version; another colour is refused at load, naming the robot's: `robot.color: a nao v6 comes in: grey`. The sim publishes it as a NAO does, under `RobotConfig/Body/Color` and `RobotConfig/Head/Color`, in NAOqi's own naming (`RedP185C`; [status-service.md](../container/status-service.md), "The robot's colour"), so a client such as naoqi-viewer paints the robot in it, the same way on a robot and on the sim. The V5's default is red because Aldebaran's V5 model file says `RedP185C`, as a real red NAO V5 does. A colour changes nothing else: NAOqi itself does not read it.
 
 ### Constructors and validation
 
@@ -233,7 +244,7 @@ class ControlsSettings:
 - Errors raise `ConfigError(ValueError)`, with a message that names the offending key path (e.g. `audio_output.record`). A block's own checks raise `ConfigError(message, key=<field>)`, and each enclosing loader prefixes `key` with its own path; the message is never parsed to find the key.
 - **Unknown keys are errors**, so a typo fails when the config loads.
 - **Type and range checks:** each `Literal` field takes one of its values; `controls.port` is an integer from 1 to 65535; `ready_timeout_s` is a positive, finite number; a camera's `fps` is an integer from 1 to 30 (a NAO camera's maximum) and its `device` a non-negative integer; `viewer.scene` is a non-empty string; `robot.available_languages` is a non-empty list of distinct names, each with a language pack (`LANGUAGES`), so a language NAOqi supports but naoqi-sim cannot hear or speak (`Japanese`, `Danish`) fails at load, naming the languages that have one; `robot.language` is one of them; `setup.engagement_zones` takes finite numbers, a `limit_angle` from 0 to 180 and a `first_limit_distance` of 0 or more under its `second_limit_distance` ("The engagement zones"). In code a list is accepted and kept as a tuple.
-- **Cross-field checks at load:** `robot` must be one its `naoqi.version` runs ("The robot"); the `setup` block takes only the states a NAO can be in, each refusal saying why ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"): `posture: "stand"` needs `stiffness_on` (a NAO cannot stand with its stiffness off: that state is `crouch`) and `life_on` needs `stiffness_on` and a `posture` of `stand` or `sit` (Life stands the robot up); `audio_output.mode = "record"` needs `audio_output.record`; `viewer.cameras_display` and `viewer.people_display` are refused with `viewer.headless` (the pictures and the markers are drawn in the window, as naoqi-viewer refuses them). Other fields that do not apply (`device` without a webcam, `record` with `play`) are validated but not applied, so switching a source is a one-word change.
+- **Cross-field checks at load:** `robot` must be one its `naoqi.version` runs, and `robot.color` one that robot came in ("The robot"); the `setup` block takes only the states a NAO can be in, each refusal saying why ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"): `posture: "stand"` needs `stiffness_on` (a NAO cannot stand with its stiffness off: that state is `crouch`) and `life_on` needs `stiffness_on` and a `posture` of `stand` or `sit` (Life stands the robot up); `audio_output.mode = "record"` needs `audio_output.record`; `viewer.cameras_display` and `viewer.people_display` are refused with `viewer.headless` (the pictures and the markers are drawn in the window, as naoqi-viewer refuses them). Other fields that do not apply (`device` without a webcam, `record` with `play`) are validated but not applied, so switching a source is a one-word change.
 - **Environment checks are not config checks.** Whether the `viewer` extra is installed, Docker answers, the images are built and verified, a webcam or a microphone exists, a language's voice can be fetched: `NaoqiSim.start()` checks these ([api.md](api.md)), so a config file stays valid on any machine.
 - `config.py` imports neither `qi`, nor `naoqi_viewer`, nor `sounddevice`.
 

@@ -103,6 +103,9 @@ services:
       # model file from them, this NAOqi's default robot when they are empty (container.md).
       NAOQI_SIM_ROBOT_TYPE: ${NAOQI_SIM_ROBOT_TYPE:-}
       NAOQI_SIM_ROBOT_VERSION: ${NAOQI_SIM_ROBOT_VERSION:-}
+      # Its colour (robot.color), which the status module publishes in RobotConfig/Body/Color and
+      # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
+      NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
       # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
       NAOQI_SIM_HOST_LINK: host.docker.internal:9563
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
@@ -158,6 +161,9 @@ services:
       # model file from them, this NAOqi's default robot when they are empty (container.md).
       NAOQI_SIM_ROBOT_TYPE: ${NAOQI_SIM_ROBOT_TYPE:-}
       NAOQI_SIM_ROBOT_VERSION: ${NAOQI_SIM_ROBOT_VERSION:-}
+      # Its colour (robot.color), which the status module publishes in RobotConfig/Body/Color and
+      # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
+      NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
       # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
       NAOQI_SIM_HOST_LINK: host.docker.internal:9563
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).

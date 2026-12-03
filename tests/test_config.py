@@ -64,7 +64,7 @@ def test_a_config_naming_only_its_naoqi_version_is_the_defaults():
 
     assert config == defaults()
     assert config.naoqi.version == "2.1" and config.naoqi.ready_timeout_s == 240.0
-    assert config.robot == RobotSettings(type="nao", version="v5")
+    assert config.robot == RobotSettings(type="nao", version="v5", color="red")
     assert config.setup.available_languages == ("English", "French")
     assert config.setup.language == "English"
     # a NAO whose Life does not start at boot, at rest
@@ -102,6 +102,7 @@ def test_each_naoqi_version_has_a_default_robot_and_the_robots_it_runs(
     assert config.to_dict()["robot"] == {
         "type": runs[0],
         "version": runs[1],
+        "color": {"v4": "orange", "v5": "red", "v6": "grey"}[runs[1]],  # its default
         "name": "nao",  # a new NAO's
     }
     assert NaoqiSimConfig.from_dict(config.to_dict()) == config
@@ -198,6 +199,7 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
         ({"robot": {"name": "-nao"}}, "robot.name"),
         ({"robot": {"name": "x" * 64}}, "robot.name"),
         ({"robot": {"name": 7}}, "robot.name"),
+        ({"robot": {"color": 7}}, "robot.color"),
         ({"audio_output": {"mode": "loud"}}, "audio_output.mode"),
         ({"audio_output": {"latency": "tiny"}}, "audio_output.latency"),
         ({"audio_output": {"latency": 0}}, "audio_output.latency"),
@@ -327,7 +329,7 @@ def test_the_ci_example_needs_nothing_of_the_host():
     # examples/configs/ci.json: no window, no loudspeaker, no microphone, no meshes; the cameras
     # rendered so the robot still sees. Only what differs from the defaults is written.
     ci = NaoqiSimConfig.from_json_file(CI_CONFIG)
-    assert ci.naoqi.version == "2.8" and ci.robot == RobotSettings("nao", "v6")
+    assert ci.naoqi.version == "2.8" and ci.robot == RobotSettings("nao", "v6", "grey")
     assert ci.viewer == ViewerSettings(headless=True, variant="placeholder")
     assert ci.video_input.sources == {"top": "render", "bottom": "render"}
     assert ci.video_input.rates == {"top": 15, "bottom": 5}
@@ -525,3 +527,42 @@ def test_the_controls_are_off_unless_the_config_turns_them_on():
     assert error_for({"controls": {"port": 0}}).key == "controls.port"
     assert error_for({"controls": {"enabled": "yes"}}).key == "controls.enabled"
     assert error_for({"controls": {"page": True}}).key == "controls"
+
+
+@pytest.mark.parametrize(
+    ("naoqi", "robot", "color"),
+    [
+        ("2.1", {}, "red"),  # a V5, as Aldebaran's V5 model file says
+        ("2.1", {"version": "v4"}, "orange"),
+        ("2.8", {}, "grey"),
+        ("2.1", {"color": "blue"}, "blue"),
+        ("2.1", {"version": "v4", "color": "light-blue"}, "light-blue"),
+        ("2.1", {"color": "orange"}, "orange"),  # an orange V5 too
+    ],
+)
+def test_the_robot_s_colour_defaults_to_its_robot_s_first(naoqi, robot, color):
+    config = NaoqiSimConfig.from_dict({**on(naoqi), "robot": robot})
+    assert config.robot.color == color
+    # filled in, so the JSON names it and reads back the same
+    assert config.to_dict()["robot"]["color"] == color
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config
+
+
+@pytest.mark.parametrize(
+    ("naoqi", "robot", "message"),
+    [
+        ("2.8", {"color": "red"}, "a nao v6 comes in: grey"),
+        ("2.1", {"color": "grey"}, "a nao v5 comes in: red, blue, orange"),
+        (
+            "2.1",
+            {"version": "v4", "color": "red"},
+            "a nao v4 comes in: orange, light-blue",
+        ),
+        ("2.1", {"color": "Red"}, "a nao v5 comes in: red, blue, orange"),
+    ],
+)
+def test_a_colour_its_robot_never_came_in_is_refused(naoqi, robot, message):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({**on(naoqi), "robot": robot})
+    assert error.value.key == "robot.color"
+    assert message in str(error.value)

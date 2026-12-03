@@ -81,6 +81,21 @@ A robot's NAOqi publishes what the robot is under `RobotConfig/` (`RobotConfig/B
 - A commented-out entry is not published. Without the variable or the file (the module run outside the entrypoint), no robot key is published and the module loads all the same.
 - Written once, after NAOqi's own modules have loaded their model, and none of them reacts to the keys appearing: the live tier passes on both versions with them published (Nov 27, 2026), as a NAO V5, a V6 and, for a boot, a wake-up and a stand, a V4.
 
+### The robot's colour
+
+A NAO publishes the colour of its shell in two keys, `RobotConfig/Body/Color` and `RobotConfig/Head/Color`, as a colour word followed by a Pantone reference: a real red NAO V5 on 2.1.4.13 says `RedP185C` in both (measured Dec 3, 2026). The value is the robot's own, kept with its body and head ids on its hardware: no model file or robot image carries a V4's or a V6's, and the V5 model file has the head key only (`RedP185C`). So the status module publishes the colour the config chose (`robot.color`, in `NAOQI_SIM_ROBOT_COLOR`; [config.md](../runtime/config.md), "The robot") in both keys, in place of any the model file gives, right after the model file's keys and so before the `NaoqiSim` service is registered: a client that reads them once, when it sees the service, reads the colour.
+
+| `robot.color` | Published | Source |
+| --- | --- | --- |
+| `red` | `RedP185C` | Measured on a red NAO V5; also Aldebaran's V5 model file |
+| `orange` | `Orange021C` | Reported by robot owners, not verified |
+| `blue` | `BlueP326C` | Reported by robot owners, not verified |
+| `light-blue` | `Blue2995C` | Reported by robot owners, not verified |
+| `grey` | `GreyCoolGray8C` | Reported by robot owners, not verified |
+
+- **The names are published as found**, with or without a `P` before the Pantone number: NAOqi has no fixed format for them. A reported name is corrected once someone reads it on a real robot of that colour.
+- **A colour the module does not know**, or no `NAOQI_SIM_ROBOT_COLOR` (the module run outside the entrypoint), publishes no colour of ours: the model file's keys stay as they are, the V5's `RobotConfig/Head/Color` included. The config only passes known colours; the fast tier checks that every colour it accepts has a name here.
+
 ### Readiness
 
 "Ready" means the whole entrypoint sequence ([container.md](container.md), "Entrypoint") completed: NAOqi booted from the autoload copy with our modules in place of the built-ins, its service list settled with every needed service present, and **every replaced and every added name answers**. Only then does the entrypoint call `NaoqiSim.setReady` and print `[entrypoint] naoqi-sim ready`.

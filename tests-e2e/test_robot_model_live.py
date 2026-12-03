@@ -1,6 +1,6 @@
 """Which robot the sim is: the config's `robot`, as NAOqi's model and as the robot's own ALMemory
 keys, which a client reads the same way on a robot (specs/container/container.md, "The robot
-model"; specs/container/status-service.md, "The robot's keys")."""
+model"; specs/container/status-service.md, "The robot's keys" and "The robot's colour")."""
 
 import pytest
 from conftest import live_config
@@ -9,8 +9,10 @@ from support import connect
 from naoqi_sim import MemorySink, NaoqiSim
 from naoqi_sim.config import RobotSettings
 
-# Each NAOqi version's default robot, as its model file says it.
+# Each NAOqi version's default robot, as its model file says it, and its default colour.
 DEFAULT = {"2.1": "5.0.0", "2.8": "6.0.0"}
+COLOR = {"2.1": "RedP185C", "2.8": "GreyCoolGray8C"}
+COLOR_KEYS = ["RobotConfig/Body/Color", "RobotConfig/Head/Color"]
 KEYS = [
     "RobotConfig/Body/Type",
     "RobotConfig/Head/Type",
@@ -30,6 +32,9 @@ def test_the_default_robot_says_what_it_is_as_a_robot_does(nao):
         f"v{version[0]}",
     )
     assert robot_keys(nao.session) == ["Nao", "Nao", version, version]
+    # its colour in both keys, as a NAO publishes it
+    color = COLOR[nao.version.name]
+    assert nao.service("ALMemory").getListData(COLOR_KEYS) == [color, color]
     # NAOqi itself runs that robot: a NAO's 26 joints, its hands and wrists included
     names = nao.service("ALMotion").getBodyNames("Body")
     assert len(names) == 26 and {"LWristYaw", "RHand"} <= set(names)
@@ -47,6 +52,8 @@ def test_naoqi_2_1_runs_as_a_nao_v4_when_the_config_says_so(nao):
         assert robot_keys(session) == ["Nao", "Nao", "4.0.0", "4.0.0"]
         memory = session.service("ALMemory")
         assert memory.getData("RobotConfig/Body/BaseVersion") == "V4.0"
+        # an orange NAO V4, its default colour
+        assert memory.getListData(COLOR_KEYS) == ["Orange021C", "Orange021C"]
         assert len(session.service("ALMotion").getBodyNames("Body")) == 26
         # and it still stands up: the robot's keys disturb nothing
         session.service("ALMotion").wakeUp()

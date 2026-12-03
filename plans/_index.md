@@ -69,6 +69,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202611301829_engagement-zones-at-boot.md](202611301829_engagement-zones-at-boot.md) | `setup.engagement_zones`: `ALEngagementZones`' two distances and limit angle set at boot from the config, before Life | Done |
 | [202611301836_asr-unknown-words.md](202611301836_asr-unknown-words.md) | Words the recognition's model does not know ("Gangnam style", a French NAO's "Gangnam staïle"): listened for as known words that sound the same, from eSpeak NG's sounds of the model's own words, and matched by sound; the respellings made ahead of the listening and remembered between runs; the live test and the images' verification left for when the sims are free | Done |
 | [202611302125_posture-library-trim.md](202611302125_posture-library-trim.md) | The posture library without its lying entries: `_NaoqiSimPostureLibrary.trim()` called by both entrypoints at boot, so a standing robot is never read as lying; 2.8 sits, and a config may start it sitting (implements [posture-library.md](../specs/services/posture-library.md)) | Done |
+| [202612031449_robot-color.md](202612031449_robot-color.md) | `robot.color`: the colours each robot came in, published in `RobotConfig/Body/Color` and `RobotConfig/Head/Color` in NAOqi's naming, in place of the model file's (implements the colour in [config.md](../specs/runtime/config.md), [status-service.md](../specs/container/status-service.md), [container.md](../specs/container/container.md)) | Done |
 
 ## Status legend
 

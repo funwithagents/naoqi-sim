@@ -140,3 +140,76 @@ def test_without_a_model_file_no_robot_key_is_published(tmp_path):
         memory = FakeMemory()
         core.Status(memory.insert, memory.raise_event, env=env)
         assert all(key.startswith("NaoqiSim/") for key in memory.data)
+
+
+# Aldebaran's V5 file has the head's colour only; a NAO publishes both (measured on a red V5)
+V5_COLOURED_MODEL = """<ModulePreference>
+    <Preference memoryName="RobotConfig/Body/Version" description="" value="5.0.0" type="string" />
+    <Preference memoryName="RobotConfig/Head/Color" description="" value="RedP185C" type="string" />
+    <Preference memoryName="RobotConfig/Head/Device/Micro/Version" description="" value="2" type="string" />
+</ModulePreference>
+"""
+
+
+def published(tmp_path, model, **env):
+    path = tmp_path / "model.xml"
+    path.write_text(model)
+    memory = FakeMemory()
+    core.Status(
+        memory.insert,
+        memory.raise_event,
+        env={**ENV, "NAOQI_SIM_ROBOT_MODEL_FILE": str(path), **env},
+    )
+    return {k: v for k, v in memory.data.items() if not k.startswith("NaoqiSim/")}
+
+
+def test_the_robot_s_colour_is_published_in_both_keys_in_place_of_the_file_s(tmp_path):
+    blue = published(tmp_path, V5_COLOURED_MODEL, NAOQI_SIM_ROBOT_COLOR="blue")
+    assert blue == {
+        "RobotConfig/Body/Version": "5.0.0",
+        "RobotConfig/Head/Device/Micro/Version": "2",
+        "RobotConfig/Body/Color": "BlueP326C",
+        "RobotConfig/Head/Color": "BlueP326C",  # not the file's RedP185C
+    }
+    red = published(tmp_path, V5_COLOURED_MODEL, NAOQI_SIM_ROBOT_COLOR="red")
+    assert red["RobotConfig/Body/Color"] == red["RobotConfig/Head/Color"] == "RedP185C"
+    # a V6's file has no colour key: both added
+    grey = published(tmp_path, V6_MODEL, NAOQI_SIM_ROBOT_COLOR="grey")
+    assert (
+        grey["RobotConfig/Body/Color"]
+        == grey["RobotConfig/Head/Color"]
+        == "GreyCoolGray8C"
+    )
+    # published with the robot's other keys, before NaoqiSim/Ready is raised
+    memory = FakeMemory()
+    path = tmp_path / "model.xml"
+    path.write_text(V6_MODEL)
+    core.Status(
+        memory.insert,
+        memory.raise_event,
+        env={
+            **ENV,
+            "NAOQI_SIM_ROBOT_MODEL_FILE": str(path),
+            "NAOQI_SIM_ROBOT_COLOR": "grey",
+        },
+    )
+    keys = list(memory.data)
+    assert keys.index("RobotConfig/Body/Color") < keys.index("NaoqiSim/Ready")
+
+
+@pytest.mark.parametrize(
+    "env", [{}, {"NAOQI_SIM_ROBOT_COLOR": ""}, {"NAOQI_SIM_ROBOT_COLOR": "purple"}]
+)
+def test_without_a_known_colour_the_model_file_s_keys_stay_as_they_are(tmp_path, env):
+    assert published(tmp_path, V5_COLOURED_MODEL, **env) == {
+        "RobotConfig/Body/Version": "5.0.0",
+        "RobotConfig/Head/Color": "RedP185C",
+        "RobotConfig/Head/Device/Micro/Version": "2",
+    }
+
+
+def test_every_colour_the_config_takes_has_a_naoqi_name():
+    from naoqi_sim.config import ROBOT_COLORS
+
+    taken = {color for colors in ROBOT_COLORS.values() for color in colors}
+    assert taken == set(core.COLORS)
