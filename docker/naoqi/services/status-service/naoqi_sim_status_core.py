@@ -33,10 +33,24 @@ def versions(env=None):
 _ROBOT_KEY = re.compile(r'<Preference\b[^>]*\bmemoryName="([^"]+)"[^>]*\bvalue="([^"]*)"')
 
 
-def robot_keys(path):
+# The robot's colour, as a NAO publishes it: a colour word then a Pantone reference, kept on the
+# robot's hardware, so in no model file but the V5's head key. `red` is measured on a red NAO V5,
+# `orange` known from robot owners; the others' real names are not known, so a plain colour word
+# stands for them (specs/container/status-service.md, "The robot's colour").
+# The config's `ROBOT_COLORS` takes only these words (the fast tier checks it).
+COLORS = {
+    "red": "RedP185C",
+    "orange": "Orange021C",
+    "blue": "Blue",
+    "light-blue": "LightBlue",
+    "grey": "Grey",
+}
+COLOR_KEYS = ("RobotConfig/Body/Color", "RobotConfig/Head/Color")
+
+
+def model_keys(path):
     """The ALMemory keys the suite's model file at `path` gives the robot, with their values, in
-    the file's order: `RobotConfig/Body/Type`, `RobotConfig/Body/Version` and the rest, which a
-    robot's NAOqi publishes and the desktop one does not. Nothing without a readable file."""
+    the file's order. Nothing without a readable file."""
     if not path:
         return []
     try:
@@ -46,6 +60,19 @@ def robot_keys(path):
         return []
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     return _ROBOT_KEY.findall(text)
+
+
+def robot_keys(path, color=None):
+    """The robot's own keys, which a robot's NAOqi publishes and the desktop one does not: the
+    model file's (`RobotConfig/Body/Type`, `RobotConfig/Body/Version` and the rest), then, for a
+    known `color`, its name in both colour keys, in place of any the file gives."""
+    keys = model_keys(path)
+    name = COLORS.get(color or "")
+    if name is None:
+        return keys
+    return [kv for kv in keys if kv[0] not in COLOR_KEYS] + [
+        (key, name) for key in COLOR_KEYS
+    ]
 
 
 class Status(object):
@@ -76,7 +103,10 @@ class Status(object):
         insert(PREFIX + "Loopback9559", env.get("NAOQI_SIM_LOOPBACK_9559") or UNKNOWN)
         # The robot's own keys, as on a robot: what the model file the entrypoint chose lists
         # (specs/container/status-service.md, "The robot's keys")
-        self.robot_keys = robot_keys(env.get("NAOQI_SIM_ROBOT_MODEL_FILE"))
+        # and its colour from the config, which a NAO keeps on its hardware ("The robot's colour")
+        self.robot_keys = robot_keys(
+            env.get("NAOQI_SIM_ROBOT_MODEL_FILE"), env.get("NAOQI_SIM_ROBOT_COLOR")
+        )
         for key, value in self.robot_keys:
             insert(key, value)
         raise_event(PREFIX + "Ready", 0)

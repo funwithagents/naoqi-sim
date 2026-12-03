@@ -15,6 +15,7 @@ from naoqi_sim.config import (
     EngagementZonesSettings,
     NaoqiSettings,
     NaoqiSimConfig,
+    NaoqiVersion,
     PerceptionSettings,
     RobotSettings,
     SetupSettings,
@@ -265,3 +266,17 @@ def test_a_failed_connect_is_not_retried():
             stack.connect(url)
         time.sleep(1.0)  # room for a retry (the old one came after 0.5 s)
     assert len(accepted) == 1
+
+
+def test_the_robot_s_colour_reaches_the_status_module():
+    def color(naoqi: NaoqiVersion, robot: RobotSettings) -> str:
+        return stack.compose_env(
+            NaoqiSimConfig(naoqi=NaoqiSettings(version=naoqi), robot=robot)
+        )["NAOQI_SIM_ROBOT_COLOR"]
+
+    assert color("2.1", RobotSettings()) == "red"
+    assert color("2.1", RobotSettings(color="blue")) == "blue"
+    assert color("2.8", RobotSettings()) == "grey"
+    compose = (files.RECIPES / "compose.yaml").read_text()
+    # both NAOqi services pass it on
+    assert compose.count("NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}") == 2

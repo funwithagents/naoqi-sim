@@ -43,6 +43,17 @@ ROBOTS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 
+# The colours each robot came in, its default first: what `robot.color` takes. The sim publishes
+# the colour as a NAO does, in NAOqi's own naming (the status module's `COLORS`; the fast tier
+# checks every colour here has a name there). A V5 is red by default, as Aldebaran's V5 model file
+# says (specs/runtime/config.md, "The robot").
+ROBOT_COLORS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("nao", "v4"): ("orange", "light-blue"),
+    ("nao", "v5"): ("red", "blue", "orange"),
+    ("nao", "v6"): ("grey",),
+}
+
+
 def _robot_names(naoqi_version: str) -> str:
     return ", ".join(f"{kind} {version}" for kind, version in ROBOTS[naoqi_version])
 
@@ -292,12 +303,15 @@ class NaoqiSettings(_Loaders):
 @dataclass(frozen=True)
 class RobotSettings(_Loaders):
     """Which robot the NAOqi runs: its type and its version, as `RobotConfig/Body/Type` and
-    `RobotConfig/Body/Version` say on a robot. Each left out takes the NAOqi version's default
-    (`ROBOTS`: a NAO V5 on 2.1, a NAO V6 on 2.8), which `NaoqiSimConfig` fills in, so a config's
-    `robot` always names both."""
+    `RobotConfig/Body/Version` say on a robot, and its colour. Each left out takes the NAOqi
+    version's default (`ROBOTS`: a NAO V5 on 2.1, a NAO V6 on 2.8) and that robot's colour
+    (`ROBOT_COLORS`), which `NaoqiSimConfig` fills in, so a config's `robot` always names all
+    three."""
 
     type: RobotType | None = None
     version: str | None = None  # a NAO's: "v4", "v5", "v6"
+    # The colour of its shell, one that robot came in: `RobotConfig/Body/Color` on a NAO
+    color: str | None = None
     # The robot's name, as a NAO's owner gives it: the NAOqi container's hostname, which is
     # where the dialog reads it ("what's your name"); a new NAO is "nao"
     name: str = "nao"
@@ -332,7 +346,13 @@ class RobotSettings(_Loaders):
                 + _robot_names(naoqi_version),
                 key="version",
             )
-        return RobotSettings(type=kind, version=version, name=self.name)  # type: ignore[arg-type]
+        colors = ROBOT_COLORS[(kind, version)]
+        color = self.color if self.color is not None else colors[0]
+        if color not in colors:
+            raise ConfigError(
+                f"a {kind} {version} comes in: " + ", ".join(colors), key="color"
+            )
+        return RobotSettings(type=kind, version=version, color=color, name=self.name)  # type: ignore[arg-type]
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
@@ -340,7 +360,15 @@ class RobotSettings(_Loaders):
             return None if value is None else _as_str(value)
 
         return _parse_block(
-            cls, data, path, {"type": optional, "version": optional, "name": _as_str}
+            cls,
+            data,
+            path,
+            {
+                "type": optional,
+                "version": optional,
+                "color": optional,
+                "name": _as_str,
+            },
         )
 
 
