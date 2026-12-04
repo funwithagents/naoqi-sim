@@ -5,6 +5,7 @@ code:
   - docker/naoqi/services/launchpad-people/naoqi_sim_launchpad_people_qiservice.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
 tests:
   - tests/test_launchpad_people_core.py
   - tests/test_entrypoint.py
@@ -45,6 +46,8 @@ Each is raised as an event, so its last value is also readable, as a robot's are
 
 - The movement keys (`NumMotionZone1..3`, `NoMotionInZones`) and `WavingDetection` are not written: a real NAO 2.1 leaves them unset in a still room, and naoqi-sim detects no movement.
 - With nobody in view a NAO 2.1 in `solitary` shows `NumPeopleZone1..3` 0, `NoPeopleInZones` true, `PeopleNotSeen` true, `DurationPeopleNotSeen` counting, `ZoneOfTrackedHuman` 0, `TrackedHumanIsLookingAtRobot` 0, `SameTrackedHuman` 0 (measured). The module writes these when it starts.
+
+**2.5 writes 2.8's keys and runs in 2.8's states** (since Dec 4, 2026): 2.5's launchpad writes none, as the other suites', and a Pepper's plugins are unmeasured, so the module takes the version 2.8's Life descends from. The 2.1 shell serves it, the version read from the image. To check on a real Pepper ([autonomous-life.md](../container/autonomous-life.md), open questions).
 
 ### When it runs
 

@@ -21,8 +21,9 @@ import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, Self
 
+import naoqi_viewer
 import numpy as np
 import pytest
 import qi
@@ -97,11 +98,10 @@ VERSIONS = {
 # sim lacks: a Pepper on 2.5 has no recognition, Life at boot, window or rendered cameras
 # (specs/container/container.md, open question 4). A module leaves the table as its part is built.
 _NO_CAMERAS = "no rendered cameras on NAOqi 2.5 yet: naoqi-viewer has no Pepper"
-_NO_LIFE = "Autonomous Life is not set up on NAOqi 2.5 yet"
+_NO_LIFE = "a Pepper's main dialog, the robot's own package, is not on NAOqi 2.5 yet"
 NOT_YET: dict[str, dict[str, str]] = {
     "2.5": {
         "test_video_input_live": _NO_CAMERAS,
-        "test_life_live": _NO_LIFE,
         "test_life_scenario_live": _NO_LIFE,
         "test_posture_library_live": "a Pepper has no lying posture to leave out",
     }
@@ -487,3 +487,48 @@ def stop_later(p, tid, after):
 def box(nao, body: str):
     """Runs `body` (Python 2.7 defining `run()`) inside NAOqi after the box helpers."""
     return nao.run_in_naoqi(BOX % {"v28": nao.version.name == "2.8"} + body)
+
+
+# --- A portrait put into the top camera, where the cameras are not rendered ---------------------
+
+PORTRAIT = Path(naoqi_viewer.__file__).parent / "portraits" / "armstrong.png"
+
+
+class Feed:
+    """Puts one VGA RGB frame into the top camera ten times a second, as the video input would."""
+
+    def __init__(self, nao, frame: np.ndarray):
+        self.video = nao.service("ALVideoDevice")
+        self.frame = frame
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def run(self) -> None:
+        while not self.done.is_set():
+            data = self.frame.tobytes()
+            self.video.putImage(0, 640, 480, data)
+            self.done.wait(0.1)
+
+    def __enter__(self) -> Self:
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.done.set()
+        self.thread.join()
+
+
+def portrait_frame(centre_x: int, height: int) -> np.ndarray:
+    """A grey VGA frame with naoqi-viewer's portrait, `height` pixels tall, centred at
+    (`centre_x`, 240)."""
+    import cv2
+
+    read = cv2.imread(str(PORTRAIT))
+    assert read is not None, PORTRAIT
+    picture = cv2.cvtColor(read, cv2.COLOR_BGR2RGB)
+    width = picture.shape[1] * height // picture.shape[0]
+    picture = cv2.resize(picture, (width, height), interpolation=cv2.INTER_AREA)
+    frame = np.full((480, 640, 3), 90, np.uint8)
+    top, left = 240 - height // 2, centre_x - width // 2
+    frame[top : top + height, left : left + width] = picture
+    return frame

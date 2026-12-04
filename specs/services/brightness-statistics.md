@@ -3,6 +3,7 @@ code:
   - docker/naoqi/services/brightness-statistics/naoqi_sim_brightness_statistics_core.py
   - docker/naoqi/services/brightness-statistics/naoqi_sim_brightness_statistics_qiservice.py
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
 tests:
   - tests/test_brightness_statistics_core.py
   - tests/test_entrypoint.py
@@ -51,6 +52,8 @@ With the two keys raised by a client ten times a second in place of the service,
 - **A failed call does not stop a rule.** On a default sim three of the rule's calls fail: the two sounds (no sound set) and `_ALBrightnessStatistics._start` and `_stop` themselves before this service exists. `ALSignsAndFeedback.triggerBit`, which failed too (not in the desktop suite), answers since the image has the robot's package ([container.md](../container/container.md), "Robot packages in the image"). Life logs each and carries on to `StopAll`.
 
 ### The service
+
+**On 2.5 too** (since Dec 4, 2026): a Pepper's Life calls `_start` and `_stop` as a NAO 6's does, so 2.5 loads the same qi service module, from a session of its own on 9559; only Life, in the container, calls it. A Pepper's stop gesture and what it reads are not measured: the controls offer none on a Pepper ([controls.md](../host/controls.md)).
 
 - **Name and API**: `_ALBrightnessStatistics`, with `_start()` and `_stop()`, the two calls Life makes. Both answer at once; `_start()` twice is one start.
 - **While started**, it reads the top camera from `ALVideoDevice` (QQVGA, luminance) ten times a second, and raises `_ALBrightnessStatistics/Avg` and `_ALBrightnessStatistics/Std`: the mean and the standard deviation of the picture's luminance, 0 to 255. Stopped, it unsubscribes from the camera and raises nothing.

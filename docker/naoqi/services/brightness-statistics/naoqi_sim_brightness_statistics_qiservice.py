@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""_ALBrightnessStatistics on NAOqi 2.8: a hidden qi service in naoqi-service with the two methods
+"""_ALBrightnessStatistics on NAOqi 2.8 and 2.5: a hidden qi service in naoqi-service with the two methods
 Autonomous Life calls, _start() and _stop(); the camera and the keys in its core
 (specs/services/brightness-statistics.md). 2.8 only: a NAO 2.1 has no such module."""
 import os

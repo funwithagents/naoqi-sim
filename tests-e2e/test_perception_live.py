@@ -5,16 +5,12 @@ where the prop is, the built-in awareness turns the head to it, the stubs answer
 list is a normal boot's plus ALFaceDetection."""
 
 import math
-import os
-import threading
 import time
 from collections.abc import Iterator
-from typing import Self
 
-import naoqi_viewer
 import numpy as np
 import pytest
-from support import needs_render, wait_until
+from support import Feed, needs_render, portrait_frame, wait_until
 
 WORLD = 1  # ALMotion's FRAME_WORLD
 TOP_CAMERA = "CameraTop"
@@ -518,50 +514,6 @@ def test_life_opens_a_user_session_on_a_tracked_face(nao, scene, standing):
 
 
 # --- A portrait put into the top camera, where the cameras are not rendered ---------------------
-
-PORTRAIT = os.path.join(
-    os.path.dirname(naoqi_viewer.__file__), "portraits", "armstrong.png"
-)
-
-
-class Feed:
-    """Puts one VGA RGB frame into the top camera ten times a second, as the video input would."""
-
-    def __init__(self, nao, frame: np.ndarray):
-        self.video = nao.service("ALVideoDevice")
-        self.frame = frame
-        self.done = threading.Event()
-        self.thread = threading.Thread(target=self.run, daemon=True)
-
-    def run(self) -> None:
-        while not self.done.is_set():
-            data = self.frame.tobytes()
-            self.video.putImage(0, 640, 480, data)
-            self.done.wait(0.1)
-
-    def __enter__(self) -> Self:
-        self.thread.start()
-        return self
-
-    def __exit__(self, *exc) -> None:
-        self.done.set()
-        self.thread.join()
-
-
-def portrait_frame(centre_x: int, height: int) -> np.ndarray:
-    """A grey VGA frame with naoqi-viewer's portrait, `height` pixels tall, centred at
-    (`centre_x`, 240)."""
-    import cv2
-
-    read = cv2.imread(PORTRAIT)
-    assert read is not None, PORTRAIT
-    picture = cv2.cvtColor(read, cv2.COLOR_BGR2RGB)
-    width = picture.shape[1] * height // picture.shape[0]
-    picture = cv2.resize(picture, (width, height), interpolation=cv2.INTER_AREA)
-    frame = np.full((480, 640, 3), 90, np.uint8)
-    top, left = 240 - height // 2, centre_x - width // 2
-    frame[top : top + height, left : left + width] = picture
-    return frame
 
 
 @pytest.fixture

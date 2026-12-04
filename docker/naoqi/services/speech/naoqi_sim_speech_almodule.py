@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""The speech core for NAOqi 2.1, registered through naoqi-bin's broker (ALModule) as the hidden
-_NaoqiSimTextToSpeech. ALTextToSpeech is the C++ front (docker/services/speech/naoqi_sim_speech_front.cpp), which forwards
+"""The speech core for NAOqi 2.1 and 2.5, registered through NAOqi's broker (ALModule) as the hidden
+_NaoqiSimTextToSpeech. On 2.5 the front carries the built-in's hidden signals, which Life listens
+to, and fires them when this core asks (`_fire`), as on 2.8. ALTextToSpeech is the C++ front (docker/services/speech/naoqi_sim_speech_front.cpp), which forwards
 every call here; speech itself is done by naoqi_sim_speech_core (tts container + host audio output)."""
 import json
+import os
 import sys
 import time
 
@@ -30,7 +32,19 @@ class NaoqiSimTextToSpeech(ALModule):
     def __init__(self, name):
         ALModule.__init__(self, name)
         self.memory = ALProxy("ALMemory")
-        self.speaker = core.Speaker(self.memory.raiseEvent, log=_log)
+        signal = self._signal if os.environ.get("NAOQI_SIM_NAOQI_VERSION", "").startswith("2.5.") else None
+        self.speaker = core.Speaker(self.memory.raiseEvent, signal=signal, log=_log)
+        self._front = None
+
+    def _signal(self, name, *args):
+        # The front owns the signals: it fires them (2.5; 2.1's front has none).
+        try:
+            if self._front is None:
+                self._front = ALProxy("ALTextToSpeech")
+            self._front.post._fire(name, *[str(a) for a in args])
+        except Exception as e:  # noqa: BLE001
+            self._front = None
+            _log(method="fire-failed", name=name, error=repr(e))
 
     # -- what the front's long calls use ---------------------------------------
     def start(self, sid, text, lang):
@@ -81,6 +95,15 @@ class NaoqiSimTextToSpeech(ALModule):
     def getParameter(self, name):
         """Gets a parameter."""
         return self.speaker.get_parameter(name)
+
+    def pause(self):
+        _log(method="_pause")
+
+    def resume(self):
+        _log(method="_resume")
+
+    def reset(self):
+        _log(method="reset")
 
     def resetSpeed(self):
         """Resets the speed."""

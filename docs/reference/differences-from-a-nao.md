@@ -51,12 +51,13 @@ The Pepper is a first step. Beyond what this page says of a NAO:
 - **No window.** There is no Pepper to draw yet: the robot runs headless.
 - **It sees through a webcam only.** With no Pepper to render, its top and bottom cameras are fed from a webcam or not at all, and faces placed in a scene are not seen. Face detection, people perception and engagement zones work as on a NAO. The depth camera gets no frames.
 - **No bip and no LED animation when it starts and stops listening.** Speech recognition and the dialog work as on a NAO, but the robot gives no sign that it listens. What a real Pepper does there is not measured yet.
-- **Autonomous Life is not set up.** It cannot be on at boot. `ALAutonomousLife.setState` can still be called, but Life lacks what it needs on 2.5 for now, so Life's main dialog (a person walking in, the robot starting to talk) does not run. A topic loaded by hand does.
+- **Life does not start its main dialog.** Life runs, at boot or from `ALAutonomousLife.setState`: in `solitary` the robot follows a face it sees and Life opens a user session on the person. But it does not go `interactive` by itself and does not start its dialog when someone walks up. On a real Pepper an application from its robot packages does that; which one is not measured yet. A topic loaded by hand works with the dialog.
 - **No gesture to stop an activity.**
 - **No tablet.** `ALTabletService` does not exist in the desktop NAOqi.
+- **None of a Pepper's robot packages**, such as signs-and-feedback. Life logs a few harmless errors for them and for the tablet.
 - **Its postures are `Crouch`, `Stand`, `StandInit` and `StandZero`**: a Pepper does not sit.
 
-A config that asks for the window, the `"render"` camera source or Life at boot is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
+A config that asks for the window or the `"render"` camera source is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
 
 ## What you can rely on
 

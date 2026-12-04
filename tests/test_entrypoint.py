@@ -214,6 +214,7 @@ SERVICES = " ".join(
         *REPLACED,
         *ADDED["2.8"],  # a superset of 2.1's
         *BUILTINS_21,
+        "ALAutonomousBlinking",  # 2.5's public name
         *KEPT_28,
         "ALAnimatedSpeech ALAutonomousLife ALPanoramaCompass ALDialog",
     ]
@@ -398,6 +399,8 @@ class Entrypoint:
 
     def __init__(self, fakes: Fakes, version: str, extra: dict[str, str] | None = None):
         self.fakes = fakes
+        if version == "2.5":
+            pepper_suite(fakes)
         self.out = fakes.dir / "stdout"
         self.proc = subprocess.Popen(
             ["bash", str(ENTRYPOINTS[version])],
@@ -518,8 +521,24 @@ ADDED_25 = [
     "ALFaceDetection",
     *STUBS["2.8"],  # 2.8's module set, on 2.1's object model
     "_NaoqiSimPerceptionSources",
+    "_NaoqiSimLaunchpadPeople",
+    "_ALBrightnessStatistics",
 ]
+# The built-ins a Pepper autoloads that the 2.5 suite ships but does not, which Life calls.
+BUILTINS_25 = ["_ALExpressiveness", "ALAutonomousBlinking", "ALAutonomousMoves"]
 LAUNCHER_25 = ["LogManager", "PackageManager", "ALServiceManager"]
+
+
+def pepper_suite(fakes) -> None:
+    """The 2.5 suite autoloads basicawareness (2.1's does not), after alpanoramacompass."""
+    text = fakes.autoload.read_text()
+    if "basicawareness" in text:
+        return
+    fakes.autoload.write_text(
+        text.replace("alpanoramacompass\n", "alpanoramacompass\nbasicawareness\n")
+    )
+
+
 URL_25 = "--qi-url tcp://127.0.0.1:9559"
 
 
@@ -539,7 +558,7 @@ def test_sequence_on_2_5(fakes):
         f"call ALMotion.rest {URL_25}",
         f"call NaoqiSim.setReady {URL_25}",
     ]
-    checked = [*REPLACED, *ADDED_25, *LAUNCHER_25, *KEPT_28]
+    checked = [*REPLACED, *ADDED_25, *LAUNCHER_25, *KEPT_28, *BUILTINS_25]
     # the checks come before the trackers' mode, the dialog's language and the state
     after = len(VISION_2D["2.8"]) + 4
     assert fakes.calls()[-len(checked) - after : -after] == [
@@ -560,18 +579,21 @@ def test_sequence_on_2_5(fakes):
     copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
     assert copy == (
         "[core]\nlauncher\nlogmanager.LogManager\npackagemanager.PackageManager\n"
-        "servicemanager.ALServiceManager\n[extra]\nbehaviormanager\n#replaced audioout\n"
+        "servicemanager.ALServiceManager\n[extra]\nbehaviormanager\nexpressiveness\n"
+        "#replaced audioout\n"
         f"audioplayer\nttsinterface\npythonbridge\n{OURS}animatedspeech\n"
         "modularityperception\nnaoqi_sim_perception_sources\n#replaced peopleperception\n"
         "#replaced sittingpeopledetection\n#replaced engagementzones\n"
         "#replaced gazeanalysis\n#replaced wavingdetection\nfastpersontracking\nfindpersonhead\n"
-        "alpanoramacompass\nautonomouslife\ndialog\n"
+        "alpanoramacompass\nbasicawareness\nautonomousblinking.ALAutonomousBlinking\n"
+        "autonomousmoves\nautonomouslife\ndialog\n"
     )
     assert fakes.naoqi_bin("modules") == (
         "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
         "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule "
         "naoqi_sim_speech_recognition_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
-        "naoqi_sim_engagement_zones_almodule naoqi_sim_perception_stubs_almodule"
+        "naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule "
+        "naoqi_sim_perception_stubs_almodule naoqi_sim_brightness_statistics_qiservice"
     )
     # a Pepper, the one robot this NAOqi runs
     assert fakes.naoqi_bin("model-file") == str(fakes.models / "JULIETTEY20B2C.xml")

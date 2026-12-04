@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The launchpad's people keys on NAOqi 2.1: a hidden ALModule on naoqi-bin's broker, with no method
+"""The launchpad's people keys on NAOqi 2.1 and 2.5: a hidden ALModule on NAOqi's broker, with no method
 for clients, writing the keys of naoqi_sim_launchpad_people_core while Life runs. It subscribes to
 the people module and the engagement zones in-process, and to their ALMemory events."""
 import sys
@@ -12,7 +12,7 @@ import naoqi_sim_people_perception_almodule as people
 import naoqi_sim_perception_stubs_core as ext
 
 LOG = ext.JsonLog("/home/nao/launchpad_people.jsonl", "naoqi_sim_launchpad_people_almodule")
-VERSION = "2.1"
+VERSION = ext.almodule_version()  # 2.5 writes 2.8's keys (launchpad-people.md)
 
 
 class LaunchpadPeopleModule(ALModule):
