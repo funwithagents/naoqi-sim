@@ -104,7 +104,7 @@ The tests that skip by design on a runner; any other skip in a CI log is a fault
 | --- | --- | --- |
 | `e2e-sim` (2.8) | `test_naoqisim_live.py::test_the_sim_window` | The window does not depend on the NAOqi version: checked on the 2.1 entry |
 | `e2e-sim` (2.1) | `test_speech_live.py`'s `languageTTS` test | `languageTTS` is a 2.8 signal |
-| `e2e-sim` (2.5) | The tests of what a Pepper's sim does not have yet: the rendered cameras and the props, the Life scenario (going `interactive`), the posture library (a Pepper has none to trim), and the tests of other modules that need a NAO | Skipped by name with the reason, from one table (`tests-e2e/support.py`, `NOT_YET`), `needs_render` and `nao_only`; a module leaves the table as its part is built ([testing.md](testing.md), "Per version") |
+| `e2e-sim` (2.5) | The tests of what a Pepper's sim does not have yet: the Life scenario (going `interactive`), the posture library (a Pepper has none to trim), and the tests of other modules that need a NAO | Skipped by name with the reason, from one table (`tests-e2e/support.py`, `NOT_YET`) and `nao_only`; a module leaves the table as its part is built ([testing.md](testing.md), "Per version") |
 | `e2e-sim` (all) | `test_audio_player_live.py`'s sound set test | Aldebaran's sound set (`soundsetaldebaran`) is a package the user supplies; CI has none |
 | `fast-tier` (Linux, macOS) | `test_cli.py::test_ctrl_break_stops_the_robot_on_windows` | Ctrl-Break (`SIGBREAK`) exists on Windows only |
 

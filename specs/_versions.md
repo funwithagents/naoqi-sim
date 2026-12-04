@@ -20,7 +20,7 @@ What is particular to each NAOqi version naoqi-sim runs, in one place: how its i
 | Gesture that stops an activity ([controls.md](host/controls.md), "The gesture") | three head sensors, 3 s | none yet | top camera covered, front sensor ([brightness-statistics.md](services/brightness-statistics.md)) |
 | Posture library ([posture-library.md](services/posture-library.md)) | trimmed: no lying entries | the suite's: a Pepper's five entries are upright | trimmed: no lying entries |
 | Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations` | `animations`, `altactilegesture`, `signs-and-feedback` |
-| Window and rendered cameras ([viewer.md](host/viewer.md)) | yes | not yet: no Pepper in naoqi-viewer | yes |
+| Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper; placeholder shapes until its meshes are published | a NAO |
 
 ## The specs of each version's image
 
@@ -42,7 +42,6 @@ Each gap with the open question that owns it; the question stays in its spec.
 - **2.1**
   - Services of robot packages reached from the host on Docker Desktop ([container.md](container/container.md), open question 3).
 - **2.5**
-  - The window and the rendered cameras, so the props: no Pepper in naoqi-viewer ([viewer.md](host/viewer.md), open question 3).
   - What takes a Pepper's Life to `interactive` ([autonomous-life.md](container/autonomous-life.md), open question 9).
   - The gesture that stops an activity ([controls.md](host/controls.md), "The gesture").
   - The listening feedback a real Pepper gives ([speech-recognition.md](services/speech-recognition.md), open question 8).

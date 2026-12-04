@@ -50,7 +50,7 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | Concept | State |
 | --- | --- |
 | Container, 2.1 and 2.8 | Built and tested ([container.md](container/container.md)) |
-| A Pepper on 2.5 | Built and tested headless (Dec 3-4, 2026): boot, speech, sound, microphones, touch, perception from the webcam, speech recognition and the dialog, Life `solitary` with user sessions. Not yet: the window and the rendered cameras (no Pepper in naoqi-viewer), Life going `interactive` by itself, the stop gesture, the tablet ([container.md](container/container.md), open question 4) |
+| A Pepper on 2.5 | Built and tested (Dec 3-4, 2026): boot, speech, sound, microphones, touch, perception from the webcam or the rendered cameras, the window and the props, speech recognition and the dialog, Life `solitary` with user sessions. Not yet: Life going `interactive` by itself, the stop gesture, the tablet ([container.md](container/container.md), open question 4) |
 | Service replacement mechanism | Built and tested, used by the speech path ([service-replacement.md](container/service-replacement.md)) |
 | `ALTextToSpeech` replacement | Built and tested on the three versions: a C++ front over the Python core, so the Say and Animated Say boxes and `ALAnimatedSpeech` stop a sentence as on a NAO ([speech.md](services/speech.md)) |
 | `tts` container | Built and tested ([tts-engine.md](container/tts-engine.md)) |
@@ -63,7 +63,7 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | Touch input, controls page | Built: a NAO's 13 sensors or a Pepper's 8 written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity on a NAO (with `_ALBrightnessStatistics` on 2.8; none yet on a Pepper), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
 | `ALAudioPlayer` replacement | Built and tested on the three versions: a NAO's API, WAV/OGG through the suite's libsndfile and MP3 through mpg123, mixed with speech, a C++ front for `stop(id)` ([audio-player.md](services/audio-player.md)) |
 | Simulated world (naoqi-viewer sim mode) | Built and tested: the window, and the headless viewer rendering both head cameras for the video input, in the live tier and CI ([viewer.md](host/viewer.md)) |
-| Props (`sim.props`: faces and objects in the scene) | Built and tested on 2.1 and 2.8 (2.5 has no rendered scene yet): faces and objects spawned in the scene's or the robot's frame, the live tier's red ball ([props.md](host/props.md)) |
+| Props (`sim.props`: faces and objects in the scene) | Built and tested on the three versions (2.5 since Dec 4, 2026, with naoqi-viewer's Pepper): faces and objects spawned in the scene's or the robot's frame, the live tier's red ball ([props.md](host/props.md)) |
 | Distribution (uv git dependency: wheel with the recipes, user data directory) | Implemented ([project.md](project.md), "Distribution") |
 | CI | Implemented ([ci.md](testing/ci.md)) |
 | Capability probe | Checked by hand only; deferred (see [below](#capability-probe)) |
@@ -244,7 +244,8 @@ The toolkit document numbers the milestones across the three packages; naoqi-sim
 8. **A Pepper on NAOqi 2.5** (measured on a trial image Dec 3, 2026): a third version, 2.5.10.7, and a second robot type ([container.md](container/container.md), [config.md](runtime/config.md), "The robot").
    - First a Pepper that boots, speaks, plays sounds and moves, headless (plan [202612031536](../plans/202612031536_pepper-2-5-boot-and-speech.md)). Exit: `naoqi-sim run --naoqi 2.5` is a Pepper to Choregraphe and to a script, and the live tier passes on it for what it has.
    - Then, each in its concept's spec: perception with the webcam, speech recognition and the dialog, Life `solitary` with a Pepper's built-ins (done Dec 4, 2026: plans [202612040129](../plans/202612040129_pepper-2-5-perception.md), [202612040236](../plans/202612040236_pepper-2-5-speech-recognition.md), [202612040314](../plans/202612040314_pepper-2-5-life.md)).
-   - Still to do ([container.md](container/container.md), open questions 4 and 5): the window and the rendered cameras (a Pepper model in naoqi-viewer, its base, the depth camera), what takes a Pepper's Life to `interactive`, the stop gesture, a Pepper's robot packages, the tablet.
+   - Then the window, the rendered cameras and the props, once naoqi-viewer had a Pepper (done Dec 4, 2026: plan [202612041103](../plans/202612041103_pepper-in-the-window.md)).
+   - Still to do ([container.md](container/container.md), open questions 4 and 5): what takes a Pepper's Life to `interactive`, the stop gesture, a Pepper's robot packages, the tablet.
 
 ## Open questions and risks
 

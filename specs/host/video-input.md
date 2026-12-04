@@ -16,7 +16,7 @@ tests:
 
 # Video input
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -80,7 +80,7 @@ A hand over a camera, from the controls or `sim.cover_camera(camera)` ([controls
 
 ### A Pepper's cameras (2.5)
 
-Measured Dec 4, 2026 on the 2.5 image with a Pepper's model: `ALVideoDevice` lists four cameras, `CameraTop` (0), `CameraBottom` (1), the depth camera (2) and a stereo index (3); `putImage` takes the two head cameras' frames from QVGA to 2560×1920, and the depth camera refuses every size. `getImageRemote` answers a Pepper's angles, 0.4992 and 0.3866 rad (57.2° by 44.3°), so NAOqi's conversions are a Pepper's. The device's VGA frames on indices 0 and 1 serve a Pepper as they serve a NAO. The `webcam` source works there as on a NAO, since it needs no viewer; the `render` source waits for a Pepper in naoqi-viewer, and a 2.5 config asking for it is refused ([config.md](../runtime/config.md), "The robot"). The depth camera gets nothing: nothing renders depth, and a Pepper's 3D modules are put in 2D at boot as a NAO's are.
+Measured Dec 4, 2026 on the 2.5 image with a Pepper's model: `ALVideoDevice` lists four cameras, `CameraTop` (0), `CameraBottom` (1), the depth camera (2) and a stereo index (3); `putImage` takes the two head cameras' frames from QVGA to 2560×1920, and the depth camera refuses every size. `getImageRemote` answers a Pepper's angles, 0.4992 and 0.3866 rad (57.2° by 44.3°), so NAOqi's conversions are a Pepper's. The device's VGA frames on indices 0 and 1 serve a Pepper as they serve a NAO. Both sources work there as on a NAO: the `webcam`, and since Dec 4, 2026 the `render`, naoqi-viewer's Pepper model rendering the two head cameras at the robot's pose (its cameras 44.3° tall, as NAOqi's angles say; refused at load before naoqi-viewer had a Pepper). The depth camera gets nothing: nothing renders depth, and a Pepper's 3D modules are put in 2D at boot as a NAO's are.
 
 ### The image side
 

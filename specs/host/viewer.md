@@ -12,7 +12,7 @@ tests:
 
 # Viewer: the simulated world
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -38,7 +38,9 @@ naoqi-viewer is a kinematic mirror, not a physics simulation: it reads joint ang
 
 ### Configuration
 
-naoqi-sim's `viewer` block ([config.md](../runtime/config.md), "The viewer and the video input") is its own subset, `{headless, scene, variant, cameras_display, people_display}`, not an embedded `NaoqiViewerConfig`. naoqi-sim builds `NaoqiViewerConfig(mode="sim", headless=viewer.headless, cameras_display=viewer.cameras_display, people_display=viewer.people_display, naoqi.url=sim.url, world={scene, variant})`: the mode and the URL follow from running naoqi-sim, so they are not settings; naoqi-viewer's other fields keep its defaults.
+naoqi-sim's `viewer` block ([config.md](../runtime/config.md), "The viewer and the video input") is its own subset, `{headless, scene, variant, cameras_display, people_display}`, not an embedded `NaoqiViewerConfig`. naoqi-sim builds `NaoqiViewerConfig(mode="sim", headless=viewer.headless, cameras_display=viewer.cameras_display, people_display=viewer.people_display, naoqi.url=sim.url, world={scene, variant, robot})`: the mode and the URL follow from running naoqi-sim, so they are not settings; naoqi-viewer's other fields keep its defaults.
+
+**The robot drawn is the config's.** `world.robot` is the config's `robot.type` (`"nao"`, `"pepper"`, naoqi-viewer's own names), never naoqi-viewer's `"auto"`: the robot is known before NAOqi starts, so the viewer draws it at once instead of waiting for NAOqi to name it (naoqi-viewer's commit `727e136`, which added the Pepper). The model a window is built on cannot change, so naoqi-sim naming it also keeps a NAO from being drawn while NAOqi has not answered yet. naoqi-viewer still reads the robot's `RobotConfig/Body/*` keys for its overlay and the shell's colour ([status-service.md](../container/status-service.md), "The robot's keys").
 
 `viewer.cameras_display` (off by default, refused with `headless`) turns on naoqi-viewer's camera display, pinned from its commit `8f3976f`: both head cameras as pictures in the window's top-right corner (F10 toggles them), read back from `ALVideoDevice` over qi as any client reads them. On naoqi-sim that is what the video input injected, render or webcam, so the pictures check the camera path end to end and go stale if it stalls; a camera not fed shows NAOqi's placeholder or nothing. Its one QVGA subscription at 10 fps is ignored by the video input, which never looks at subscribers ([video-input.md](video-input.md), "Frames").
 
@@ -81,11 +83,11 @@ The window itself needs a display and is checked by a live test that skips witho
 
 ### As built
 
-Both viewers are built: `NaoqiSim` launches the viewer for `headless = false` or `render` on either camera of `video_input`, before the video input, which renders both head cameras through `SimWorld.camera_frame` ([video-input.md](video-input.md)); `stop()` stops the video input, then closes the viewer; a window closed by the user is logged, and the video input stops with it. The live tier runs the headless viewer with the render camera on both versions.
+Both viewers are built: `NaoqiSim` launches the viewer for `headless = false` or `render` on either camera of `video_input`, before the video input, which renders both head cameras through `SimWorld.camera_frame` ([video-input.md](video-input.md)); `stop()` stops the video input, then closes the viewer; a window closed by the user is logged, and the video input stops with it. The live tier runs the headless viewer with the render camera on every version.
 
 ## Open questions
 
 1. **Subtitles.** Showing what the robot says in the window, from the `ALTextToSpeech` replacement's sentences ([speech.md](../services/speech.md)); needs a naoqi-viewer operation.
 2. **Virtual robot sensors.** What `getAngles(..., True)` and the ALMemory sensor keys return on the desktop NAOqi (likely the commanded values); it decides how faithful the pose, and so the render camera, are.
-3. **The robot in the window.** naoqi-viewer has one NAO model, whatever the config's `robot` ([config.md](../runtime/config.md), "The robot"): a NAO V4, V5 or V6 is drawn and rendered the same. It has no Pepper, so on NAOqi 2.5 the config refuses the window and the `render` source (`not on NAOqi 2.5 yet`), and the props, which need the render, are not there either ([props.md](props.md)); a Pepper model lifts both. A model per robot (the V6's look and its cameras' values first) is naoqi-viewer's to add; it would read which robot it shows from NAOqi's own `RobotConfig/Body/Type` and `RobotConfig/Body/Version`, which naoqi-sim publishes as a robot does ([status-service.md](../container/status-service.md), "The robot's keys"), so the same check works on a robot and on the sim. Likewise the colour of the shell: naoqi-viewer paints the robot's coloured parts from `RobotConfig/Body/Color` (then `RobotConfig/Head/Color`), which naoqi-sim publishes from `robot.color` ([status-service.md](../container/status-service.md), "The robot's colour").
+3. **The robot in the window.** naoqi-viewer has a NAO model and a Pepper model (Dec 4, 2026): the window, the rendered cameras and the props are on every version. A NAO V4, V5 or V6 is still drawn and rendered the same; a model per NAO (the V6's look and its cameras' values first) is naoqi-viewer's to add, read from `RobotConfig/Body/Version`, which naoqi-sim publishes as a robot does ([status-service.md](../container/status-service.md), "The robot's keys"). A Pepper is drawn with naoqi-viewer's placeholder shapes until Aldebaran's Pepper meshes are published for it (naoqi-viewer's `fetch-meshes` says so); a pin of naoqi-viewer that has them is all naoqi-sim needs. Likewise the colour of the shell: naoqi-viewer paints the robot's coloured parts from `RobotConfig/Body/Color` (then `RobotConfig/Head/Color`), which naoqi-sim publishes from `robot.color` ([status-service.md](../container/status-service.md), "The robot's colour").
 4. **Indicators and overlays in the window.** The webcam and the microphone show their indicator in the terminal ([devices.md](devices.md), "Off unless asked"); one in the window, like the subtitles, waits for a naoqi-viewer operation.
