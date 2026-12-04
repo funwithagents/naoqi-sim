@@ -22,7 +22,7 @@ tests:
 
 # Autonomous Life and the main dialog
 
-**Status:** Updated
+**Status:** Implemented
 
 Decisions of Nov 25, 2026, on the surveys of Nov 20 and 21 (a real NAO 2.1 measured Nov 21). The boot state and the whole chain were measured on both sims on Nov 25, 2026; the open questions are deferrals. Built: the boot state, 2.1's `setState` and a NAO's Life configuration on 2.8, with the whole scenario's live test (Nov 25, 2026); the launchpad's people keys ([launchpad-people.md](../services/launchpad-people.md)); a Pepper's Life on 2.5 (Dec 4, 2026, plan [202612040314](../../plans/202612040314_pepper-2-5-life.md)). What is left is the open questions'.
 

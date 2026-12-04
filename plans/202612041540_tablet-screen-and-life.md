@@ -1,6 +1,6 @@
 # The tablet's screen, its viewer, and Life's tablet
 
-**Status:** In progress
+**Status:** Done
 
 Implements step 3 of `specs/services/tablet.md`:
 - "The tablet's link";
