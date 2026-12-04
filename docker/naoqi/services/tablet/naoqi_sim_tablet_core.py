@@ -396,6 +396,7 @@ class Tablet(object):
             button, text = int(h.get("button", 0)), h.get("text", "")
             with self.lock:
                 self.state["dialog"] = None
+            self._show()  # the dialog closed on every viewer, as on the tablet
             self.fire("onInputText", [button, text])
             self.raise_event("ALTabletService/onInputText", [button, text])
         elif kind == "message":
