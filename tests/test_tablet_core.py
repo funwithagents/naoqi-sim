@@ -389,7 +389,9 @@ def test_an_input_dialogs_answer_closes_it_and_is_signalled_and_raised(
     wait_until(lambda: head.fired("onInputText") == [[1, "Pepper"]])
     assert ("ALTabletService/onInputText", [1, "Pepper"]) in head.events
     assert tablet.snapshot()["dialog"] is None
-    wait_until(lambda: connected.last_state()["dialog"] is None)  # closed on the screen too
+    wait_until(
+        lambda: connected.last_state()["dialog"] is None
+    )  # closed on the screen too
 
 
 def test_a_video_that_ends_leaves_the_video_view(tablet, connected, head):
