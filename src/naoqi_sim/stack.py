@@ -78,6 +78,8 @@ def services(config: NaoqiSimConfig) -> list[str]:
         engines.append("perception")
     if config.speech_recognition.enabled:
         engines.append("asr")
+    if config.tablet.enabled:
+        engines.append("tablet")
     return [*engines, IMAGES[config.naoqi.version].service]
 
 
@@ -130,6 +132,9 @@ def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
         "NAOQI_SIM_ASR_URL": docker_images.ASR_URL
         if config.speech_recognition.enabled
         else "",
+        # A Pepper's tablet: ALTabletService in NAOqi, and the viewer's port on the host.
+        "NAOQI_SIM_TABLET": "1" if config.tablet.enabled else "0",
+        "NAOQI_SIM_TABLET_PORT": str(config.tablet.port),
     }
 
 
@@ -177,6 +182,10 @@ def wait_ready(config: NaoqiSimConfig, abort: threading.Event | None = None) -> 
             languages(config),
             timeout=config.naoqi.ready_timeout_s,
             abort=abort,
+        )
+    if config.tablet.enabled:
+        docker_images.wait_tablet(
+            images, timeout=config.naoqi.ready_timeout_s, abort=abort
         )
 
 

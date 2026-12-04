@@ -1,0 +1,166 @@
+"""A Pepper's tablet, from the host (specs/services/tablet.md, "On the host"): `sim.tablet`, a
+client of the HTTP API the `tablet` container serves on the viewer's port, and the address of its
+Chromium's DevTools for a test's own Playwright.
+
+Nothing here needs a browser on the host: what the tablet shows, its screenshot, a touch, typed
+text and waits go over plain HTTP. Playwright, when a test brings it, connects to `cdp_url`.
+"""
+
+import json
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Sequence
+from typing import Any
+
+import numpy as np
+
+from naoqi_sim.config import TABLET_DEVTOOLS_PORT
+from naoqi_sim.errors import NaoqiSimError
+
+WIDTH, HEIGHT = 1280, 800  # the tablet's screen, in pixels
+
+
+class TabletError(NaoqiSimError):
+    """The tablet did not answer, or not in time."""
+
+
+class TabletClient:
+    """The tablet of a running Pepper sim: `sim.tablet`."""
+
+    def __init__(
+        self,
+        port: int = 9565,
+        *,
+        devtools_port: int = TABLET_DEVTOOLS_PORT,
+        host: str = "127.0.0.1",
+        timeout: float = 10.0,
+    ):
+        self.base = f"http://{host}:{port}"
+        self.devtools_port = devtools_port
+        self.host = host
+        self.timeout = timeout
+
+    @property
+    def url(self) -> str:
+        """The viewer: the tablet's screen, to watch and touch in a browser."""
+        return self.base + "/"
+
+    @property
+    def cdp_url(self) -> str:
+        """The tablet's Chromium, for `playwright.chromium.connect_over_cdp(cdp_url)`."""
+        return f"http://{self.host}:{self.devtools_port}"
+
+    # --- HTTP ---------------------------------------------------------------------------
+
+    def _request(self, path: str, body: dict | None = None) -> tuple[bytes, Any]:
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(
+            self.base + path,
+            data=data,
+            headers={"Content-Type": "application/json"} if data else {},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return response.read(), response.headers
+        except (urllib.error.URLError, OSError) as e:
+            raise TabletError(f"the tablet at {self.base} did not answer: {e}") from e
+
+    def _json(self, path: str, body: dict | None = None) -> Any:
+        return json.loads(self._request(path, body)[0])
+
+    # --- what it shows ------------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        """What the tablet shows: `view` (`idle`, `web`, `image`, `video`), `url`, `image`,
+        `video`, `dialog`, `gl_state` (the idle screen's) and the rest of ALTabletService's
+        state, plus `web_url`, the page the web view has, and `connected`, whether the robot
+        is connected to it."""
+        answer = self._json("/api/state")
+        return {
+            **answer.get("state", {}),
+            "web_url": answer.get("web_url", ""),
+            "connected": bool(answer.get("head")),
+        }
+
+    def screenshot(self) -> np.ndarray:
+        """The screen, 800 x 1280 x 3, RGB."""
+        body, headers = self._request("/api/screenshot")
+        width, height = int(headers["X-Width"]), int(headers["X-Height"])
+        return np.frombuffer(body, dtype=np.uint8).reshape(height, width, 3)
+
+    # --- touching it --------------------------------------------------------------------
+
+    def touch(self, x: float, y: float) -> None:
+        """A tap at (x, y), in the screen's 1280 x 800 pixels: the page gets touch events and
+        the robot `onTouchDown`, `onTouchUp`, as from a finger."""
+        self._check_point(x, y)
+        self._json("/api/touch", {"x": x, "y": y})
+
+    def drag(self, points: Sequence[tuple[float, float]]) -> None:
+        """A finger down on the first point, moved through the others, up on the last."""
+        if len(points) < 2:
+            raise ValueError("a drag needs two points or more")
+        for x, y in points:
+            self._check_point(x, y)
+        self._json("/api/touch", {"points": [list(p) for p in points]})
+
+    def type(self, text: str) -> None:
+        """Typed on the tablet's keyboard: into the focused field of the page or the dialog."""
+        self._json("/api/type", {"text": text})
+
+    @staticmethod
+    def _check_point(x: float, y: float) -> None:
+        if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
+            raise ValueError(
+                f"({x}, {y}) is off the tablet's {WIDTH} x {HEIGHT} screen"
+            )
+
+    # --- waiting ------------------------------------------------------------------------
+
+    def wait_for(
+        self,
+        what: str | Callable[[dict[str, Any]], bool],
+        timeout: float = 10.0,
+    ) -> dict[str, Any]:
+        """Until the tablet shows `what`, a view (`"web"`, `"image"`, `"video"`, `"idle"`) or a
+        condition on `state()`; returns that state. `TabletError` after `timeout`."""
+        test = (lambda s: s.get("view") == what) if isinstance(what, str) else what
+        end = time.monotonic() + timeout
+        state: dict[str, Any] = {}
+        while time.monotonic() < end:
+            try:
+                state = self.state()
+            except TabletError:
+                state = {}
+            if state and test(state):
+                return state
+            time.sleep(0.1)
+        raise TabletError(
+            f"the tablet did not show {what!r} in {timeout:.0f} s; it shows {state.get('view')!r}"
+        )
+
+    def wait_connected(self, timeout: float = 30.0) -> None:
+        """Until the robot is connected to the tablet (ALTabletService answers with it)."""
+        self.wait_for(lambda s: s["connected"], timeout)
+
+    # --- a test's own Playwright --------------------------------------------------------
+
+    @staticmethod
+    def page(browser: Any) -> Any:
+        """The tablet's page in a Playwright `browser` connected to `cdp_url`."""
+        for context in browser.contexts:
+            for page in context.pages:
+                if page.url.endswith("/shell"):
+                    return page
+        raise TabletError("no tablet page in this browser: is it connected to cdp_url?")
+
+    @classmethod
+    def web_frame(cls, browser: Any) -> Any:
+        """The web view's frame, where applications' pages are: its locators, `click`,
+        `evaluate`, as a page's."""
+        page = cls.page(browser)
+        for frame in page.frames:
+            if frame.parent_frame == page.main_frame:
+                return frame
+        raise TabletError("the tablet's page has no web view")

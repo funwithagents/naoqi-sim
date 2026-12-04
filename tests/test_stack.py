@@ -124,10 +124,17 @@ def test_the_services_and_environment_follow_the_engines_switches():
         naoqi=on_21, speech_recognition=SpeechRecognitionSettings(enabled=False)
     )
     assert stack.services(on) == ["tts", "perception", "asr", "naoqi28"]
-    # a Pepper on 2.5: both engines, and the entrypoint told the robot
+    # a Pepper on 2.5: both engines, its tablet, and the entrypoint told the robot
     pepper = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5"))
-    assert stack.services(pepper) == ["tts", "perception", "asr", "naoqi25"]
+    assert stack.services(pepper) == ["tts", "perception", "asr", "tablet", "naoqi25"]
     env = stack.compose_env(pepper)
+    assert (env["NAOQI_SIM_TABLET"], env["NAOQI_SIM_TABLET_PORT"]) == ("1", "9565")
+    unplugged = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.5"}, "tablet": {"enabled": False, "port": 9600}}
+    )
+    assert "tablet" not in stack.services(unplugged)
+    assert stack.compose_env(unplugged)["NAOQI_SIM_TABLET"] == "0"
+    assert stack.compose_env(on)["NAOQI_SIM_TABLET"] == "0"  # a NAO has none
     assert (env["NAOQI_SIM_ROBOT_TYPE"], env["NAOQI_SIM_ROBOT_VERSION"]) == (
         "pepper",
         "1.8",

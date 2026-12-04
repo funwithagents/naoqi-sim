@@ -12,11 +12,25 @@ code:
   - src/naoqi_sim/suite.py
   - src/naoqi_sim/stack.py
   - src/naoqi_sim/sim.py
+  - src/naoqi_sim/tablet.py
+  - src/naoqi_sim/config.py
+  - src/naoqi_sim/cli.py
+  - src/naoqi_sim/docker_images.py
+  - docker/tablet/Dockerfile
+  - docker/tablet/naoqi_sim_tablet.py
+  - docker/tablet/shell.html
+  - docker/tablet/viewer.html
 tests:
   - tests/test_tablet_core.py
   - tests/test_entrypoint.py
   - tests/test_suite.py
   - tests/test_sim.py
+  - tests/test_tablet.py
+  - tests/test_tablet_driver.py
+  - tests/test_config.py
+  - tests/test_cli.py
+  - tests/test_stack.py
+  - tests/test_docker_images.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen

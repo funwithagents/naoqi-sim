@@ -399,3 +399,27 @@ def test_the_command_reports_failures_and_exit_codes(docker, image_data, capsys)
     with pytest.raises(SystemExit) as no_version:  # the version is required
         main(["fetch-and-build-images", "--image-data", str(image_data)])
     assert no_version.value.code == 2
+
+
+def test_a_pepper_is_built_and_verified_with_its_tablet(docker, image_data):
+    """2.5's images include the tablet's, and its verification boots the robot with its tablet
+    (specs/services/tablet.md); a NAO's build has none."""
+    build("2.5", image_data=image_data)
+    check_images("2.5", image_data)
+    assert docker_images.TABLET_IMAGE in docker.read()["images"]
+    assert any(
+        "--profile 2.5 build tts perception asr tablet naoqi25" in c
+        for c in docker.calls
+    )
+    [up] = [c for c in docker.calls if " up " in c]
+    assert up.endswith("up -d tts perception asr tablet naoqi25")
+    assert docker.read()["up_tablet"] == "1"
+    assert docker.read()["containers"] == {}  # taken down after
+
+
+def test_a_tablet_that_does_not_start_fails_the_verification(docker, image_data):
+    docker.set(tablet_health="exited")
+    with pytest.raises(BootError, match="the tablet engine did not start"):
+        build("2.5", image_data=image_data)
+    with pytest.raises(ImagesMissingError, match="not verified"):
+        check_images("2.5", image_data)
