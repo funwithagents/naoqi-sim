@@ -395,6 +395,8 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 
 **Cost**: idle, 0.6% of a core and 360 MB; 35% while a 720p video plays. The image is about 1.6 GB.
 
+**The live tier on 2.5**, Dec 4, 2026, images built from the branch: 142 passed (the tablet's seven tests among them: a page shown, read and clicked with Playwright, `onJSEvent`, a touch, a screenshot, an image, an input dialog answered, the web server, Life clearing the tablet), the install test passing once run with its image data.
+
 **The built tablet**, Dec 4, 2026: the 2.5 image and the `tablet` container (Chromium 156) on the robot's link, driven from the host over qi and `sim.tablet`:
 - the tablet connects to the head while NAOqi is still booting, and the head sees it (`NaoqiSim/Tablet`);
 - `showWebview` of an installed package's page shows it; the test's own Playwright, over `cdp_url`, finds the page in the web view's frame and reads it;
