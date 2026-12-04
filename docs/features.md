@@ -69,7 +69,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is
 
 ## A Pepper on NAOqi 2.5
 
-NAOqi 2.5 (2.5.10.7) runs a Pepper. It is a first step: a Pepper without a window, which speaks, hears, moves, feels touch, and sees faces and people through your webcam.
+NAOqi 2.5 (2.5.10.7) runs a Pepper. It is a first step: a Pepper without a window, which speaks, hears, recognises speech, moves, feels touch, and sees faces and people through your webcam.
 
 ```bash
 naoqi-sim fetch-and-build-images --naoqi 2.5    # about 1.3 GB of downloads, a 3.7 GB image
@@ -84,6 +84,8 @@ What it has today:
 |---|---|
 | **Speech** | `ALTextToSpeech`, and `ALAnimatedSpeech` with the 208 standing gestures of a Pepper's `animations` package |
 | **Sound** | `ALAudioPlayer`; `ALAudioDevice` fed from your microphone or from sounds a test plays |
+| **Speech recognition** | `ALSpeechRecognition`, with the same engine as on a NAO: a script's `setVocabulary`, `subscribe` and `WordRecognized` work, from your microphone (`--mic`) or from sounds a test plays. The robot plays no bip and no LED animation when it starts and stops listening |
+| **Dialog** | `ALDialog` hears you: a topic loaded by hand (`loadTopic`, `activateTopic`, `subscribe`) answers a spoken sentence, as on a NAO |
 | **Cameras** | `ALVideoDevice`'s top and bottom cameras, with a Pepper's field of view (57.2° by 44.3°), fed from your webcam (`--webcam`, a camera's `source: "webcam"`). The depth camera gets no frames |
 | **Perception** | `ALFaceDetection`, `ALPeoplePerception` and `ALEngagementZones`, as on a NAO: with a webcam, the Pepper detects the faces and people in front of it. `ALGazeAnalysis`, `ALSittingPeopleDetection` and `ALWavingDetection` answer and report nothing |
 | **Motion** | A Pepper's 17 joints and 3 wheels; `ALMotion.moveTo` moves the base |
@@ -99,7 +101,6 @@ What it does not have yet. A config that asks for one of these is refused when i
 |---|---|
 | **The window** | `--viewer`, `viewer.headless: false`: there is no Pepper to draw yet |
 | **The rendered scene** | A camera's `source: "render"`: there is no Pepper to render the cameras of, so faces placed in a scene (`sim.props`) are not seen either |
-| **Speech recognition** | So the dialog does not hear you either. `speech_recognition.enabled` is `false` on 2.5 |
-| **Autonomous Life at boot** | `setup.life_on`. A client can still call `ALAutonomousLife.setState`, but Life lacks what it needs on 2.5 for now |
+| **Autonomous Life at boot** | `setup.life_on`. A client can still call `ALAutonomousLife.setState`, but Life lacks what it needs on 2.5 for now, so Life's main dialog (a person walking in, the robot starting to talk) does not run |
 | **The gesture that stops an activity** | Not on the controls page; `sim.stop_activity_gesture()` raises `GestureUnavailableError` |
 | **The tablet** | `ALTabletService` does not exist in the desktop NAOqi |

@@ -124,17 +124,16 @@ def test_the_services_and_environment_follow_the_engines_switches():
         naoqi=on_21, speech_recognition=SpeechRecognitionSettings(enabled=False)
     )
     assert stack.services(on) == ["tts", "perception", "asr", "naoqi28"]
-    # a Pepper on 2.5: the perception engine, no recognition engine yet, and the entrypoint told
-    # the robot
+    # a Pepper on 2.5: both engines, and the entrypoint told the robot
     pepper = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5"))
-    assert stack.services(pepper) == ["tts", "perception", "naoqi25"]
+    assert stack.services(pepper) == ["tts", "perception", "asr", "naoqi25"]
     env = stack.compose_env(pepper)
     assert (env["NAOQI_SIM_ROBOT_TYPE"], env["NAOQI_SIM_ROBOT_VERSION"]) == (
         "pepper",
         "1.8",
     )
     assert env["NAOQI_SIM_PERCEPTION_URL"] == "http://perception:8080"
-    assert env["NAOQI_SIM_ASR_URL"] == ""
+    assert env["NAOQI_SIM_ASR_URL"] == "http://asr:8080"
     assert stack.services(off) == ["tts", "asr", "naoqi21"]
     assert stack.services(deaf) == ["tts", "perception", "naoqi21"]
     assert stack.compose_env(on)["NAOQI_SIM_PERCEPTION_URL"] == "http://perception:8080"

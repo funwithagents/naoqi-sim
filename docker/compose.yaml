@@ -139,12 +139,15 @@ services:
     # The robot's name (the config's robot.name): NAOqi's dialog reads it from the hostname.
     hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}
     # One naoqi-service process on 9559, inside as outside: no redirect, no capability
-    # (container.md, "Network layout"). No recognition engine yet on this version.
+    # (container.md, "Network layout").
     environment:
       NAOQI_SIM_TTS_URL: http://tts:8080
       # The perception engine ALFaceDetection posts its frames to; the host sets it empty to run
       # without one (perception.enabled = false), hence `-` and not `:-`.
       NAOQI_SIM_PERCEPTION_URL: ${NAOQI_SIM_PERCEPTION_URL-http://perception:8080}
+      # The speech recognition engine ALSpeechRecognition posts the microphones' audio to; the host
+      # sets it empty to run without one (speech_recognition.enabled = false).
+      NAOQI_SIM_ASR_URL: ${NAOQI_SIM_ASR_URL-http://asr:8080}
       # The installed languages, what ALTextToSpeech.getAvailableLanguages answers (specs/services/speech.md).
       NAOQI_SIM_LANGUAGES: ${NAOQI_SIM_LANGUAGES:-English,French}
       # The robot's state when the sim is ready (the config's setup block; autonomous-life.md).

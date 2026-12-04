@@ -517,16 +517,15 @@ def test_the_limits_are_included_as_on_a_nao():
 
 
 def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
-    """Left out, recognition is off on 2.5 and on elsewhere, perception on everywhere; asked for,
-    what 2.5 lacks is refused on its key until it is built (config.md, "The robot")."""
+    """Left out, perception and recognition are on everywhere; asked for, what 2.5 lacks is
+    refused on its key until it is built (config.md, "The robot")."""
     pepper = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}})
     assert pepper.perception.enabled is True
-    assert pepper.speech_recognition.enabled is False
+    assert pepper.speech_recognition.enabled is True
     assert NaoqiSimConfig.from_dict(pepper.to_dict()) == pepper
     nao = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.8"}})
     assert nao.perception.enabled is True and nao.speech_recognition.enabled is True
     for data, key in (
-        ({"speech_recognition": {"enabled": True}}, "speech_recognition.enabled"),
         ({"viewer": {"headless": False}}, "viewer.headless"),
         ({"video_input": {"top": {"source": "render"}}}, "video_input.top.source"),
         (

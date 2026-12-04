@@ -56,7 +56,7 @@
     "enabled": true
   },
   "speech_recognition": {
-    "enabled": false
+    "enabled": true
   },
   "controls": {
     "enabled": true,

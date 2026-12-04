@@ -66,7 +66,7 @@ ROBOT_POSTURES: dict[str, tuple[str, ...]] = {
 # `enabled`, left out, is off there (specs/runtime/config.md, "The robot"). `render` is the
 # viewer's camera source, which needs the robot's model in naoqi-viewer, as the window does.
 WITHOUT_YET: dict[str, tuple[str, ...]] = {
-    "2.5": ("speech_recognition", "life", "window", "render"),
+    "2.5": ("life", "window", "render"),
 }
 
 
