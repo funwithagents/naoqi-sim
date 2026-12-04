@@ -41,6 +41,8 @@ What a lying reading does, each measured with the suite's own library:
 
 The sim cannot lie down: nothing in it knows where the floor is. So naoqi-sim has `ALRobotPosture` use a library without the lying entries.
 
+**A Pepper (2.5) needs none.** Its library has five entries, all upright (`Crouch`, `Stand`, `StandInit`, `StandZero`), so no family can read lying: measured Dec 4, 2026 on the 2.5 sim, 60 s of `ALAnimatedSpeech` read `Standing` in all 305 samples. The module is not loaded there.
+
 ## Decided
 
 ### What is left out
