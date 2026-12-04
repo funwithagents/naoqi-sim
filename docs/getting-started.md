@@ -85,7 +85,7 @@ session.service("ALRobotPosture").goToPosture("Stand", 0.8)
 
 ## A Pepper instead
 
-NAOqi 2.5 runs a Pepper. Its meshes are not published for the window yet, so step 4 changes nothing for it: the window draws it with simple shapes.
+NAOqi 2.5 runs a Pepper. Step 4 installs its meshes too.
 
 ```bash
 naoqi-sim fetch-and-build-images --naoqi 2.5

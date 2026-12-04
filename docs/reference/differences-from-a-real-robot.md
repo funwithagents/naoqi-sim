@@ -47,7 +47,6 @@ What each version has, and what it does not have yet, is in [versions-and-robots
 What a Pepper does not have yet is in [versions-and-robots.md](versions-and-robots.md). Where what it has differs from a real Pepper:
 
 - **The depth camera gets no frames**; the top and bottom cameras take a webcam or the 3D scene.
-- **Drawn with simple shapes in the window**: Aldebaran's Pepper meshes are not published for it yet. The rendered cameras see those shapes, not a Pepper's own hands and tablet.
 - **No bip and no LED animation when it starts and stops listening.** Speech recognition and the dialog work as on a NAO, but the robot gives no sign that it listens. What a real Pepper does there is not measured yet.
 - **None of a Pepper's robot packages**, such as signs-and-feedback. Life logs a few harmless errors for them and for the tablet.
 - **It can lie down no more than a NAO**, but a Pepper's posture library has no lying posture to remove: its `Crouch`, `Stand`, `StandInit` and `StandZero` are as NAOqi has them.

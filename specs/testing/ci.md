@@ -93,7 +93,7 @@ A third workflow, `.github/workflows/image-data-check.yml`, asks every day wheth
 - **Three tries, 10 s apart**, before a file counts as unavailable, so a passing network fault does not raise the alarm.
 - **On a failure** the job is red and, on a scheduled run, opens an issue titled "The image data are unavailable" with the check's output and a link to the run, through the job's own token (`issues: write`; no secret). While that issue is open the following days add nothing to it. A run started by hand opens no issue.
 - **The full hashes** stay the cold build's job: `fetch-and-build-images` hashes every byte it downloads, on a runner at each cache miss and on every user's machine.
-- **Not covered**: the engines' models (Piper's voices on Hugging Face, the Vosk models, YuNet), which their projects publish and each engine's image build or first use fetches; and the NAO meshes, which are naoqi-viewer's download.
+- **Not covered**: the engines' models (Piper's voices on Hugging Face, the Vosk models, YuNet), which their projects publish and each engine's image build or first use fetches; and the robots' meshes, which are naoqi-viewer's download.
 - Not a required check: it runs on no pull request.
 
 ### Expected skips

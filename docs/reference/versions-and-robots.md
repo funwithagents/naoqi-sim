@@ -26,7 +26,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Cameras from your webcam (`--webcam`) | ✓ | ✓, top and bottom; the depth camera gets no frames | ✓ |
 | Cameras from the 3D scene (`"render"`) | ✓ | ✓, top and bottom | ✓ |
 | Faces and objects placed in the scene (`sim.props`) | ✓ | ✓ | ✓ |
-| The 3D window (`--viewer`) | ✓ | ✓, drawn with simple shapes: no Pepper meshes yet | ✓ |
+| The 3D window (`--viewer`) | ✓ | ✓ | ✓ |
 | Face detection, people perception, engagement zones | ✓ | ✓ | ✓ |
 | Autonomous Life `solitary`: follows a face, opens a user session | ✓ | ✓ | ✓ |
 | Life goes `interactive` when a person walks up | ✓, with an activity you install | *not yet* | ✓, with an activity you install |
@@ -57,7 +57,7 @@ A posture the robot does not have is refused too: `setup.posture: a pepper has n
 | Touch sensors | `Head/Touch/Front`, `Middle`, `Rear`; each hand's `Back`, `Left`, `Right`; each foot's `Bumper/Left`, `Bumper/Right` | `Head/Touch/Front`, `Middle`, `Rear`; `LHand/Touch/Back`, `RHand/Touch/Back`; `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight` | as the V5 |
 | NAOqi's postures | Stand, StandInit, StandZero, Crouch, Sit, SitRelax | Crouch, Stand, StandInit, StandZero | as the V5 |
 | Head cameras' field of view | 60.97° × 47.64° | 57.2° × 44.3° | as the V5 |
-| In the window | Aldebaran's NAO meshes after `naoqi-sim fetch-meshes`, simple shapes otherwise | Simple shapes: Aldebaran's Pepper meshes are not published for the viewer yet | as the V5 |
+| In the window | Aldebaran's NAO meshes after `naoqi-sim fetch-meshes`, simple shapes otherwise | Aldebaran's Pepper meshes after `naoqi-sim fetch-meshes`, simple shapes otherwise | as the V5 |
 | Colours (`robot.color`, the first is the default) | V4: orange, light-blue; V5: red, blue, orange | white | grey |
 
 ### A Pepper's own

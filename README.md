@@ -24,7 +24,7 @@ uv tool install --python 3.12 "naoqi-sim[viewer,webcam] @ git+https://github.com
 # 2. Download Aldebaran's NAOqi 2.8 and build the robot's images (about 20 minutes, once)
 naoqi-sim fetch-and-build-images --naoqi 2.8
 
-# 3. Optional: Aldebaran's NAO meshes for the 3D window (explains, then shows a license: type "yes" to each)
+# 3. Optional: Aldebaran's NAO and Pepper meshes for the 3D window (explains, then shows a license: type "yes" to each)
 naoqi-sim fetch-meshes
 
 # 4. Run the robot
@@ -80,7 +80,7 @@ To use naoqi-sim from a Python project instead, see [Use it from Python](#use-it
 
 ### 3. Get the meshes (optional)
 
-`fetch-meshes` makes the window show the real NAO (a Pepper's meshes are not published for the window yet: it is drawn with simple shapes). Without it the robot is drawn with simple placeholder shapes, and everything else works the same. Aldebaran's meshes are under CC BY-NC-ND 4.0 (non-commercial): the command explains what it installs, shows the license, waits for you to type `yes` to each, then installs them from [funwithagents/naoqi-meshes](https://github.com/funwithagents/naoqi-meshes), once for every project on the machine.
+`fetch-meshes` makes the window show the real NAO and Pepper. Without it the robot is drawn with simple placeholder shapes, and everything else works the same. Aldebaran's meshes are under CC BY-NC-ND 4.0 (non-commercial): the command explains what it installs, shows the license, waits for you to type `yes` to each, then installs them from [funwithagents/naoqi-meshes](https://github.com/funwithagents/naoqi-meshes), once for every project on the machine.
 
 ### 4. Run
 
@@ -174,6 +174,6 @@ What works on each version, side by side: [docs/reference/versions-and-robots.md
 naoqi-sim's own code is Apache-2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). What it downloads and runs on your machine keeps its own license:
 
 - **Aldebaran's software** (the desktop NAOqi, the robot's packages, the C++ SDK) is Aldebaran's, fetched from Aldebaran's public repositories under their terms. The images built from it stay on your machine.
-- **Aldebaran's NAO meshes** are CC BY-NC-ND 4.0, non-commercial, and installed only after you accept that license.
+- **Aldebaran's NAO and Pepper meshes** are CC BY-NC-ND 4.0, non-commercial, and installed only after you accept that license.
 - **The voices** are [Piper](https://github.com/rhasspy/piper) voices, each under its dataset's license (CC0, public domain, CC BY 4.0, or Jenny's own terms for English), most of them fine-tuned from a research-only base voice; Piper itself is GPL and stays inside its container. The English voice is **Jenny (Dioco)** ([dataset](https://github.com/dioco-group/jenny-tts-dataset)); the French voice is trained on the **SIWIS** French speech synthesis database (CC BY 4.0). [specs/container/tts-engine.md](specs/container/tts-engine.md) ("Voices") has the detail per language.
 - **The speech recognition models** are [Vosk](https://alphacephei.com/vosk/) models, Apache-2.0 or MIT; **the face detector** is OpenCV's YuNet, Apache-2.0.
