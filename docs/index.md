@@ -9,7 +9,7 @@ naoqi-sim's documentation, by what you want to do. The [README](../README.md) is
 | run a simulated NAO for the first time | [getting-started.md](getting-started.md): install, build the images, run, connect Choregraphe or a script, stop |
 | know what the simulated robot can do | [features.md](features.md): what is simulated, service by service |
 | run a Pepper | [features.md](features.md#a-pepper-on-naoqi-25): NAOqi 2.5, how to build and run it, what it has today and what it does not have yet |
-| know where it differs from a real NAO | [reference/differences-from-a-nao.md](reference/differences-from-a-nao.md) |
+| know where it differs from a real NAO or Pepper | [reference/differences-from-a-nao.md](reference/differences-from-a-nao.md) |
 | choose the NAOqi version, the robot, the window, the webcam, the microphone | [reference/cli.md](reference/cli.md): the options of `naoqi-sim run` |
 | change the languages, start with Autonomous Life on, pick a scene, record the audio | [reference/configuration.md](reference/configuration.md): the config file, every field |
 | start and stop the robot from a Python program, or in tests and CI | [guides/python.md](guides/python.md) |

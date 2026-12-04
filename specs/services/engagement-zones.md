@@ -21,7 +21,7 @@ tests:
 
 # Engagement zones: ALEngagementZones replacement
 
-**Status:** Implemented
+**Status:** Updated
 
 Decided Nov 25, 2026: the module computes real zones, in place of the API-only stub of [perception-stubs.md](perception-stubs.md). The rule, the setters and the lists below were measured the same day on a real NAO 2.1. Plan: [202611252200_engagement-zones-and-launchpad-people.md](../../plans/202611252200_engagement-zones-and-launchpad-people.md). Reviewed by the user Nov 25, 2026.
 

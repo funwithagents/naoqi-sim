@@ -30,7 +30,7 @@ Decisions of Nov 25, 2026, on the surveys of Nov 20 and 21 (a real NAO 2.1 measu
 
 On a NAO, Autonomous Life is what makes the robot stand, look at people and talk: in `solitary` it watches for somebody, and when a person comes close it goes `interactive` and runs the main dialog, the topics of every installed dialog package. A program can also leave Life off and drive the robot itself.
 
-This spec says what naoqi-sim's images provide so that **Life and its main dialog run on both sims as on a robot, once a client switches Life on**: the state the sim boots in, what each version needs to accept `setState`, to go to a person and to start the dialog, and what stays the user's to install. The services Life builds on have their own specs: the people ([people-perception.md](../services/people-perception.md)), their zones ([engagement-zones.md](../services/engagement-zones.md)), the launchpad's people keys ([launchpad-people.md](../services/launchpad-people.md)), the speech recognition ([speech-recognition.md](../services/speech-recognition.md)).
+This spec says what naoqi-sim's images provide so that **Life and its main dialog run on the NAO sims (2.1, 2.8) as on a robot, once a client switches Life on**, and a Pepper's Life on 2.5 as far as "2.5: a Pepper's Life" says: the state the sim boots in, what each version needs to accept `setState`, to go to a person and to start the dialog, and what stays the user's to install. The services Life builds on have their own specs: the people ([people-perception.md](../services/people-perception.md)), their zones ([engagement-zones.md](../services/engagement-zones.md)), the launchpad's people keys ([launchpad-people.md](../services/launchpad-people.md)), the speech recognition ([speech-recognition.md](../services/speech-recognition.md)).
 
 ## Decided
 
@@ -40,23 +40,25 @@ The config's `setup` block ([config.md](../runtime/config.md)) says what state t
 
 | `posture` | `stiffness_on` | `life_on` | When ready | Versions |
 |---|---|---|---|---|
-| `crouch` | false | false | **The default**, below | both |
-| `crouch` | true | false | Crouched, stiff | both |
-| `stand` | true | false | Standing, as after `wakeUp()` | both |
-| `stand` | true | true | Life `solitary`, standing | both |
-| `sit` | false | false | Sitting, the stiffness off | both |
-| `sit` | true | false | Sitting, stiff | both |
-| `sit` | true | true | Life `solitary`, sitting | both |
+| `crouch` | false | false | **The default**, below | all |
+| `crouch` | true | false | Crouched, stiff | all |
+| `stand` | true | false | Standing, as after `wakeUp()` | all |
+| `stand` | true | true | Life `solitary`, standing | all |
+| `sit` | false | false | Sitting, the stiffness off | 2.1, 2.8 |
+| `sit` | true | false | Sitting, stiff | 2.1, 2.8 |
+| `sit` | true | true | Life `solitary`, sitting | 2.1, 2.8 |
+
+A Pepper (2.5) does not sit: `sit` is refused there, naming a Pepper's postures ([config.md](../runtime/config.md), "The robot").
 
 - **Refused at load**, with a `ConfigError` saying why: `stand` with the stiffness off (a NAO cannot stand without it: that state is `crouch`), Life with the stiffness off (Life needs it), and Life in `crouch` (Life stands the robot up).
-- **`sit` on both versions**, with or without Life (measured on 2.1: `True` in 15.5 s from Crouch, in 11.7 s under Life, which then keeps the robot sitting; on 2.8 the three sitting states boot: `Sit` with the stiffness off, `Sit` stiff, and `Sit` with Life `solitary`). The entrypoint checks the posture reached, not the call's answer, which 2.8 does not always give `True` ([posture-library.md](../services/posture-library.md), "Known issue"). What the robot's applications then do is theirs, as on a NAO: a NAO's "Stay relaxed", when installed, takes the arms' and legs' stiffness off once the robot sits, and a NAO's `fall-recovery`, when installed, takes a robot sat down under Life from outside an activity for a fallen one and stands it up again (measured on 2.1: ready in `Sit`, then `Crouch` and Life `interactive`; [posture-library.md](../services/posture-library.md), "The side the robot sits down over").
+- **`sit` on 2.1 and 2.8**, with or without Life (measured on 2.1: `True` in 15.5 s from Crouch, in 11.7 s under Life, which then keeps the robot sitting; on 2.8 the three sitting states boot: `Sit` with the stiffness off, `Sit` stiff, and `Sit` with Life `solitary`). The entrypoint checks the posture reached, not the call's answer, which 2.8 does not always give `True` ([posture-library.md](../services/posture-library.md), "Known issue"). What the robot's applications then do is theirs, as on a NAO: a NAO's "Stay relaxed", when installed, takes the arms' and legs' stiffness off once the robot sits, and a NAO's `fall-recovery`, when installed, takes a robot sat down under Life from outside an activity for a fallen one and stands it up again (measured on 2.1: ready in `Sit`, then `Crouch` and Life `interactive`; [posture-library.md](../services/posture-library.md), "The side the robot sits down over").
 - **The entrypoint brings the robot there** after the languages (2.8), in this order: Life first, since `setState("solitary")` stands the robot up (measured from Crouch and from Sit at rest, both versions); then the posture: `rest()` for `crouch`, or `wakeUp()` and `goToPosture("Crouch", 0.8)` for a stiff crouch, `wakeUp()` for `stand` (when Life has not already stood it), `wakeUp()` and `goToPosture("Sit", 0.8)` for `sit`, the posture checked afterwards (`getPosture()` is `Sit`, or the boot fails); then, for `sit` with the stiffness off, `setStiffnesses("Body", 0)`: `rest()` from Sit crouches the simulated robot (measured on both). Each of these moves may take up to 60 s ([container.md](container.md), "Entrypoint").
 - **The engagement zones** of `setup.engagement_zones`, when they are not a NAO's defaults, are set just before this state ([engagement-zones.md](../services/engagement-zones.md), "The settings"), so Life starts with them: its launchpad's people keys come from the zones ([launchpad-people.md](../services/launchpad-people.md)).
 - **Life on at boot** is switched on by `setState("solitary")` after the languages, not by the robot's Life-at-boot preference, which stays off: Life would preload the 2.8 dialog before its languages are chosen, and it would have no grammar ([speech-recognition.md](../services/speech-recognition.md), "What it listens for").
 
 #### The default: Life off, at rest
 
-On both versions, with the default `setup` block:
+On every version, with the default `setup` block:
 
 | | Value |
 |---|---|
@@ -128,7 +130,7 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
   - `naoqi_sim_test_app`: an interactive application of one box, which raises `NaoqiSimTest/AppStarted` and ends;
   - `naoqi_sim_test_launcher`, for 2.1: an interactive activity with the robot launcher's condition (`('Launchpad/ZoneOfTrackedHuman' == 1) && ('UserSession/FocusedUser' >= 0)`), one Python box calling `_preloadMain()` and `_runMain()`, which stops the main dialog and ends when `UserSession/ShouldExitInteractiveActivity` is raised or the activity is stopped.
 - **An application launched by voice through its manifest's trigger sentences is not tested.** On a robot those sentences reach the recognition through the dialog's application launcher, a dialog package of the robot's (`dialog_applauncher`); the scenario starts our application from a rule of our own topic instead (open question 8). The robot's way was measured by hand with a NAO 6's packages, Nov 25, 2026 ("Open questions").
-- **Live tier, both versions, one scenario**, the viewer headless, perception and speech recognition on, the sentences played into the fake room:
+- **Live tier, 2.1 and 2.8, one scenario** (2.5 skips it: a Pepper's Life does not go `interactive` by itself, open question 6), the viewer headless, perception and speech recognition on, the sentences played into the fake room:
 
 | Step | Expected |
 |---|---|
@@ -141,7 +143,7 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
 | The face is removed | Life back to `solitary`, the dialog stopped |
 | `setState("disabled")` | At rest again |
 
-- **Built** (Nov 25, 2026): `tests-e2e/test_life_scenario_live.py`, on both versions, after `setState("solitary")` (the boot state is checked by `test_boot_live.py`); again in French, without the application, on a sim booted with `setup.language` French.
+- **Built** (Nov 25, 2026): `tests-e2e/test_life_scenario_live.py`, on 2.1 and 2.8, after `setState("solitary")` (the boot state is checked by `test_boot_live.py`); again in French, without the application, on a sim booted with `setup.language` French.
 - **`setState("disabled")` crouches the robot after an animation too**: measured Dec 1, 2026, Life on, 40 s of gestures and the disable, four times on each version, the robot in `Crouch` each time. It depends on the posture family reading `Standing` through the gestures, which the posture library loaded at boot ensures ([posture-library.md](../services/posture-library.md)): with a lying family, Life takes the stiffness off without crouching. The scenario checks the posture.
 - The live tests that move joints wake the robot first.
 

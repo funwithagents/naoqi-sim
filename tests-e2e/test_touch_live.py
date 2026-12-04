@@ -94,7 +94,7 @@ def test_a_peppers_bumper_reaches_altouch_and_its_event(nao):
 @pytest.fixture
 def activity(nao, tmp_path: Path):
     """Life on, our activity installed and focused; Life off and the package removed after."""
-    nao_only(nao, "no Life set up and no stop gesture yet")
+    nao_only(nao, "no stop gesture yet")
     name = ACTIVITY.split("/")[0]
     nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
     pm = nao.service("PackageManager")

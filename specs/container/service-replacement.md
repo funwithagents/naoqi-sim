@@ -1,11 +1,13 @@
 ---
 code:
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-2.8.sh
   - docker/naoqi/entrypoint-lib.sh
   - docker/naoqi/services/speech/naoqi_sim_speech_almodule.py
   - docker/naoqi/services/speech/naoqi_sim_speech_qiservice.py
   - docker/naoqi/Dockerfile.naoqi-2.1
+  - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/Dockerfile.naoqi-2.8
   - docker/naoqi/services/audio-device/naoqi_sim_audio_device_relay.cpp
   - docker/naoqi/services/speech/naoqi_sim_speech_front.cpp

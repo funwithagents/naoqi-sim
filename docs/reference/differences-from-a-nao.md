@@ -21,7 +21,7 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 ## Postures
 
-- **The robot cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on 2.1 and 2.8.
+- **A NAO cannot lie down.** `ALRobotPosture.goToPosture("LyingBack")` and `("LyingBelly")` answer `False`: naoqi-sim removes the lying postures from NAOqi's posture library when it starts. Without that, NAOqi takes a standing robot for a lying one in the middle of a gesture (its speech loses its gestures, a fall recovery starts), because the desktop NAOqi does not use the torso's tilt. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work on 2.1 and 2.8.
 - **On NAOqi 2.8, sitting down sometimes answers `False`.** `goToPosture("Sit")` sits the robot down every time, and about one time in five answers `False`. Read `getPosture()`, or call it again: it answers `True` within a few seconds.
 - **The robot always sits down over its right side**, the posture family reading `Right` for a second or two; a NAO goes over either side. As on a NAO, the fall-recovery application takes that for a fall when Autonomous Life is on and no activity has the focus: sit the robot down from an activity, not from a script outside.
 
@@ -42,7 +42,7 @@ The design reference, with every difference measured and dated, is [specs/contai
 
 ## The window
 
-- **One NAO model for every robot.** A NAO V4, V5 or V6 is drawn, and its cameras rendered, the same.
+- **One NAO model for every NAO.** A NAO V4, V5 or V6 is drawn, and its cameras rendered, the same. A Pepper is not drawn at all (below).
 
 ## A Pepper on NAOqi 2.5
 
@@ -55,7 +55,9 @@ The Pepper is a first step. Beyond what this page says of a NAO:
 - **No gesture to stop an activity.**
 - **No tablet.** `ALTabletService` does not exist in the desktop NAOqi.
 - **None of a Pepper's robot packages**, such as signs-and-feedback. Life logs a few harmless errors for them and for the tablet.
-- **Its postures are `Crouch`, `Stand`, `StandInit` and `StandZero`**: a Pepper does not sit.
+- **Its postures are `Crouch`, `Stand`, `StandInit` and `StandZero`**: a Pepper does not sit. It can lie down no more than a NAO, but has no lying posture to remove.
+- **Launch conditions on the battery, the temperature or the time** are not measured on a Pepper yet; conditions on people work.
+- **Service counts and hardware keys** have not been compared with a real Pepper yet.
 
 A config that asks for the window or the `"render"` camera source is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
 

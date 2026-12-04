@@ -1,6 +1,6 @@
 # naoqi-sim — Overview
 
-naoqi-sim is a simulated NAOqi robot, today a NAO. NAOqi (`naoqi-bin` from the user's own Choregraphe suite, 2.1.4.13 or 2.8.7.4) runs in a local Docker container, and override modules loaded inside it replace the services a desktop virtual robot lacks, so the container behaves like a NAO in its API on `127.0.0.1:9559`. Any qi client (Choregraphe, existing scripts, client libraries) connects to it exactly as it would to a NAO, with no naoqi-sim-specific code.
+naoqi-sim is a simulated NAOqi robot: a NAO on NAOqi 2.1 or 2.8, or a Pepper on 2.5. NAOqi (from the user's own Choregraphe suite, 2.1.4.13, 2.5.10.7 or 2.8.7.4) runs in a local Docker container, and override modules loaded inside it replace the services a desktop virtual robot lacks, so the container behaves like the robot in its API on `127.0.0.1:9559`. Any qi client (Choregraphe, existing scripts, client libraries) connects to it exactly as it would to a NAO, with no naoqi-sim-specific code.
 
 It is unofficial and Apache-2.0-licensed, not affiliated with Aldebaran, and ships no Aldebaran assets.
 
@@ -8,7 +8,7 @@ This overview is the map of the whole project and the authority for naoqi-sim. E
 
 ## Goals
 
-- Existing qi code, including Choregraphe behaviours, runs on naoqi-sim on NAOqi 2.1.4.13 and 2.8 and gets speech, audio, camera images, faces, people and speech recognition through the standard NAOqi services, with their documented methods, events and timing. naoqi-sim provides what a NAO's hardware, its face engine and its speech recognition provide (see [Perception](#perception) and [Speech recognition](#speech-recognition)).
+- Existing qi code, including Choregraphe behaviours, runs on naoqi-sim on NAOqi 2.1.4.13, 2.5.10.7 and 2.8.7.4 and gets speech, audio, camera images, faces, people and speech recognition through the standard NAOqi services, with their documented methods, events and timing. naoqi-sim provides what a NAO's hardware, its face engine and its speech recognition provide (see [Perception](#perception) and [Speech recognition](#speech-recognition)).
 - One command (`naoqi-sim run`, after the one-time `naoqi-sim fetch-and-build-images`) reaches a running simulated NAO, given Docker and the user's Choregraphe suite, on the platforms the libqi wheels cover (macOS arm64, Linux x86_64 and Windows x64; see [Packaging](#packaging-and-platforms)).
 - No Aldebaran binary, robot package, mesh or derived file lands in the repository, a package or a published image.
 
@@ -16,7 +16,7 @@ This overview is the map of the whole project and the authority for naoqi-sim. E
 
 | In scope | Out of scope |
 | --- | --- |
-| NAOqi from the user's suite, Docker only, 2.1 and 2.8 | Running NAOqi natively on the host |
+| NAOqi from the user's suite, Docker only, 2.1, 2.5 and 2.8 | Running NAOqi natively on the host |
 | Override modules for the services the desktop NAOqi lacks: speech, audio input, sound files, face detection and people perception (with the modules that depend on the built-in people perception stubbed), speech recognition | Reimplementing NAOqi, its walk engine, fall manager, or its other vision and audio algorithms |
 | Host devices: loudspeaker, microphone or sounds played from code, webcam or rendered camera | A physics simulation driving NAOqi (no simulator interface exists for it) |
 | The simulated world (window, rendered head cameras), through naoqi-viewer's sim mode | ROS / ROS 2, Webots |
@@ -50,25 +50,26 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | Concept | State |
 | --- | --- |
 | Container, 2.1 and 2.8 | Built and tested ([container.md](container/container.md)) |
+| A Pepper on 2.5 | Built and tested headless (Dec 3-4, 2026): boot, speech, sound, microphones, touch, perception from the webcam, speech recognition and the dialog, Life `solitary` with user sessions. Not yet: the window and the rendered cameras (no Pepper in naoqi-viewer), Life going `interactive` by itself, the stop gesture, the tablet ([container.md](container/container.md), open question 4) |
 | Service replacement mechanism | Built and tested, used by the speech path ([service-replacement.md](container/service-replacement.md)) |
-| `ALTextToSpeech` replacement | Built and tested on both versions: a C++ front over the Python core, so the Say and Animated Say boxes and `ALAnimatedSpeech` stop a sentence as on a NAO ([speech.md](services/speech.md)) |
+| `ALTextToSpeech` replacement | Built and tested on the three versions: a C++ front over the Python core, so the Say and Animated Say boxes and `ALAnimatedSpeech` stop a sentence as on a NAO ([speech.md](services/speech.md)) |
 | `tts` container | Built and tested ([tts-engine.md](container/tts-engine.md)) |
 | Audio output | Built and tested: named streams mixed at 48 kHz stereo as a NAO's sound server, with its audio sinks ([audio-output.md](host/audio-output.md)) |
 | `NaoqiSim` status service, healthcheck | Built and tested ([status-service.md](container/status-service.md)) |
 | `NaoqiSimConfig`, `NaoqiSim` object, CLI | Built and tested: `naoqi-sim run`/`status`/`cleanup`/`logs`, the live tier runs through `NaoqiSim` ([config.md](runtime/config.md), [api.md](runtime/api.md), [cli.md](runtime/cli.md)) |
 | Host link | Built and tested, with the audio input ([devices.md](host/devices.md)) |
-| Audio input, `ALAudioDevice` replacement | Built and tested on both versions: `ALAudioDevice` with its native relay, the fake source tests play into, the host microphone, the robot hearing its own voice; on CI over a virtual audio loopback ([audio-input.md](host/audio-input.md), [audio-device.md](services/audio-device.md)) |
-| Video input | Built and tested with the render source on both versions: VGA frames of both head cameras at `video_input.fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
-| Touch input, controls page | Built: the 13 sensors written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity (with `_ALBrightnessStatistics` on 2.8), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
-| `ALAudioPlayer` replacement | Built and tested on both versions: a NAO's API, WAV/OGG through the suite's libsndfile and MP3 through mpg123, mixed with speech, a C++ front for `stop(id)` ([audio-player.md](services/audio-player.md)) |
+| Audio input, `ALAudioDevice` replacement | Built and tested on the three versions: `ALAudioDevice` with its native relay, the fake source tests play into, the host microphone, the robot hearing its own voice; on CI over a virtual audio loopback ([audio-input.md](host/audio-input.md), [audio-device.md](services/audio-device.md)) |
+| Video input | Built and tested with the render source on 2.1 and 2.8, the webcam on all three: VGA frames of both head cameras at `video_input.fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
+| Touch input, controls page | Built: a NAO's 13 sensors or a Pepper's 8 written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity on a NAO (with `_ALBrightnessStatistics` on 2.8; none yet on a Pepper), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
+| `ALAudioPlayer` replacement | Built and tested on the three versions: a NAO's API, WAV/OGG through the suite's libsndfile and MP3 through mpg123, mixed with speech, a C++ front for `stop(id)` ([audio-player.md](services/audio-player.md)) |
 | Simulated world (naoqi-viewer sim mode) | Built and tested: the window, and the headless viewer rendering both head cameras for the video input, in the live tier and CI ([viewer.md](host/viewer.md)) |
-| Props (`sim.props`: faces and objects in the scene) | Built and tested on both versions: faces and objects spawned in the scene's or the robot's frame, the live tier's red ball ([props.md](host/props.md)) |
+| Props (`sim.props`: faces and objects in the scene) | Built and tested on 2.1 and 2.8 (2.5 has no rendered scene yet): faces and objects spawned in the scene's or the robot's frame, the live tier's red ball ([props.md](host/props.md)) |
 | Distribution (uv git dependency: wheel with the recipes, user data directory) | Implemented ([project.md](project.md), "Distribution") |
 | CI | Implemented ([ci.md](testing/ci.md)) |
 | Capability probe | Checked by hand only; deferred (see [below](#capability-probe)) |
 | Asset guard | Planned, deferred (see [Licensing](#licensing)) |
-| Face detection, people perception, the stubs of the dependents | Built and tested on both versions (Oct 29, 2026): `ALFaceDetection` added, `ALPeoplePerception` replaced, both on the `perception` container, the built-in awareness tracking face props and, on 2.8, life opening user sessions on them ([face-detection.md](services/face-detection.md), [people-perception.md](services/people-perception.md), [perception-stubs.md](services/perception-stubs.md), [perception-engine.md](container/perception-engine.md)) |
-| Speech recognition | Designed Nov 21, 2026 ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)): `ALSpeechRecognition` added (`_AsrCompiler1` on 2.8) on the `asr` container (Vosk, thirteen languages, English and French in the image), for scripts and for `ALDialog` |
+| Face detection, people perception, the stubs of the dependents | Built and tested on 2.1 and 2.8 (Oct 29, 2026) and on 2.5 (Dec 4, 2026): `ALFaceDetection` added, `ALPeoplePerception` replaced, both on the `perception` container, the built-in awareness tracking face props and, on 2.8 and 2.5, life opening user sessions on them ([face-detection.md](services/face-detection.md), [people-perception.md](services/people-perception.md), [perception-stubs.md](services/perception-stubs.md), [perception-engine.md](container/perception-engine.md)) |
+| Speech recognition | Built and tested on 2.1 and 2.8 (Nov 2026) and on 2.5 (Dec 4, 2026) ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)): `ALSpeechRecognition` added (`_AsrCompiler1` on 2.8) on the `asr` container (Vosk, thirteen languages, English and French in the image), for scripts and for `ALDialog` |
 
 ## Licensing
 
@@ -94,14 +95,14 @@ The code is Apache-2.0. Nothing from Aldebaran is in the repository, a package o
 
 ## NAOqi 2.1, 2.5 and 2.8
 
-2.1 and 2.8 are a NAO's, built and tested; 2.5 is a Pepper's, being added (the column below is what was measured Dec 3, 2026). All are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint defaults. Each image matches a real NAO **on its own version**, not the other image: the two versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but a NAO on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
+2.1 and 2.8 are a NAO's; 2.5 is a Pepper's (added Dec 3-4, 2026). All are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint defaults. Each image matches a real robot **on its own version**, not the other images: the versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but a NAO on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
 
-| | 2.1.4.13 | 2.8.7.4 | 2.5.10.7 |
+| | 2.1.4.13 | 2.5.10.7 | 2.8.7.4 |
 | --- | --- | --- | --- |
-| Image | Ubuntu 14.04, boot about 5 s | Ubuntu 16.04, NAO V6 model, boot about 15 s | Ubuntu 14.04, Pepper model, boot about 6 s |
-| Public port | `naoqi-bin` broker on 9559 | Suite's gateway on 9559, `naoqi-bin` on loopback 9558 | `naoqi-service` alone, as the service directory, on 9559 |
-| Override object model | `naoqi.ALModule`, registered on the broker | `qi.Session` service, `@qi.multiThreaded()` | As 2.1 |
-| Replacing a built-in | Its autoload entry left out, ours loaded in its place in NAOqi's boot | Same, in `naoqi-service`'s autoload | As 2.1, in `naoqi-service`'s autoload |
+| Image | Ubuntu 14.04, boot about 5 s | Ubuntu 14.04, Pepper model, boot about 6 s | Ubuntu 16.04, NAO V6 model, boot about 15 s |
+| Public port | `naoqi-bin` broker on 9559 | `naoqi-service` alone, as the service directory, on 9559 | Suite's gateway on 9559, `naoqi-bin` on loopback 9558 |
+| Override object model | `naoqi.ALModule`, registered on the broker | As 2.1 | `qi.Session` service, `@qi.multiThreaded()` |
+| Replacing a built-in | Its autoload entry left out, ours loaded in its place in NAOqi's boot | As 2.1, in `naoqi-service`'s autoload | Same, in `naoqi-service`'s autoload |
 
 Details and measurements: [container.md](container/container.md) and [service-replacement.md](container/service-replacement.md). The desktop `naoqi-bin` has no `ALSystem`, no version key in ALMemory, no `ALAudioDevice`, no face engine and a stub `ALAudioPlayer`. naoqi-sim fills the identity, audio input and sound-file gaps below, and the face engine's ([Perception](#perception)).
 
@@ -150,7 +151,7 @@ If a NAOqi version did not allow replacing the built-in `ALTextToSpeech`, the ho
 - `ALAnimatedSpeech` gestures follow NAOqi's timeline, not the voice, and drift;
 - `ALDialog` may take its turn too early.
 
-No such version is known: the replacement works on 2.1 and 2.8. The probe's TTS timing check would size the error for a version that needed it.
+No such version is known: the replacement works on 2.1, 2.5 and 2.8. The probe's TTS timing check would size the error for a version that needed it.
 
 ## Media: camera and microphone
 
@@ -164,11 +165,11 @@ Clients get camera images and microphone audio through the standard NAOqi servic
 
 ## Perception
 
-Decided Oct 29, 2026, reversing the Oct 9 decision that left every detector to the clients: a sim that behaves like a NAO must detect faces and people, since the Face Detection and Face Tracker boxes, `ALTracker`, `ALBasicAwareness` and Autonomous Life's user sessions are built on them. naoqi-sim adds `ALFaceDetection` ([services/face-detection.md](services/face-detection.md)) and replaces `ALPeoplePerception` ([services/people-perception.md](services/people-perception.md)) inside NAOqi, as it replaced `ALTextToSpeech`: the modules read the frames `ALVideoDevice` serves, post them to the `perception` container ([container/perception-engine.md](container/perception-engine.md), OpenCV's YuNet), and publish `FaceDetected` and the people-perception contract with a NAO's formats and NAOqi's own angles and frames. The built-in awareness and tracker then turn the head toward a face prop ([host/props.md](host/props.md)) or a person in front of the webcam, and on 2.8 a user session opens on the tracked person. The modules whose modularity processes chain to the built-in people perception (`ALEngagementZones`, `ALGazeAnalysis`, `ALSittingPeopleDetection`, 2.8's `ALWavingDetection` and `_UserIdentification`; 2.8's tracking processes kept, with the shared settings they read loaded by naoqi-sim) are API-only stubs ([services/perception-stubs.md](services/perception-stubs.md)), so both images serve exactly their baseline's services.
+Decided Oct 29, 2026, reversing the Oct 9 decision that left every detector to the clients: a sim that behaves like a NAO must detect faces and people, since the Face Detection and Face Tracker boxes, `ALTracker`, `ALBasicAwareness` and Autonomous Life's user sessions are built on them. naoqi-sim adds `ALFaceDetection` ([services/face-detection.md](services/face-detection.md)) and replaces `ALPeoplePerception` ([services/people-perception.md](services/people-perception.md)) inside NAOqi, as it replaced `ALTextToSpeech`: the modules read the frames `ALVideoDevice` serves, post them to the `perception` container ([container/perception-engine.md](container/perception-engine.md), OpenCV's YuNet), and publish `FaceDetected` and the people-perception contract with a NAO's formats and NAOqi's own angles and frames. The built-in awareness and tracker then turn the head toward a face prop ([host/props.md](host/props.md)) or a person in front of the webcam, and on 2.8 and 2.5 a user session opens on the tracked person. The modules whose modularity processes chain to the built-in people perception (`ALEngagementZones`, `ALGazeAnalysis`, `ALSittingPeopleDetection`, 2.8's `ALWavingDetection` and `_UserIdentification`; 2.8's tracking processes kept, with the shared settings they read loaded by naoqi-sim) are API-only stubs ([services/perception-stubs.md](services/perception-stubs.md)), so both images serve exactly their baseline's services.
 
 Still the clients': movement detection (the built-in `ALMovementDetection` stays, silent on the desktop). A client that does its own perception silences naoqi-sim's modules as it silences a robot's: `pause(True)` ([container/naoqi-fidelity.md](container/naoqi-fidelity.md)), never a replacement.
 
-What was measured on both desktop suites (Oct 8 and 29, 2026) and decided the design:
+What was measured on the 2.1 and 2.8 desktop suites (Oct 8 and 29, 2026) and decided the design (2.5's, measured Dec 4, has 2.8's perception set: [perception-stubs.md](services/perception-stubs.md)):
 
 - Neither suite ships a face engine: 2.1 has no `ALFaceDetection`; 2.8 launches `HumanPerception` as `hp.registerWithoutOkao`, which declines a NAO ("Robot Type Nao is not supported"). The face engine only exists in the robot system image.
 - The built-in `ALPeoplePerception` and `ALMovementDetection` run their `ALModularity` processes on the injected frames (bound at 5 Hz) yet produce nothing: the people module writes an empty `PeopleList` once and raises no event. The modularity graph cannot be fed from outside and its programs are compiled into the libraries; its dependents read the graph, never ALMemory, so a population published beside the built-in leaves them silent.
@@ -221,11 +222,11 @@ Built as [project.md](project.md) ("Distribution") specifies: another project de
 
 ## Testing
 
-Two tiers ([testing.md](testing/testing.md)): a fast, deterministic `tests/` tier with no Docker, and an opt-in `tests-e2e/` tier that builds, starts and stops each version's stack itself. CI ([ci.md](testing/ci.md)) runs both on GitHub's hosted `ubuntu-24.04` runners, with no self-hosted runner: a static gate, the fast tier, and a live matrix over 2.1 and 2.8 that fetches, builds and caches the images itself (never pushed), with a headless viewer and the render camera. Downstream repositories (naoqi-viewer, client libraries) pin a naoqi-sim commit for their own live jobs; naoqi-sim's CI does not test them.
+Two tiers ([testing.md](testing/testing.md)): a fast, deterministic `tests/` tier with no Docker, and an opt-in `tests-e2e/` tier that builds, starts and stops each version's stack itself. CI ([ci.md](testing/ci.md)) runs both on GitHub's hosted `ubuntu-24.04` runners, with no self-hosted runner: a static gate, the fast tier, and a live matrix over 2.1, 2.5 and 2.8 that fetches, builds and caches the images itself (never pushed), with a headless viewer and the render camera. Downstream repositories (naoqi-viewer, client libraries) pin a naoqi-sim commit for their own live jobs; naoqi-sim's CI does not test them.
 
 ## Speech recognition
 
-Decided Nov 21, 2026, reversing the line that left it to the clients: `ALDialog` and the Speech Reco box are built on `ALSpeechRecognition`, and a sim that runs a NAO's dialogs must hear. naoqi-sim adds the module inside NAOqi on both versions, with a NAO's API, statuses and events (measured on a real NAO 2.1), the microphones' audio taken from its own `ALAudioDevice`, and an `asr` engine container that listens for the phrases a script or the dialog gives it ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)). Autonomous life starting the main dialog by itself (a person in zone 1) is the next step, with life's own pieces.
+Decided Nov 21, 2026, reversing the line that left it to the clients: `ALDialog` and the Speech Reco box are built on `ALSpeechRecognition`, and a sim that runs a NAO's dialogs must hear. naoqi-sim adds the module inside NAOqi on the three versions, with a NAO's API, statuses and events (measured on a real NAO 2.1), the microphones' audio taken from its own `ALAudioDevice`, and an `asr` engine container that listens for the phrases a script or the dialog gives it ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)). Autonomous life starting the main dialog by itself (a person in zone 1) is the next step, with life's own pieces.
 
 ## Milestones
 
@@ -247,7 +248,8 @@ The toolkit document numbers the milestones across the three packages; naoqi-sim
 
 8. **A Pepper on NAOqi 2.5** (measured on a trial image Dec 3, 2026): a third version, 2.5.10.7, and a second robot type ([container.md](container/container.md), [config.md](runtime/config.md), "The robot").
    - First a Pepper that boots, speaks, plays sounds and moves, headless (plan [202612031536](../plans/202612031536_pepper-2-5-boot-and-speech.md)). Exit: `naoqi-sim run --naoqi 2.5` is a Pepper to Choregraphe and to a script, and the live tier passes on it for what it has.
-   - Then, each in its concept's spec ([container.md](container/container.md), open question 4): perception, speech recognition and the dialog, Life with a Pepper's built-ins, the window and the cameras (a Pepper model in naoqi-viewer, its base, the depth camera), the tablet.
+   - Then, each in its concept's spec: perception with the webcam, speech recognition and the dialog, Life `solitary` with a Pepper's built-ins (done Dec 4, 2026: plans [202612040129](../plans/202612040129_pepper-2-5-perception.md), [202612040236](../plans/202612040236_pepper-2-5-speech-recognition.md), [202612040314](../plans/202612040314_pepper-2-5-life.md)).
+   - Still to do ([container.md](container/container.md), open questions 4 and 5): the window and the rendered cameras (a Pepper model in naoqi-viewer, its base, the depth camera), what takes a Pepper's Life to `interactive`, the stop gesture, a Pepper's robot packages, the tablet.
 
 ## Open questions and risks
 
@@ -258,7 +260,7 @@ Questions that belong to a concept live in its spec; these cross several.
 - [ ] **libqi fork, legacy clients**: the fork's server binds objects only after a service-0 capability message that libqi 2.1 clients never send, so a 2.1 client opening a fresh connection to a libqi 3 service fails. Not needed by this design; patch only if a use case appears.
 - [ ] **Docker Desktop**: everything was measured on OrbStack and Linux's Docker Engine; Docker Desktop on macOS, Linux and Windows is to confirm. GitHub's Windows runner can run Linux containers in WSL 2, reachable both ways once its firewalls are opened ([container.md](container/container.md), "Linux containers on GitHub's Windows runner"), and the live tier passed there once (54 passed), host side on Windows, NAOqi 2.1 in WSL 2; Docker Desktop itself is still to run.
 - [ ] **Speech duration tolerance**: how close `say()` must be to a NAO's own durations (proposed ±20% per sentence), and the reference values ([speech.md](services/speech.md)).
-- **Emulation speed**: the NAOqi images run under amd64 emulation on Apple Silicon. Measured boot is about 5 s (2.1) and 15 s (2.8) with no visible lag; the probe records timing if that changes.
+- **Emulation speed**: the NAOqi images run under amd64 emulation on Apple Silicon. Measured boot is about 5 s (2.1), 6 s (2.5) and 15 s (2.8) with no visible lag; the probe records timing if that changes.
 - [ ] **Injecting stimuli into NAOqi** (decided Oct 18, 2026, deferred): located sounds and other stimuli written straight to ALMemory, so tests drive behaviours without a detector. People no longer need it: a face prop becomes a person through naoqi-sim's own perception ([Perception](#perception)). A client will want the same on a real robot, so it is not naoqi-sim's alone; where it lives is to decide with it.
 - [ ] **Injecting images into the video input** (deferred Oct 18, 2026): a `fake` source taking images or recordings from code, the counterpart of `sim.fake_audio`, for recorded faces or pixel-exact fixtures without a viewer. Props cover the tests at hand; the video input's source seam makes it a small addition when one needs it.
 

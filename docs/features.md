@@ -29,7 +29,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is
 
 | | |
 |---|---|
-| **`ALVideoDevice`** | Both head cameras, fed from your webcam or from the 3D scene as the robot's cameras see it |
+| **`ALVideoDevice`** | Both head cameras, fed from your webcam or from the 3D scene as the robot's cameras see it (the scene: not on a Pepper yet) |
 | **`ALFaceDetection`** | Detects faces in the camera images, `FaceDetected` in a NAO's format |
 | **`ALPeoplePerception`** | The people around the robot, with their distance and position, from the detected faces |
 | **`ALEngagementZones`** | Sorts those people into the robot's zones |
@@ -39,9 +39,9 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is
 
 | | |
 |---|---|
-| **`ALAutonomousLife`** | NAOqi's own, on 2.1, 2.5 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people |
+| **`ALAutonomousLife`** | NAOqi's own, on 2.1, 2.5 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people. A Pepper does not go `interactive` by itself yet ([below](#a-pepper-on-naoqi-25)) |
 | **`ALDialog`** | NAOqi's own, listening through the speech recognition and speaking through the voice |
-| **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8 |
+| **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8; none yet on a Pepper (2.5) |
 
 ## Touch and controls
 

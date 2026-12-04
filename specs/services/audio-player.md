@@ -6,9 +6,11 @@ code:
   - docker/naoqi/services/audio-player/naoqi_sim_audio_player_qiservice.py
   - docker/naoqi/services/naoqi_sim_front_core.h
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-2.8.sh
   - docker/naoqi/entrypoint-lib.sh
   - docker/naoqi/Dockerfile.naoqi-2.1
+  - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/Dockerfile.naoqi-2.8
   - docker/compose.yaml
   - src/naoqi_sim/audio_output.py
@@ -35,6 +37,7 @@ The aim is a NAO's architecture, not only its API. On a NAO, `ALAudioPlayer` and
 - The desktop `ALAudioPlayer` is a stub on both versions: `playFile`, `playFileInLoop`, `playFileFromPosition` (each with a volume and pan overload) and `pause(id)`; no `loadFile`/`play`, `stop(id)`, `stopAll`, `playSine` or sound sets.
 - It plays by spawning `/opt/naoqi/bin/sndfile-play <file>` and blocks until that process exits; in Docker the binary fails for lack of a sound device. It passes only the path, so it could not apply a volume or a pan even with a working device.
 - It lives in the `audioout` library with `ALTextToSpeech`, which is already replaced.
+- 2.5's suite ships the same stub in the same library; 2.5 loads the 2.1 shell and the C++ front built against 2.5's SDK ([service-replacement.md](../container/service-replacement.md), "Object model per version").
 
 ### No shim: straight to the replacement
 
