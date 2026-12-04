@@ -31,6 +31,7 @@ from naoqi_sim.config import (
     PerceptionSettings,
     SetupSettings,
     SpeechRecognitionSettings,
+    TabletSettings,
     VideoInputSettings,
     ViewerSettings,
 )
@@ -52,8 +53,10 @@ WINDOW = ViewerSettings(headless=False)
 
 
 def sim_config(**blocks) -> NaoqiSimConfig:
-    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`."""
+    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`; a Pepper's tablet on a free
+    port, not on a running naoqi-sim's."""
     blocks.setdefault("naoqi", NaoqiSettings(version="2.1"))
+    blocks.setdefault("tablet", TabletSettings(port=free_port()))
     return NaoqiSimConfig(**blocks)
 
 
@@ -218,7 +221,9 @@ def test_start_runs_the_robot_and_stop_takes_it_down(env):
 
 
 def test_a_version_string_is_the_one_liner():
-    assert sim.NaoqiSim("2.8").config == sim_config(naoqi=NaoqiSettings(version="2.8"))
+    assert sim.NaoqiSim("2.8").config == NaoqiSimConfig(
+        naoqi=NaoqiSettings(version="2.8")
+    )
 
 
 def test_async_with_runs_the_version_and_stops_it(env):
