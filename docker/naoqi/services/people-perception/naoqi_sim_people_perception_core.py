@@ -4,7 +4,7 @@ fast tier): the ALPeoplePerception replacement, a population built from the face
 detector finds (specs/services/people-perception.md).
 
 `Population` consumes the face detector's detections (naoqi_sim_face_detection_core.Detector):
-each face is matched to a known person by angular distance or becomes a new one, its head is
+each face is matched to a known person by their position in the world or becomes a new one, its head is
 placed at the distance the face's angular height gives, in the torso, robot and world frames
 through the camera's transforms, and the people-perception contract is written to ALMemory, the
 keys first, then the events the built-in awareness, tracker and user session react to. Between the
@@ -62,6 +62,20 @@ def head_in_camera_frame(alpha, beta, size_y):
             -distance * math.sin(beta)]
 
 
+def in_view(point, transform, fov):
+    """Whether a point of the frame `transform` maps the camera into (ALMotion.getTransform's 16
+    floats, a rigid transform) lies in the camera's field of view (horizontal, vertical; radians)."""
+    d = [point[0] - transform[3], point[1] - transform[7], point[2] - transform[11]]
+    # into the camera's frame: the rotation's transpose
+    x = transform[0] * d[0] + transform[4] * d[1] + transform[8] * d[2]
+    y = transform[1] * d[0] + transform[5] * d[1] + transform[9] * d[2]
+    z = transform[2] * d[0] + transform[6] * d[1] + transform[10] * d[2]
+    if x <= 0.0:
+        return False
+    # the angles a face there would have in the image (NAOqi's alpha and beta, up to their signs)
+    return abs(math.atan2(y, x)) <= fov[0] / 2.0 and abs(math.atan2(z, math.hypot(x, y))) <= fov[1] / 2.0
+
+
 class Person(object):
     def __init__(self, pid, now):
         self.id = pid
@@ -76,6 +90,9 @@ class Person(object):
         self.robot = [0.0, 0.0, 0.0]
         self.world = [0.0, 0.0, 0.0]
         self.visible = True
+        # their last position was in the camera's view at the last detection, and nobody there: they
+        # are forgotten after TimeBeforeVisiblePersonDisappears, not TimeBeforePersonDisappears
+        self.spot_empty = False
 
 
 class Population(ext.Extractor):
@@ -170,12 +187,18 @@ class Population(ext.Extractor):
                 seen.add(person.id)
                 person.last_seen = now
                 person.visible = True
+                person.spot_empty = False
                 person.alpha, person.beta = face.alpha, face.beta
                 person.distance = distance
                 person.torso = transform_point(detection.transforms[FRAME_TORSO], head)
                 person.robot = robot
                 person.world = world
                 person.yaw, person.pitch = face.alpha, face.beta
+            # a person this detection missed is out of view at once, as on a NAO (2.1, Dec 4, 2026)
+            for person in self.people.values():
+                if person.id not in seen:
+                    person.visible = False
+                    person.spot_empty = in_view(person.world, detection.transforms[FRAME_WORLD], detection.fov)
             left = self._age(now)
             self._write_keys(now)
             visible = [p.id for p in self._sorted() if p.visible]
@@ -197,8 +220,9 @@ class Population(ext.Extractor):
             self.log(method="population", visible=visible, people=sorted(self.people))
 
     def on_idle(self):
-        """Paused, no detection comes but the timers still run: a person turns invisible, then
-        leaves, as when the camera stops seeing them (what a paused NAO does is not measured).
+        """Paused, no detection comes but the timers still run: a person turns invisible after
+        TimeBeforeVisiblePersonDisappears (no detection misses them), then leaves on the delay the
+        last detection chose (_age); what a paused NAO does is not measured.
         Writes and raises only when something changed. With nobody subscribed the population was
         cleared when the last subscriber left (subscriptions_changed): nothing is left to age."""
         now = self.now()
@@ -235,11 +259,15 @@ class Population(ext.Extractor):
         return best
 
     def _age(self, now):
-        """Visibility and disappearance from the time since each person was seen; the ids that left."""
+        """Visibility and disappearance from the time since each person was seen; the ids that left.
+        A person whose last position the camera sees empty is forgotten after
+        TimeBeforeVisiblePersonDisappears, anyone else after TimeBeforePersonDisappears, as on a NAO
+        (2.1, Dec 4, 2026: the "visible" of the setting is the person's place, not the person)."""
         left = []
         for pid, person in list(self.people.items()):
             unseen = now - person.last_seen
-            if unseen > self.get("TimeBeforePersonDisappears"):
+            delay = "TimeBeforeVisiblePersonDisappears" if person.spot_empty else "TimeBeforePersonDisappears"
+            if unseen > self.get(delay):
                 del self.people[pid]
                 self._remove_person(pid)
                 left.append(pid)

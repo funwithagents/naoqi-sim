@@ -235,31 +235,49 @@ def test_a_person_walking_in_keeps_their_id_however_few_the_detections():
     assert m.data["PeoplePerception/PeopleList"] == [1, 2, 3]
 
 
-def test_a_person_turns_invisible_then_leaves_after_the_two_delays():
+def turned(yaw):
+    """The three transforms with the head turned `yaw` to the left."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return {
+        f: [c, -s, 0, m[3], s, c, 0, m[7], 0, 0, 1, m[11], 0, 0, 0, 1]
+        for f, m in TRANSFORMS.items()
+    }
+
+
+def test_a_person_missed_by_a_detection_is_out_of_view_at_once():
+    """A NAO 2.1 takes a person out of VisiblePeopleList at the next detection without their face."""
     rig = Rig()
-    rig.see([face()])
-    rig.see([], dt=1.5)
+    rig.see([face(alpha=0.0), face(alpha=0.4, track_id=1)])
+    rig.see([face(alpha=0.0)])  # the second face gone, 0.2 s later
     m = rig.memory
-    assert (
-        m.data["PeoplePerception/VisiblePeopleList"] == [1]
-        and m.person(1, "IsVisible") is True
-    )
-    rig.see([], dt=0.6)  # 2.1 s unseen: past TimeBeforeVisiblePersonDisappears
-    assert m.data["PeoplePerception/VisiblePeopleList"] == [] and m.data[
-        "PeoplePerception/NonVisiblePeopleList"
-    ] == [1]
-    assert m.person(1, "IsVisible") is False and m.person(
-        1, "NotSeenSince"
-    ) == pytest.approx(2.1)
-    assert m.data["PeoplePerception/PeopleList"] == [1]
-    assert (
-        m.events("PeoplePerception/PopulationUpdated")[-1][1][1] == []
-    )  # nobody visible
-    rig.see([], dt=8.0)  # 10.1 s: past TimeBeforePersonDisappears
-    assert (
-        m.data["PeoplePerception/PeopleList"] == []
-        and m.data["PeoplePerception/NonVisiblePeopleList"] == []
-    )
+    assert m.data["PeoplePerception/VisiblePeopleList"] == [1]
+    assert m.data["PeoplePerception/NonVisiblePeopleList"] == [2]
+    assert m.data["PeoplePerception/PeopleList"] == [1, 2]
+    assert m.person(2, "IsVisible") is False and m.person(2, "IsFaceDetected") is False
+    assert m.person(2, "NotSeenSince") == pytest.approx(0.2)
+    assert m.person(1, "IsVisible") is True
+    # PopulationUpdated lists the visible people only
+    assert [p[0] for p in m.events("PeoplePerception/PopulationUpdated")[-1][1][1]] == [
+        1
+    ]
+    # back the next detection: the same person, visible again
+    rig.see([face(alpha=0.0), face(alpha=0.4, track_id=1)])
+    assert m.data["PeoplePerception/VisiblePeopleList"] == [1, 2]
+    assert [v for _, v in m.events("PeoplePerception/JustArrived")] == [1, 2]
+
+
+def test_a_person_whose_place_the_camera_sees_empty_leaves_after_the_short_delay():
+    """A NAO 2.1 forgets a person who stepped away from where it sees after
+    TimeBeforeVisiblePersonDisappears (2 s): a despawned face prop is that case."""
+    rig = Rig()
+    rig.see([face(alpha=0.3)])
+    rig.see([], dt=1.9)
+    m = rig.memory
+    assert m.data["PeoplePerception/NonVisiblePeopleList"] == [1]
+    assert m.events("PeoplePerception/JustLeft") == []
+    rig.see([], dt=0.2)  # 2.1 s unseen
+    assert m.data["PeoplePerception/PeopleList"] == []
+    assert m.data["PeoplePerception/NonVisiblePeopleList"] == []
     assert m.events("PeoplePerception/JustLeft") == [("PeoplePerception/JustLeft", 1)]
     assert not [k for k in m.data if k.startswith("PeoplePerception/Person/")]
     assert ("justLeft", 1) in rig.signals
@@ -267,16 +285,74 @@ def test_a_person_turns_invisible_then_leaves_after_the_two_delays():
     assert m.data["PeoplePerception/PeopleList"] == [2]  # ids are never reused
 
 
+def test_a_person_whose_place_the_camera_does_not_see_leaves_after_the_long_delay():
+    """With the head turned away, nothing says the person has gone: they are forgotten after
+    TimeBeforePersonDisappears (10 s); the head turning back to their empty place, they are
+    forgotten then."""
+    rig = Rig()
+    rig.see([face(alpha=0.0)])
+    m = rig.memory
+
+    def look(yaw, dt):
+        rig.t += dt
+        rig.population.on_detection(
+            fc.Detection([], [int(rig.t), 0], 0, [0.0] * 6, [0.0] * 6, turned(yaw))
+        )
+
+    look(1.2, 0.2)  # the head 1.2 rad to the left: the place is out of a 61° view
+    assert m.data["PeoplePerception/NonVisiblePeopleList"] == [1]
+    look(1.2, 5.0)  # 5.2 s unseen
+    assert m.data["PeoplePerception/PeopleList"] == [1]
+    look(1.2, 5.0)  # 10.2 s
+    assert m.data["PeoplePerception/PeopleList"] == []
+    assert m.events("PeoplePerception/JustLeft") == [("PeoplePerception/JustLeft", 1)]
+    # someone new, the head turned away for 3 s, then back to their empty place
+    rig.see([face(alpha=0.0)])
+    look(-1.2, 3.0)
+    assert m.data["PeoplePerception/PeopleList"] == [2]
+    look(0.1, 0.2)  # in view again, nobody there: past the 2 s already
+    assert m.data["PeoplePerception/PeopleList"] == []
+    assert [v for _, v in m.events("PeoplePerception/JustLeft")] == [1, 2]
+
+
+def test_the_field_of_view_is_the_detection_s_camera():
+    rig = Rig()
+    rig.see([face(alpha=0.0)])
+    rig.t += 0.2
+    # the head 0.4 rad away: in a NAO's 61° view, not in a 40° one
+    narrow = fc.Detection(
+        [], [int(rig.t), 0], 0, [0.0] * 6, [0.0] * 6, turned(0.4), fov=(0.7, 0.5)
+    )
+    rig.population.on_detection(narrow)
+    rig.t += 2.0
+    rig.population.on_detection(narrow)
+    assert rig.memory.data["PeoplePerception/PeopleList"] == [1]
+    rig.t += 0.2
+    # the same head, a NAO's 61° view: in view, nobody there
+    rig.population.on_detection(
+        fc.Detection([], [int(rig.t), 0], 0, [0.0] * 6, [0.0] * 6, turned(0.4))
+    )
+    assert rig.memory.data["PeoplePerception/PeopleList"] == []
+
+
 def test_the_delays_and_the_range_are_settings():
     rig = Rig()
     p = rig.population
-    p.set("TimeBeforeVisiblePersonDisappears", 0.1)
-    p.set("TimeBeforePersonDisappears", 0.3)
+    p.set("TimeBeforeVisiblePersonDisappears", 0.3)
     rig.see([face()])
     rig.see([], dt=0.2)
     assert rig.memory.data["PeoplePerception/NonVisiblePeopleList"] == [1]
-    rig.see([], dt=0.2)
+    rig.see([], dt=0.2)  # 0.4 s, their place in view
     assert rig.memory.data["PeoplePerception/PeopleList"] == []
+    p.set(
+        "TimeBeforePersonDisappears", 0.3
+    )  # the paused module's delay: nobody seen gone
+    rig.see([face(alpha=0.2)])
+    p.pause(True)
+    rig.t += 0.4
+    p.on_idle()
+    assert rig.memory.data["PeoplePerception/PeopleList"] == []
+    p.pause(False)
     rig.see([face(distance=4.0)])  # beyond the default 3.5 m: not a person
     assert rig.memory.data["PeoplePerception/PeopleList"] == []
     p.set_maximum_detection_range(5.0)
@@ -285,7 +361,7 @@ def test_the_delays_and_the_range_are_settings():
     ]
     assert ("maximumDetectionRangeChanged", 5.0) in rig.signals
     rig.see([face(distance=4.0)])
-    assert rig.memory.data["PeoplePerception/PeopleList"] == [2]
+    assert rig.memory.data["PeoplePerception/PeopleList"] == [3]
 
 
 def test_reset_population_forgets_everyone_and_face_detection_off_sees_nobody():
@@ -399,8 +475,9 @@ def test_the_last_subscriber_leaving_clears_the_population_as_a_nao_does():
 
 
 def test_paused_the_timers_still_run():
-    """Paused, no detection comes: the person turns invisible after 2 s and leaves after 10 s,
-    rather than staying "visible" forever (a paused NAO's behaviour is not measured)."""
+    """Paused, no detection comes: the person turns invisible after 2 s and, seen at the last
+    detection, leaves after 10 s, rather than staying "visible" forever (a paused NAO's behaviour
+    is not measured)."""
     rig = Rig()
     rig.see([face()])
     rig.population.pause(True)
