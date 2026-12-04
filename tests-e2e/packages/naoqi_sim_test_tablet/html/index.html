@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta name="viewport" content="width=1280, user-scalable=no"></head>
+<body style="margin:0; background:#225">
+<!-- the whole screen is the button: a touch anywhere starts -->
+<button id="go" style="position:absolute; left:0; top:0; width:100%; height:100%;
+  font-size:80px; color:#fff; background:#225; border:0">Touch to start</button>
+<script>
+document.getElementById('go').addEventListener('click', function () {
+  this.textContent = 'Started';
+  ALTabletBinding.raiseEvent('go');
+});
+</script>
+</body></html>
