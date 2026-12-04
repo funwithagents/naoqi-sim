@@ -744,6 +744,48 @@ class ControlsSettings(_Loaders):
         )
 
 
+# The ports a tablet's viewer cannot take: NAOqi's, the audio output's, the host link's, a Pepper's
+# web server's and the tablet's DevTools port (specs/services/tablet.md, "On the host")
+TABLET_DEVTOOLS_PORT = 9567
+_TABLET_TAKEN_PORTS = {
+    9559: "NAOqi",
+    9562: "the audio output",
+    9563: "the host link",
+    9566: "the web server",
+    TABLET_DEVTOOLS_PORT: "the tablet's DevTools",
+}
+
+
+@dataclass(frozen=True)
+class TabletSettings(_Loaders):
+    """A Pepper's tablet and its viewer (specs/services/tablet.md, "On the host"). `enabled`
+    left out is the robot's: a Pepper has its tablet, a NAO none; `false` on a Pepper is its
+    tablet unplugged."""
+
+    enabled: bool | None = None
+    port: int = 9565  # the viewer's, on 127.0.0.1 only
+    open: bool = False  # open the viewer in the default browser once the robot is ready
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.port <= 65535:
+            raise ConfigError(
+                f"must be a port, 1 to 65535, got {self.port}", key="port"
+            )
+        if self.port in _TABLET_TAKEN_PORTS:
+            raise ConfigError(
+                f"{self.port} is {_TABLET_TAKEN_PORTS[self.port]}'s port", key="port"
+            )
+
+    @classmethod
+    def parse(cls, data: Any, path: str) -> Self:
+        return _parse_block(
+            cls,
+            data,
+            path,
+            {"enabled": _as_optional_bool, "port": _as_int, "open": _as_bool},
+        )
+
+
 @dataclass(frozen=True)
 class NaoqiSimConfig(_Loaders):
     """A simulated robot: its NAOqi, which robot it is, how it is set up, its engines, its host
@@ -761,6 +803,7 @@ class NaoqiSimConfig(_Loaders):
         default_factory=SpeechRecognitionSettings
     )
     controls: ControlsSettings = field(default_factory=ControlsSettings)
+    tablet: TabletSettings = field(default_factory=TabletSettings)
 
     def __post_init__(self) -> None:
         try:
@@ -784,6 +827,19 @@ class NaoqiSimConfig(_Loaders):
                 f"a {robot.type} has no {self.setup.posture!r} posture; it has: "
                 + ", ".join(map(repr, postures)),
                 key="setup.posture",
+            )
+        has_tablet = robot.type == "pepper"
+        if self.tablet.enabled is None:
+            object.__setattr__(self, "tablet", replace(self.tablet, enabled=has_tablet))
+        elif self.tablet.enabled and not has_tablet:
+            raise ConfigError(f"a {robot.type} has no tablet", key="tablet.enabled")
+        if (
+            self.tablet.enabled
+            and self.controls.enabled
+            and self.tablet.port == self.controls.port
+        ):
+            raise ConfigError(
+                f"{self.tablet.port} is the controls' port too", key="tablet.port"
             )
         if "life" in without and self.setup.life_on:
             raise ConfigError(f"Autonomous Life {not_yet}", key="setup.life_on")
@@ -815,6 +871,7 @@ class NaoqiSimConfig(_Loaders):
                     d, "speech_recognition"
                 ),
                 "controls": lambda d: ControlsSettings.parse(d, "controls"),
+                "tablet": lambda d: TabletSettings.parse(d, "tablet"),
             },
         )
 

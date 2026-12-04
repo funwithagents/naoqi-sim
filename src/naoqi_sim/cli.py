@@ -31,6 +31,8 @@ _ROBOT_OPTIONS = {
     "webcam": "--webcam",
     "mic": "--mic",
     "controls": "--controls",
+    "tablet": "--tablet",
+    "no_tablet": "--no-tablet",
 }
 
 
@@ -83,6 +85,17 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
         action="store_true",
         help="serve the controls page and open it in your browser",
     )
+    tablet = described.add_mutually_exclusive_group()
+    tablet.add_argument(
+        "--tablet",
+        action="store_true",
+        help="open a Pepper's tablet in your browser (its tablet runs either way)",
+    )
+    tablet.add_argument(
+        "--no-tablet",
+        action="store_true",
+        help="a Pepper with its tablet unplugged: no tablet container, no ALTabletService",
+    )
     described.add_argument(
         "--config",
         type=Path,
@@ -127,6 +140,10 @@ def _config(ap: argparse.ArgumentParser, a: argparse.Namespace) -> NaoqiSimConfi
         data["audio_input"] = {"source": "mic"}
     if a.controls:
         data["controls"] = {"enabled": True, "open": True}
+    if a.tablet:
+        data["tablet"] = {"enabled": True, "open": True}
+    if a.no_tablet:
+        data["tablet"] = {"enabled": False}
     return NaoqiSimConfig.from_dict(data)
 
 
