@@ -1,11 +1,17 @@
 ---
-code: []
-tests: []
+code:
+  - docker/naoqi/Dockerfile.naoqi-2.5
+  - docker/naoqi/entrypoint-2.5.sh
+  - docker/compose.yaml
+  - src/naoqi_sim/suite.py
+tests:
+  - tests/test_entrypoint.py
+  - tests/test_suite.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen
 
-**Status:** Draft
+**Status:** Stable
 
 ## Purpose
 
@@ -36,7 +42,7 @@ An application runs unchanged, and its content shows and behaves as on a robot. 
 
 ## Decided
 
-The design is settled. What is still to see on a real Pepper 2.5.10.7 (from Dec 7, 2026) is detail within it: timings, what the screens look like, the binding's extras. Those details are listed in the open questions.
+The design is settled (Stable, Dec 4, 2026). What is still to see on a real Pepper 2.5.10.7 (from Dec 7, 2026) is detail within it: timings, what the screens look like, the binding's extras. Those details are listed in the open questions, and the implementation adjusts to them.
 
 ### What a Pepper has, and what the desktop suite lacks
 
@@ -145,7 +151,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 
 | On a Pepper | On the sim | How close |
 | --- | --- | --- |
-| The tablet app's `ALTabletService` (Java, on Android) | `ALTabletService`, a Python 2.7 qi service in the 2.5 container, with the app's whole API | Same object: every member, signature and return type above |
+| The tablet app's `ALTabletService` (Java, on Android) | `ALTabletService`, a C++ front in the 2.5 container's `naoqi-service` over a Python 2.7 core, with the app's whole API | Same members, signatures and return types; plus the `ALModule` generics every NAOqi module has |
 | The tablet's web view (Crosswalk, a 2015 Chromium) | A headless current Chromium in a `tablet` container, laying pages out on the same 1707×1067 viewport | Same pages, same URLs, same binding; a newer engine (see "Known differences") |
 | `ALTabletBinding` | Defined in every page before its own scripts | `raiseEvent`, plus whatever open question 3 finds |
 | The bubbles, the dialogs, the alert, the image and video views | Our own drawing of each, with no Aldebaran artwork, one look per `_setOpenGLState` state | Same states and transitions; another look |
@@ -185,7 +191,10 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 
 ### `ALTabletService` and `_NaoqiSimTablet`, added on 2.5
 
-- **A Python 2.7 qi service**, loaded from the autoload like our other added modules on 2.5 ([service-replacement.md](../container/service-replacement.md)). Nothing stops it by task id, so it needs no C++ front.
+- **A C++ front over a Python core**, as `ALTextToSpeech`'s ([service-replacement.md](../container/service-replacement.md), "Task ids, `wait` and `stop(id)`: a C++ front"). A Python `ALModule`, what 2.5 loads our Python modules as, cannot declare qi signals, and a Python module's own `qi.Session` would serve the service on a port of its own, which a host reaching only published ports cannot use ([container.md](../container/container.md), "Network layout"). A C++ `ALModule` in `naoqi-service` is served on 9559 with the built-ins and can declare signals: the speech front's `languageTTS` and `_started` are served so on 2.5.
+  - **The front, `ALTabletService`** (`naoqi_sim_tablet_front`, in the autoload with the other fronts), declares its members from one table, the tablet app's signatures (`naoqi_sim_tablet_api.txt`, beside the modules): each method, overloads included, with its exact parameter and return signature through the module's `qi::DynamicObjectBuilder` (`xAdvertiseMethod`), each signal likewise (`xAdvertiseSignal`). Each method is passed to the core as its name and arguments, and its answer converted to the declared return type. A signal is fired on the module's own object (`asObject().metaPost`) when the core asks, through one hidden method of the front.
+  - **The core, `_NaoqiSimTablet`**, a hidden Python `ALModule` loaded by the loader as our other modules: the tablet's state, the answers, the link to the tablet, the ALMemory events.
+  - **The table is the contract.** The same file drives the front's declarations and the core's coverage test: a member missing from the core fails the fast tier.
 - **The whole contract above**:
   - every member with the robot's signatures and return types;
   - the deprecated members answering as a robot's do;
@@ -209,7 +218,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 - **The idle screen and the language.**
   - `_setOpenGLState` and `resetTablet` change the idle screen.
   - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does.
-- **The tablet's side is a separate hidden service**, `_NaoqiSimTablet`, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
+- **The core holds the tablet's side**, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
 - **With no tablet connected** (its container not started yet, or restarting), `ALTabletService` answers from its state. The calls that need the tablet answer as a robot's tablet that does not respond (open question 1).
 
 ### `_ALAutonomousTablet` and Life's transitions
@@ -372,7 +381,7 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 
 ## Open questions
 
-To read on the real Pepper 2.5.10.7 (from Dec 7, 2026). Each is a detail within the design, not a change to it:
+Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10.7 (from Dec 7, 2026) or to decide when its step comes, not a change to the design:
 
 1. **The answers and their timing**:
    - whether `loadUrl`, `showWebview(url)`, `showImage` and `playVideo` wait for the content, and how long for a URL that does not answer;
