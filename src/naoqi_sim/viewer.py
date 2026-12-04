@@ -152,7 +152,11 @@ class SimWorld:
     def __init__(self, config: Any):
         from naoqi_viewer import NaoqiViewer
 
-        self._viewer = NaoqiViewer(config)
+        self._viewer = NaoqiViewer(config, on_event=self._on_event)
+        self._touch: Callable[[str], None] | None = (
+            None  # the touch input's, while it runs
+        )
+        self._touch_lock = threading.Lock()
         self._closing = False
         self._watcher: threading.Thread | None = None
         self._session: Any = None  # for the robot's frame, opened at its first use
@@ -170,6 +174,23 @@ class SimWorld:
             target=self._watch, name="naoqi-sim-viewer-watch", daemon=True
         )
         self._watcher.start()
+
+    def set_touch(self, handler: Callable[[str], None] | None) -> None:
+        """Who taps the sensor a double-click in the window touched (touch-input.md, "The sim
+        window"); None drops the window's touches."""
+        with self._touch_lock:
+            self._touch = handler
+
+    def _on_event(self, event: Any) -> None:
+        """naoqi-viewer's events, on its own thread."""
+        from naoqi_viewer import TouchEvent
+
+        with self._touch_lock:
+            handler = self._touch
+        if isinstance(event, TouchEvent) and handler is not None:
+            handler(event.sensor)
+        else:
+            log.debug("sim window event dropped: %s", event)
 
     def _watch(self) -> None:
         self._viewer.wait()

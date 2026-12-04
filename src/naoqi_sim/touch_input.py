@@ -4,12 +4,13 @@ hands and base (specs/host/touch-input.md).
 An ordinary qi client: a press writes 1.0 into the sensor's value key in ALMemory, a release 0.0,
 and the robot's own `ALTouch` raises the sensor's event and `TouchChanged` from it, as it does from
 a NAO's sensors. The device holds one set of pressed sensors shared by its holders (the Python
-API, the controls page): a sensor stays pressed while at least one of them holds it.
+API, the controls page, the sim window): a sensor stays pressed while at least one of them holds it.
 """
 
 import asyncio
 import logging
 import threading
+import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -145,6 +146,64 @@ class TouchInput:
 
     def _write(self, sensor: str, value: float) -> None:
         self._memory.insertData(key(sensor), value)
+
+
+class WindowTouch:
+    """The sim window's hands on the touch input (holder `window`): a double-click on a sensor in
+    naoqi-viewer's window taps it (touch-input.md, "The sim window")."""
+
+    HOLDER = "window"
+
+    def __init__(self, device: TouchInput, tap_s: float = TAP_S):
+        self._device = device
+        self._tap_s = tap_s
+        self._lock = threading.Lock()
+        self._until: dict[str, float] = {}  # sensor -> when its tap ends
+        self._timers: set[threading.Timer] = set()
+        self._closed = False
+
+    def touch(self, sensor: str) -> None:
+        """Tap `sensor`: press it now, release it `tap_s` later; a touch of a sensor already
+        tapped makes its tap end `tap_s` after this one."""
+        if sensor not in self._device.sensors:
+            log.debug(
+                "the sim window touched %s, which this robot's ALTouch does not list: ignored",
+                sensor,
+            )
+            return
+        with self._lock:
+            if self._closed:
+                return
+            try:
+                self._device.press(self.HOLDER, [sensor])
+            except RuntimeError:  # the touch input is stopping
+                return
+            self._until[sensor] = time.monotonic() + self._tap_s
+            timer = threading.Timer(self._tap_s, self._end_tap, args=(sensor,))
+            timer.daemon = True
+            self._timers.add(timer)
+            timer.start()
+
+    def close(self) -> None:
+        """Stop tapping: cancel the pending releases (the touch input's stop releases them)."""
+        with self._lock:
+            self._closed = True
+            for timer in self._timers:
+                timer.cancel()
+            self._timers.clear()
+            self._until.clear()
+
+    def _end_tap(self, sensor: str) -> None:
+        with self._lock:
+            self._timers = {t for t in self._timers if t.is_alive()}
+            until = self._until.get(sensor)
+            if self._closed or until is None or time.monotonic() < until:
+                return  # closed, or a newer touch's timer ends the tap
+            del self._until[sensor]
+            try:
+                self._device.release(self.HOLDER, [sensor])
+            except RuntimeError:
+                pass  # the touch input stopped: it released everything
 
 
 class Touch:

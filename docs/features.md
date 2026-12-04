@@ -47,7 +47,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, ha
 
 | | |
 |---|---|
-| **Touch sensors** | A NAO's 13 head, hand and foot sensors, or a Pepper's 8 head, hand and bumper sensors, pressed from the controls page, from Python or over HTTP; `ALTouch` and the touch events follow |
+| **Touch sensors** | A NAO's 13 head, hand and foot sensors, or a Pepper's 8 head, hand and bumper sensors, pressed from the controls page, from Python or over HTTP, or tapped with a double-click on the sensor in the sim window; `ALTouch` and the touch events follow |
 | **The controls page** | A web page on `127.0.0.1` to wake the robot up or rest it, set its stiffness and posture, switch Life on and off, touch its sensors, cover a camera, stop the running activity; mute your microphone or your loudspeakers |
 
 ## The window

@@ -13,6 +13,7 @@ from naoqi_sim.touch_input import (
     SENSORS,
     Touch,
     TouchInput,
+    WindowTouch,
     resolve,
 )
 
@@ -193,3 +194,72 @@ def test_a_robot_refuses_a_sensor_it_does_not_have(pepper, device, memory):
     with pytest.raises(ValueError, match="unknown touch sensor 'Bumper/Back'"):
         device.press("api", ["Bumper/Back"])
     assert memory.values() == []
+
+
+FRONT = "Device/SubDeviceList/Head/Touch/Front/Sensor/Value"
+
+
+def wait_until(condition, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.005)
+
+
+def test_a_window_touch_taps_the_sensor(device, memory):
+    window = WindowTouch(device, tap_s=0.1)
+    window.touch("Head/Touch/Front")
+    assert device.held("window") == ["Head/Touch/Front"]
+    wait_until(lambda: device.pressed() == [])
+    (_, pressed, at_press), (_, released, at_release) = memory.writes
+    assert (pressed, released) == (1.0, 0.0)
+    assert at_release - at_press >= 0.1
+
+
+def test_a_second_window_touch_extends_the_tap(device, memory):
+    window = WindowTouch(device, tap_s=0.15)
+    window.touch("Head/Touch/Front")
+    time.sleep(0.1)
+    window.touch("Head/Touch/Front")  # still pressed: no second 1.0
+    time.sleep(0.1)  # past the first tap's end
+    assert device.pressed() == ["Head/Touch/Front"]
+    wait_until(lambda: device.pressed() == [])
+    assert memory.values() == [(FRONT, 1.0), (FRONT, 0.0)]
+
+
+def test_a_window_touch_keeps_what_another_holder_presses(device, memory):
+    device.press("controls", ["Head/Touch/Front"])
+    window = WindowTouch(device, tap_s=0.05)
+    window.touch("Head/Touch/Front")
+    time.sleep(0.15)
+    assert device.pressed() == ["Head/Touch/Front"]  # the controls still hold it
+    assert memory.values() == [(FRONT, 1.0)]
+
+
+def test_the_window_touch_ignores_the_chest_button(device, memory):
+    WindowTouch(device).touch("ChestBoard/Button")
+    assert memory.writes == []
+
+
+def test_a_closed_window_touch_taps_nothing_and_the_stop_releases(memory):
+    device = TouchInput(connect=lambda: memory)
+    device.start()
+    window = WindowTouch(device, tap_s=10)
+    window.touch("RFoot/Bumper/Left")
+    window.close()
+    window.touch("Head/Touch/Front")  # closed: nothing
+    device.stop()  # the pending tap is released with the rest
+    assert memory.values() == [
+        (KEY.format("RFoot/Bumper/Left"), 1.0),
+        (KEY.format("RFoot/Bumper/Left"), 0.0),
+    ]
+    WindowTouch(device).touch("Head/Touch/Front")  # a stopped device: dropped, no error
+
+
+def test_a_window_touch_on_a_pepper_taps_a_bumper_by_its_name(pepper, memory):
+    window = WindowTouch(pepper, tap_s=0.05)
+    window.touch("Bumper/FrontLeft")
+    window.touch("LHand/Touch/Left")  # a NAO's sensor: not on a Pepper, dropped
+    wait_until(lambda: len(memory.writes) == 2)
+    bumper = "Device/SubDeviceList/Platform/FrontLeft/Bumper/Sensor/Value"
+    assert memory.values() == [(bumper, 1.0), (bumper, 0.0)]
