@@ -17,10 +17,10 @@ def rest_at_the_end(nao):
 
 
 def test_the_lying_entries_were_erased_at_boot(nao):
-    kept = {"2.1": 57, "2.8": 90}[nao.version.name]
+    kept = {"2.1": 58, "2.8": 91}[nao.version.name]
     assert (
         nao.service("ALMemory").getData("NaoqiSim/PostureLibrary")
-        == f"erased 78, kept {kept}"
+        == f"erased 77, kept {kept}"
     )
     assert nao.service("ALRobotPosture")._getLibrarySize() == kept
 

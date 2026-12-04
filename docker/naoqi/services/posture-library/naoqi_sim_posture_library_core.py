@@ -19,6 +19,10 @@ UPRIGHT = frozenset(["Standing", "Sitting", "SittingOnChair", "Crouching"])
 ROOT_END = "</boost_serialization>"
 FILE = "naoqi_sim_postures.xml"  # our library, written beside the suite's
 SUITE_FILE = "postures_naoh25.xml"  # a NAO's (every robot naoqi-sim runs has a NAO H25's body)
+# The entry NAOqi asks for by its id at each sit-down, whatever the library holds: the first of the
+# left side. Left out, both versions log that it is not in the library, and 2.1's naoqi-bin then
+# aborts two sit-downs in three (free(): invalid size; measured Dec 4, 2026). Kept, as it is.
+ASKED_BY_NAOQI = frozenset([21007])
 
 
 class LibraryError(Exception):
@@ -106,7 +110,8 @@ def to_erase(entries):
         for a in named:
             if a != b and a in to_b:
                 on_a_route.update(_route(entries, a, to_b))
-    return sorted(i for i, e in entries.items() if e.family not in UPRIGHT and i not in on_a_route)
+    return sorted(i for i, e in entries.items()
+                  if e.family not in UPRIGHT and i not in on_a_route and i not in ASKED_BY_NAOQI)
 
 
 def _typed(root):
