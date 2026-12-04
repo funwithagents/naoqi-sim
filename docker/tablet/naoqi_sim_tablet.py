@@ -205,11 +205,15 @@ class Tablet:
         self.cdp: Any = None
         self.ready = asyncio.Event()
         self.loading = False
+        self.resync = False
 
     # --- what the head sends ---
 
     async def on_connect(self, connected: bool) -> None:
         self.connected = connected
+        self.resync = (
+            connected  # the head's first state: the page it names is loaded again
+        )
 
     async def report(self, header: dict) -> None:
         await self.link.send(header)
@@ -256,13 +260,16 @@ class Tablet:
     async def apply(self, state: dict) -> None:
         self.state = state
         await self.page.evaluate("(s) => window.shell.apply(s)", state)
-        # a page the state names and the web view does not have (a tablet that reconnects)
+        # after a (re)connection only, the page the head's state names, if the web view has
+        # another: otherwise the head's own request loads it
+        resync, self.resync = self.resync, False
         url = state.get("url") or ""
         frame = self.webview()
         if (
-            url
+            resync
+            and url
             and frame is not None
-            and frame.url in ("", "about:blank")
+            and frame.url != url
             and not self.loading
         ):
             asyncio.ensure_future(self.load(url))
@@ -542,6 +549,8 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         the tablet's web view reports every page."""
         if frame.parent_frame != page.main_frame or tablet.loading:
             return
+        if frame.url.startswith(("chrome-error://", "about:")):
+            return  # Chromium's error page after a failed load (reported as onLoadPageError)
 
         async def follow() -> None:
             await tablet.report({"type": "page", "event": "started"})
