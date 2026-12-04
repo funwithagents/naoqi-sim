@@ -59,3 +59,12 @@ A posture the robot does not have is refused too: `setup.posture: a pepper has n
 | Head cameras' field of view | 60.97° × 47.64° | 57.2° × 44.3° | as the V5 |
 | In the window | Aldebaran's NAO meshes after `naoqi-sim fetch-meshes`, simple shapes otherwise | Simple shapes: Aldebaran's Pepper meshes are not published for the viewer yet | as the V5 |
 | Colours (`robot.color`, the first is the default) | V4: orange, light-blue; V5: red, blue, orange | white | grey |
+
+### A Pepper's own
+
+| | |
+|---|---|
+| **Speech** | `ALAnimatedSpeech` with the 208 standing gestures of a Pepper's `animations` package |
+| **Cameras** | Top and bottom, fed from your webcam or rendered from the 3D scene at the Pepper's height. The depth camera gets no frames |
+| **Motion** | 17 joints and 3 wheels; `ALMotion.moveTo` moves the base, in the window too. Its `ALMotion` ignores `setStiffnesses` on the body, so the controls page's stiffness switch answers that it does not take it: use Wake up or Rest |
+| **Autonomous Life** | `solitary`: basic awareness follows a face it sees, the person counts in the engagement zones, and Life opens a user session on them. It does not go `interactive` by itself yet: on a real Pepper an application from its robot packages does that, and which one is not measured yet |

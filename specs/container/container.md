@@ -305,7 +305,7 @@ Result: **54 passed, 6 skipped** (the audio loopback, which has no virtual sound
 ## Open questions
 
 1. **Docker Desktop.** Everything was measured on OrbStack and Linux's Docker Engine; Docker Desktop on macOS, Linux and Windows is still to confirm. GitHub's Windows runner has no Docker Desktop, but runs Linux containers in WSL 2, and the live tier passed there once against them ("Linux containers on GitHub's Windows runner", above); Docker Desktop itself is what users run, and is still to run.
-2. **Starting the stack.** `naoqi-sim run` and `cleanup` ([cli.md](../runtime/cli.md)) are not built; today it is `docker compose` by hand (see [README.md](../../README.md)). `NaoqiSim.start()` waits on the container's health rather than on the log line ([api.md](../runtime/api.md)).
+2. ~~**Starting the stack.**~~ Built: `naoqi-sim run` and `cleanup` ([cli.md](../runtime/cli.md)); `NaoqiSim.start()` waits on the container's health rather than on the log line ([api.md](../runtime/api.md)).
 3. **2.1: services of robot packages on Docker Desktop.** A service a 2.1 package registers from its own process is reached from the host only where Docker routes the container's address ("Network layout"). Deferred: no 2.1 package in the image registers one, and a user's would need a relay on 9559, which 2.1's desktop suite does not have.
 4. **2.5: what a Pepper's NAOqi still lacks**, each measured Dec 3, 2026 with 2.1's full module set loaded (the eleven modules register), to design in its own spec:
    - ~~Life~~: built Dec 4, 2026 ([autonomous-life.md](autonomous-life.md), "2.5: a Pepper's Life"). It runs `solitary` and opens user sessions; what takes a real Pepper to `interactive` is that spec's open question.

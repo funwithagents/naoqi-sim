@@ -1,6 +1,12 @@
 # naoqi-sim
 
-naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper speaks, hears, recognises speech, moves, feels touch, sees faces and people through your webcam or in the 3D scene, shows in the window and runs Autonomous Life; it does not go to people by itself or stop an activity on a gesture yet ([what works on each version](docs/reference/versions-and-robots.md)).
+naoqi-sim is a simulated NAOqi robot on your computer, one of:
+
+- **NAOqi 2.1** (2.1.4.13): a NAO V5, or a NAO V4
+- **NAOqi 2.5** (2.5.10.7): a Pepper 1.8
+- **NAOqi 2.8** (2.8.7.4): a NAO V6
+
+It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. A Pepper has most of what a NAO has: [what works on each version](docs/reference/versions-and-robots.md).
 
 > [!IMPORTANT]
 > **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, Pepper, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.

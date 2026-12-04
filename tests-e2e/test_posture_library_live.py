@@ -6,12 +6,15 @@ import threading
 import time
 
 import pytest
+from support import nao_only
 
 UPRIGHT = {"Standing", "Sitting", "SittingOnChair", "Crouching"}
 
 
 @pytest.fixture(scope="module", autouse=True)
 def rest_at_the_end(nao):
+    # not a "not yet": a Pepper's library has no lying entry, so naoqi-sim loads none of its own
+    nao_only(nao, "a Pepper's posture library has no lying entry to leave out")
     yield
     nao.service("ALMotion").rest()
 

@@ -19,6 +19,7 @@ Implements what `specs/host/viewer.md` ("The robot drawn is the config's", open 
 - `docs/` (features, the matrix, configuration, CLI, Python guide, getting started, troubleshooting, differences), `README.md`, `examples/configs/2.5.json` — the window and the render on 2.5
 - the specs above, `specs/_versions.md`, `specs/_overview.md`, `specs/_index.md`
 - the gaps a review of the specs and docs for NAO/Pepper symmetry found: stale lines, "both versions" rules that hold on every version, the Pepper in `touch-input.md`, the overview's tables
+- and the rest of that review: `autonomous-life.md` to `Implemented`; `naoqi-fidelity.md` governing 2.8's entrypoint; stale "planned" lines; a Pepper's own facts in one place (`versions-and-robots.md`), linked from the features page, getting started and the differences page; the posture library's skip on a Pepper a `nao_only`, not a "not yet"; the README's opening as a list of versions and robots
 
 ## Steps
 

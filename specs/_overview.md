@@ -35,7 +35,7 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | Override modules | Inside NAOqi (Python 2.7, plus one small native relay in C++ where a binary must be sent) | Replace or add NAOqi services in-process, so in-process callers (`ALAnimatedSpeech`, `ALDialog`, `ALBasicAwareness`) and host clients both reach them: `ALTextToSpeech`, `ALAudioDevice`, `ALAudioPlayer`, `ALFaceDetection`, `ALPeoplePerception` and the stubs of its dependents, the `NaoqiSim` status service | [service-replacement.md](container/service-replacement.md); one spec per service in [services/](services/) |
 | `tts` container | Docker, native architecture | Turns text, marker and pause items into audio with exact marker offsets (Piper, one voice per language, the installed languages' voices loaded at start) and streams it to the host | [tts-engine.md](container/tts-engine.md) |
 | `perception` container | Docker, native architecture | Finds faces in the frames the NAOqi container posts to it (OpenCV's YuNet) and answers boxes, landmarks and scores | [perception-engine.md](container/perception-engine.md) |
-| Host devices | Host (Python 3), owned by a running `NaoqiSim` | Audio output (plays the PCM it receives); audio, video and touch inputs planned | [devices.md](host/devices.md), one spec per device in [host/](host/) |
+| Host devices | Host (Python 3), owned by a running `NaoqiSim` | Audio output (plays the PCM it receives); audio, video and touch inputs | [devices.md](host/devices.md), one spec per device in [host/](host/) |
 | `NaoqiSim` object and config | Host (Python 3), in the caller's process | Built from a `NaoqiSimConfig`; `start()`/`stop()` run the containers, the host devices and the simulated world. Behind the CLI, the live tests and any Python program that runs a simulated NAO | [api.md](runtime/api.md), [config.md](runtime/config.md) |
 | Host link | Containers to host, one TCP port | Carries what qi cannot: microphone PCM into `ALAudioDevice`, its subscriptions out | [devices.md](host/devices.md), "The host link" |
 | Simulated world | Host, naoqi-viewer's own viewer process, started by `NaoqiViewer.launch()` | The robot's model (a NAO or a Pepper) posed from naoqi-sim's NAOqi in a scene, the window, head-camera renders | [viewer.md](host/viewer.md) |
@@ -50,7 +50,7 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | Concept | State |
 | --- | --- |
 | Container, 2.1 and 2.8 | Built and tested ([container.md](container/container.md)) |
-| A Pepper on 2.5 | Built and tested (Dec 3-4, 2026): boot, speech, sound, microphones, touch, perception from the webcam or the rendered cameras, the window and the props, speech recognition and the dialog, Life `solitary` with user sessions. Not yet: Life going `interactive` by itself, the stop gesture, the tablet ([container.md](container/container.md), open question 4) |
+| A Pepper on 2.5 | Built and tested (Dec 3-4, 2026): boot, speech, sound, microphones, touch, perception from the webcam or the rendered cameras, the window and the props, speech recognition and the dialog, Life `solitary` with user sessions. Two plans stay open for what needs a person or a real Pepper: its version name, a check by hand with a webcam. What it lacks yet: [_versions.md](_versions.md), "Not built yet" |
 | Service replacement mechanism | Built and tested, used by the speech path ([service-replacement.md](container/service-replacement.md)) |
 | `ALTextToSpeech` replacement | Built and tested on the three versions: a C++ front over the Python core, so the Say and Animated Say boxes and `ALAnimatedSpeech` stop a sentence as on a NAO ([speech.md](services/speech.md)) |
 | `tts` container | Built and tested ([tts-engine.md](container/tts-engine.md)) |
@@ -105,7 +105,7 @@ Details and measurements: [container.md](container/container.md) and [service-re
 
 Specified in [container.md](container/container.md), including the robot packages: the `animations` package (the `animations/Stand/Gestures/*` behaviours that `ALAnimatedSpeech` runs) is extracted from the public robot image and installed at boot as a system package; the user installs anything else (the sound set) as on a robot, and a volume per version keeps it. Each image also matches the modules a NAO of its version runs: on 2.1 the entrypoint launches the autonomous abilities the desktop suite ships without loading (`ALBasicAwareness`, `ALAutonomousMoves`, blinking, expressiveness), then Autonomous Life after them ("Matching a real NAOqi robot's modules").
 
-The **`NaoqiSim` status service** ([status-service.md](container/status-service.md)) is the identity of a naoqi-sim target: the desktop `naoqi-bin` has no `ALSystem`, so this is how a client learns that the target is naoqi-sim, the naoqi-sim and NAOqi versions, which host devices are attached (`NaoqiSim/Camera/Source`, `NaoqiSim/Audio/Source`, `none` until the devices are built; `NaoqiSim/Audio/Channels` comes with the audio input) and whether boot is complete (`NaoqiSim/Ready`). The Docker healthcheck calls it. naoqi-viewer already relies on it (service exists means `naoqi-sim`), so the name and the keys are a contract between the packages.
+The **`NaoqiSim` status service** ([status-service.md](container/status-service.md)) is the identity of a naoqi-sim target: the desktop `naoqi-bin` has no `ALSystem`, so this is how a client learns that the target is naoqi-sim, the naoqi-sim and NAOqi versions, which host devices are attached (`NaoqiSim/Camera/Source`, `NaoqiSim/Audio/Source`, `none` when no device feeds them; `NaoqiSim/Audio/Channels` comes with the audio input) and whether boot is complete (`NaoqiSim/Ready`). The Docker healthcheck calls it. naoqi-viewer already relies on it (service exists means `naoqi-sim`), so the name and the keys are a contract between the packages.
 
 ## Host services
 
@@ -129,7 +129,7 @@ Specified in [viewer.md](host/viewer.md). naoqi-viewer is a separate package (it
 - a window showing the robot posed from naoqi-sim's NAOqi in a scene (`empty` by default);
 - the head-camera renders the video input injects into `ALVideoDevice` (`source = "render"` on a camera of the `video_input` block), which close the loop: NAOqi moves the head, the viewer renders what that camera sees;
 - the props a test puts in the scene through `sim.props` ([props.md](host/props.md)): portrait faces for a client's detector to find, coloured objects for the camera to see, spawned, moved and hidden while the robot runs, in the scene's frame or the robot's;
-- the people a client publishes in ALMemory, drawn as markers in the window (`viewer.people_display`);
+- the people NAOqi lists in ALMemory (naoqi-sim's own `ALPeoplePerception`, or a client's), drawn as markers in the window (`viewer.people_display`);
 - later, clicks on the robot that the touch input turns into touches.
 
 The viewer process only reads NAOqi; everything NAOqi-specific stays in naoqi-sim. Without the extra, naoqi-sim runs with no window and no render camera, and every NAOqi API still works. The live tier and CI run it headless with the render camera from the start ([ci.md](testing/ci.md)).
@@ -245,7 +245,7 @@ The toolkit document numbers the milestones across the three packages; naoqi-sim
    - First a Pepper that boots, speaks, plays sounds and moves, headless (plan [202612031536](../plans/202612031536_pepper-2-5-boot-and-speech.md)). Exit: `naoqi-sim run --naoqi 2.5` is a Pepper to Choregraphe and to a script, and the live tier passes on it for what it has.
    - Then, each in its concept's spec: perception with the webcam, speech recognition and the dialog, Life `solitary` with a Pepper's built-ins (built Dec 4, 2026; the perception plan waits for its check by hand with a webcam: plans [202612040129](../plans/202612040129_pepper-2-5-perception.md), [202612040236](../plans/202612040236_pepper-2-5-speech-recognition.md), [202612040314](../plans/202612040314_pepper-2-5-life.md)).
    - Then the window, the rendered cameras and the props, once naoqi-viewer had a Pepper (built Dec 4, 2026: plan [202612041103](../plans/202612041103_pepper-in-the-window.md)).
-   - Still to do ([container.md](container/container.md), open questions 4 and 5): what takes a Pepper's Life to `interactive`, the stop gesture, a Pepper's robot packages, the tablet.
+   - Still to do: [_versions.md](_versions.md), "Not built yet", each with the open question that owns it.
 
 ## Open questions and risks
 

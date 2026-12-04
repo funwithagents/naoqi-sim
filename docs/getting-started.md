@@ -92,7 +92,7 @@ naoqi-sim fetch-and-build-images --naoqi 2.5
 naoqi-sim run --naoqi 2.5 --viewer --webcam --mic --controls
 ```
 
-The window shows the Pepper and the controls page its sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, recognises speech, moves its joints and its base, feels touch, and detects your face through the webcam. With Life on (`setup.life_on`, or the Life switch of the controls page), it follows your face, but does not start talking by itself yet. [reference/versions-and-robots.md](reference/versions-and-robots.md) has the list, against a NAO.
+The window shows the Pepper and the controls page its sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. What a Pepper does, against a NAO, is in [reference/versions-and-robots.md](reference/versions-and-robots.md).
 
 ## Next
 

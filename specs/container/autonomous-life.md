@@ -22,9 +22,9 @@ tests:
 
 # Autonomous Life and the main dialog
 
-**Status:** Stable
+**Status:** Implemented
 
-Decisions of Nov 25, 2026, on the surveys of Nov 20 and 21 (a real NAO 2.1 measured Nov 21). The boot state and the whole chain were measured on both sims on Nov 25, 2026; the open questions are deferrals. Built so far (Nov 25, 2026): the boot state on both versions, 2.1's `setState`, and a NAO's Life configuration on 2.8; the rest has no plan yet.
+Decisions of Nov 25, 2026, on the surveys of Nov 20 and 21 (a real NAO 2.1 measured Nov 21). The boot state and the whole chain were measured on both sims on Nov 25, 2026; the open questions are deferrals. Built: the boot state, 2.1's `setState` and a NAO's Life configuration on 2.8, with the whole scenario's live test (Nov 25, 2026); the launchpad's people keys ([launchpad-people.md](../services/launchpad-people.md)); a Pepper's Life on 2.5 (Dec 4, 2026, plan [202612040314](../../plans/202612040314_pepper-2-5-life.md)). What is left is the open questions'.
 
 ## Purpose
 
@@ -147,7 +147,7 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
 - **`setState("disabled")` crouches the robot after an animation too**: measured Dec 1, 2026, Life on, 40 s of gestures and the disable, four times on each version, the robot in `Crouch` each time. It depends on the posture family reading `Standing` through the gestures, which the posture library loaded at boot ensures ([posture-library.md](../services/posture-library.md)): with a lying family, Life takes the stiffness off without crouching. The scenario checks the posture.
 - The live tests that move joints wake the robot first.
 
-## Specs this changes when it is built
+## Specs it changed when it was built (Nov 25, 2026)
 
 [container.md](container.md) (entrypoint steps, the extracted file, `/usr/bin/python2` if needed), [naoqi-fidelity.md](naoqi-fidelity.md) (2.1's `setState` becomes patched; the launchpad lines corrected: the desktop builds hold the plugins' code and never start it; the boot posture), [speech-recognition.md](../services/speech-recognition.md) (open questions 2 and 3), [testing.md](../testing/testing.md) (the wake-up fixture), [_overview.md](../_overview.md).
 

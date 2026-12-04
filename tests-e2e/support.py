@@ -97,11 +97,10 @@ VERSIONS = {
 # The test modules that do not run on a version yet, each with what it needs that the version's
 # sim lacks: a Pepper on 2.5's Life does not go interactive by itself (specs/container/
 # autonomous-life.md, open question 9). A module leaves the table as its part is built.
-_NO_LIFE = "a Pepper's main dialog, the robot's own package, is not on NAOqi 2.5 yet"
 NOT_YET: dict[str, dict[str, str]] = {
     "2.5": {
-        "test_life_scenario_live": _NO_LIFE,
-        "test_posture_library_live": "a Pepper has no lying posture to leave out",
+        "test_life_scenario_live": "a Pepper's Life does not go interactive by itself yet "
+        "(autonomous-life.md, open question 9)",
     }
 }
 

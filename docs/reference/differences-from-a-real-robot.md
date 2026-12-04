@@ -44,7 +44,7 @@ What each version has, and what it does not have yet, is in [versions-and-robots
 
 ## A Pepper (NAOqi 2.5)
 
-The Pepper's missing parts (Life going `interactive`, the stop gesture, the tablet) are in [versions-and-robots.md](versions-and-robots.md). Where what it has differs from a real Pepper:
+What a Pepper does not have yet is in [versions-and-robots.md](versions-and-robots.md). Where what it has differs from a real Pepper:
 
 - **The depth camera gets no frames**; the top and bottom cameras take a webcam or the 3D scene.
 - **Drawn with simple shapes in the window**: Aldebaran's Pepper meshes are not published for it yet. The rendered cameras see those shapes, not a Pepper's own hands and tablet.

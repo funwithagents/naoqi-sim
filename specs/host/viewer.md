@@ -32,7 +32,7 @@ naoqi-viewer is a kinematic mirror, not a physics simulation: it reads joint ang
 | Head cameras | Renders RGB frames of `CameraTop`/`CameraBottom` on request, at the robot's current pose | Decides which camera, resolution and rate, converts, calls `putImage` ([video-input.md](video-input.md)) |
 | Model variant | Aldebaran's meshes if the user ran `naoqi-viewer fetch-meshes`, else the placeholder visuals | Passes `viewer.variant` through; the meshes never pass through naoqi-sim |
 | Props | Appends a pool of hidden faces and objects to every sim-mode scene; spawns, moves and hides them on request, the window and the camera renders agreeing (naoqi-viewer's `props.md`) | Exposes them as `sim.props` and manages NAOqi's frames: a pose relative to the robot converted to the scene's, through `ALMotion.getRobotPosition` ([props.md](props.md)) |
-| People markers | Reads `PeoplePerception/` from ALMemory and draws one marker per person in the window, never in a camera render (naoqi-viewer's `people.md`) | Passes `viewer.people_display` through; what writes the keys is a client's detector, not naoqi-sim |
+| People markers | Reads `PeoplePerception/` from ALMemory and draws one marker per person in the window, never in a camera render (naoqi-viewer's `people.md`) | Passes `viewer.people_display` through; the keys are written by naoqi-sim's own `ALPeoplePerception` ("Configuration", below), or by a client's |
 
 - The viewer process only reads NAOqi. Everything NAOqi-specific (colorspaces, subscriptions, `putImage`, touch events) stays in naoqi-sim, which keeps the viewer generic.
 
