@@ -55,7 +55,7 @@ Leaving `peopleperception` out of the autoload copy removes, on both versions, t
 
 ### In the live tier
 
-On 2.5 the props' tests run as on a NAO, in naoqi-viewer's Pepper scene (since Dec 4, 2026); a portrait put into the top camera with `putImage`, as a webcam's frames are, also becomes one visible person with `JustArrived`, at the portrait's yaw, and goes out of view when the frame is emptied.
+On 2.5 the props' tests run as on a NAO, in naoqi-viewer's Pepper scene (since Dec 4, 2026); a portrait put into the top camera with `putImage`, as a webcam's frames are, also becomes (measured Dec 4, 2026) one visible person with `JustArrived`, at the portrait's yaw, and goes out of view when the frame is emptied.
 
 With a face prop spawned in the robot's frame ([props.md](../host/props.md)): the population has one person within a second, `PositionInWorldFrame` within 0.25 m of the world position `spawn` returned, `JustArrived` once; the viewer's people display puts a marker on the portrait with no client; `despawn` makes the person invisible after 2 s and gives `JustLeft` after `TimeBeforePersonDisappears`; and awareness, started on either version, turns the head toward a face spawned at a yaw and ends with it near the top camera's axis: the closed loop the project was missing. On 2.8, Autonomous Life in `solitary` opens a user session on the tracked person.
 

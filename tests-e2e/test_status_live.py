@@ -12,9 +12,7 @@ def test_the_target_identifies_as_naoqi_sim(nao):
     assert naoqisim.getNaoqiVersion() == nao.version.naoqi_version
     assert memory.getData("NaoqiSim/Version") == built_with
     assert memory.getData("NaoqiSim/NaoqiVersion") == nao.version.naoqi_version
-    # the live tier's render camera; a Pepper's cameras get no frames yet
-    camera = "none" if nao.version.name == "2.5" else "render"
-    assert memory.getData("NaoqiSim/Camera/Source") == camera
+    assert memory.getData("NaoqiSim/Camera/Source") == "render"  # the live tier's
     assert (
         memory.getData("NaoqiSim/Audio/Source") == "fake"
     )  # the live tier's fake source

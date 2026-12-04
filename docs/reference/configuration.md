@@ -15,7 +15,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 ```json
 {
   "naoqi": { "version": "2.8", "ready_timeout_s": 240 },
-  "robot": { "type": "nao", "version": "v6", "name": "nao" },
+  "robot": { "type": "nao", "version": "v6", "color": "grey", "name": "nao" },
   "setup": {
     "available_languages": ["English", "French"],
     "language": "English",
@@ -43,7 +43,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 }
 ```
 
-That is a NAO V6 on NAOqi 2.8. A Pepper on NAOqi 2.5 has other defaults in `robot`, and refuses some fields for now: [On NAOqi 2.5](#on-naoqi-25).
+That is a NAO V6 on NAOqi 2.8. A Pepper on NAOqi 2.5 has other defaults in `robot`: [On NAOqi 2.5](#on-naoqi-25).
 
 A misspelt or unknown key, a wrong value or an impossible combination is refused when the file loads, with the key named: `setup.language: 'German' is not one of available_languages (English, French)`.
 
@@ -63,7 +63,7 @@ A misspelt or unknown key, a wrong value or an impossible combination is refused
 | `color` | A colour that robot came in: V4 `"orange"`, `"light-blue"`; V5 `"red"`, `"blue"`, `"orange"`; V6 `"grey"`; Pepper `"white"` | The robot's first: `"orange"`, `"red"`, `"grey"`, `"white"` | The colour of its shell, which the window paints it in |
 | `name` | 1 to 63 letters, digits or hyphens | `"nao"` | The robot's name, as its owner gives it: what it answers to and says it is called in its dialog |
 
-Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.5 a Pepper, 2.8 a NAO V6. Any other pair is refused. A Pepper's version name, `1.8`, is still to be confirmed on a real one. The robot chosen is the model NAOqi loads, and what its `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say, as on a robot. On NAOqi 2.1, a V4 and a V5 have the same joints, limits and cameras; NAOqi reports another version and slightly different masses. The window draws the same NAO for all three, and no Pepper yet. The colour is published as a NAO publishes its own, in `RobotConfig/Body/Color` and `RobotConfig/Head/Color` (`RedP185C` for red), and changes nothing else.
+Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.5 a Pepper, 2.8 a NAO V6. Any other pair is refused. A Pepper's version name, `1.8`, is still to be confirmed on a real one. The robot chosen is the model NAOqi loads, and what its `RobotConfig/Body/Type` and `RobotConfig/Body/Version` keys say, as on a robot. On NAOqi 2.1, a V4 and a V5 have the same joints, limits and cameras; NAOqi reports another version and slightly different masses. The window draws the same NAO for all three, and a Pepper for a Pepper. The colour is published as a NAO publishes its own, in `RobotConfig/Body/Color` and `RobotConfig/Head/Color` (`RedP185C` for red), and changes nothing else.
 
 ## `setup`: how the robot is set up
 
@@ -117,7 +117,7 @@ One block per head camera, `top` and `bottom`:
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam. No `"render"` on NAOqi 2.5 for now |
+| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam |
 | `fps` | 1 to 30 | `15` | Frames per second given to that camera |
 | `device` | 0 or more | `0` | Which webcam, for `"webcam"` |
 
@@ -127,9 +127,9 @@ One block per head camera, `top` and `bottom`:
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `headless` | `true`, `false` | `true` | No window, or the window. Only `true` on NAOqi 2.5 for now |
+| `headless` | `true`, `false` | `true` | No window, or the window |
 | `scene` | A scene name, or the path of a MuJoCo `.xml` file | `"empty"` | What surrounds the robot: `"empty"`, `"table"`, or a scene of yours, relative to the config file |
-| `variant` | `"auto"`, `"placeholder"`, `"aldebaran"` | `"auto"` | How the robot is drawn: with Aldebaran's meshes when installed, with simple shapes, or with the meshes or fail |
+| `variant` | `"auto"`, `"placeholder"`, `"aldebaran"` | `"auto"` | How the robot is drawn: with Aldebaran's meshes when installed, with simple shapes, or with the meshes or fail. A Pepper's meshes are not published yet: `"aldebaran"` fails on NAOqi 2.5 |
 | `cameras_display` | `true`, `false` | `false` | The robot's two camera images in the window |
 | `people_display` | `true`, `false` | `false` | The people the robot perceives, as markers in the window |
 
@@ -156,7 +156,7 @@ Turning one off spares its container on a machine that does not use it.
 
 `{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
 
-A Pepper on 2.5 is a first step: the window and the `"render"` camera source are refused when the file loads, with the key named and a reason ending in `not on NAOqi 2.5 yet` ([versions-and-robots.md](versions-and-robots.md#refused-when-a-config-loads) lists them, with what works on each version).
+The window and the `"render"` cameras show the Pepper, drawn with simple shapes until its meshes are published ([versions-and-robots.md](versions-and-robots.md) has what works on each version).
 
 `setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
 

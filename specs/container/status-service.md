@@ -33,7 +33,7 @@ It is also a contract with its clients: naoqi-viewer's pose source identifies a 
 
 ### The service
 
-The service is called `NaoqiSim`. It exists only on naoqi-sim: no real robot or plain desktop NAOqi has it. Its name is free on both versions, so it is registered directly (no built-in to remove), as the first entry of each entrypoint's `MODULES` ([container.md](container.md), "Entrypoint").
+The service is called `NaoqiSim`. It exists only on naoqi-sim: no real robot or plain desktop NAOqi has it. Its name is free on every version, so it is registered directly (no built-in to remove), as the first entry of each entrypoint's `MODULES` ([container.md](container.md), "Entrypoint").
 
 | Method | Returns | Meaning |
 | --- | --- | --- |

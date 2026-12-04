@@ -177,11 +177,17 @@ def _parser() -> argparse.ArgumentParser:
     _add_robot_options(config)
     meshes = commands.add_parser(
         "fetch-meshes",
-        help="install Aldebaran's NAO meshes for the sim window, after a license prompt",
-        description="Install Aldebaran's NAO meshes, so the sim window shows the real robot "
-        "instead of placeholder shapes. They are under CC BY-NC-ND 4.0 (non-commercial): "
-        "the license is shown and nothing is installed until you type `yes`. Optional, once "
-        "per machine; this is naoqi-viewer's own `fetch-meshes` (needs the `viewer` extra).",
+        help="install Aldebaran's robot meshes for the sim window, after a license prompt",
+        description="Install Aldebaran's meshes of each robot the sim window draws, so it shows "
+        "the real robot instead of placeholder shapes. They are under CC BY-NC-ND 4.0 "
+        "(non-commercial): nothing is installed until you have typed `yes` twice, once to the "
+        "explanation, once to the license. Optional, once per machine; this is naoqi-viewer's "
+        "own `fetch-meshes` (needs the `viewer` extra).",
+    )
+    meshes.add_argument(
+        "--robot",
+        choices=("nao", "pepper"),
+        help="only this robot's meshes (default: every robot's; needed with --archive)",
     )
     meshes.add_argument(
         "--archive",
@@ -267,6 +273,8 @@ def _fetch_meshes(a: argparse.Namespace) -> int:
             "(`naoqi-sim[viewer]`) first"
         ) from None
     argv = ["fetch-meshes"]
+    if a.robot:
+        argv += ["--robot", a.robot]
     if a.archive:
         argv += ["--archive", str(a.archive)]
     if a.force:

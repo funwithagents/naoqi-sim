@@ -2,7 +2,7 @@
 
 Your first simulated NAO: install naoqi-sim, build its images, run the robot, connect to it, stop it. Allow about half an hour, most of it the one-time image build.
 
-This page runs a NAO V6 on NAOqi 2.8, the robot with everything. A Pepper on NAOqi 2.5 follows the same steps with fewer options: see [A Pepper instead](#a-pepper-instead).
+This page runs a NAO V6 on NAOqi 2.8, the robot with everything. A Pepper on NAOqi 2.5 follows the same steps: see [A Pepper instead](#a-pepper-instead).
 
 ## 1. Check what you need
 
@@ -33,7 +33,7 @@ naoqi-sim downloads Aldebaran's desktop NAOqi, the robot's animations and the C+
 naoqi-sim fetch-meshes
 ```
 
-The window can draw the robot with Aldebaran's own meshes. They are under CC BY-NC-ND 4.0 (non-commercial): the command shows the license and installs them once you type `yes`. Without them the robot is drawn with simple shapes, and everything else works the same.
+The window can draw the robot with Aldebaran's own meshes. They are under CC BY-NC-ND 4.0 (non-commercial): the command explains what it installs, then shows the license, and installs them once you have typed `yes` to both. Without them the robot is drawn with simple shapes, and everything else works the same.
 
 ## 5. Run the robot
 
@@ -85,14 +85,14 @@ session.service("ALRobotPosture").goToPosture("Stand", 0.8)
 
 ## A Pepper instead
 
-NAOqi 2.5 runs a Pepper. For now it has no window, so skip step 4 and leave `--viewer` out:
+NAOqi 2.5 runs a Pepper. Its meshes are not published for the window yet, so step 4 changes nothing for it: the window draws it with simple shapes.
 
 ```bash
 naoqi-sim fetch-and-build-images --naoqi 2.5
-naoqi-sim run --naoqi 2.5 --webcam --mic --controls
+naoqi-sim run --naoqi 2.5 --viewer --webcam --mic --controls
 ```
 
-The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, recognises speech, moves its joints and its base, feels touch, and detects your face through the webcam. With Life on (`setup.life_on`, or the Life switch of the controls page), it follows your face, but does not start talking by itself yet. [reference/versions-and-robots.md](reference/versions-and-robots.md) has the list, against a NAO.
+The window shows the Pepper and the controls page its sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, recognises speech, moves its joints and its base, feels touch, and detects your face through the webcam. With Life on (`setup.life_on`, or the Life switch of the controls page), it follows your face, but does not start talking by itself yet. [reference/versions-and-robots.md](reference/versions-and-robots.md) has the list, against a NAO.
 
 ## Next
 

@@ -21,7 +21,7 @@ This overview is the map of the whole project and the authority for naoqi-sim. E
 | Host devices: loudspeaker, microphone or sounds played from code, webcam or rendered camera | A physics simulation driving NAOqi (no simulator interface exists for it) |
 | The simulated world (window, rendered head cameras), through naoqi-viewer's sim mode | ROS / ROS 2, Webots |
 | A capability probe that measures what a NAOqi target offers | Client libraries: they connect to naoqi-sim as to any NAO (one may also run a `NaoqiSim` itself through the [API](runtime/api.md); naoqi-sim never depends on a client) |
-|  | The NAO model, the meshes and the 3D rendering: naoqi-viewer owns them |
+|  | The robot models (a NAO, a Pepper), the meshes and the 3D rendering: naoqi-viewer owns them |
 |  | Movement detection, gaze, sitting and waving detection: no replacement of `ALMovementDetection`; the modules that depend on the built-in people perception are API-only stubs; clients that need more run their own on the camera and microphone streams |
 |  | Robot packages beyond the `animations` package (sound set, `dialog_*`, dances): the user, or a client, installs them as on a robot |
 
@@ -31,14 +31,14 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 
 | Part | Runs where | Role | Spec |
 | --- | --- | --- | --- |
-| NAOqi container | Docker, `linux/amd64` | `naoqi-bin` from the user's suite, one image per version, built locally; publishes 9559 only | [container.md](container/container.md) |
+| NAOqi container | Docker, `linux/amd64` | `naoqi-bin` from the user's suite (2.5: `naoqi-service`), one image per version, built locally; publishes 9559 only | [container.md](container/container.md) |
 | Override modules | Inside NAOqi (Python 2.7, plus one small native relay in C++ where a binary must be sent) | Replace or add NAOqi services in-process, so in-process callers (`ALAnimatedSpeech`, `ALDialog`, `ALBasicAwareness`) and host clients both reach them: `ALTextToSpeech`, `ALAudioDevice`, `ALAudioPlayer`, `ALFaceDetection`, `ALPeoplePerception` and the stubs of its dependents, the `NaoqiSim` status service | [service-replacement.md](container/service-replacement.md); one spec per service in [services/](services/) |
 | `tts` container | Docker, native architecture | Turns text, marker and pause items into audio with exact marker offsets (Piper, one voice per language, the installed languages' voices loaded at start) and streams it to the host | [tts-engine.md](container/tts-engine.md) |
 | `perception` container | Docker, native architecture | Finds faces in the frames the NAOqi container posts to it (OpenCV's YuNet) and answers boxes, landmarks and scores | [perception-engine.md](container/perception-engine.md) |
 | Host devices | Host (Python 3), owned by a running `NaoqiSim` | Audio output (plays the PCM it receives); audio, video and touch inputs planned | [devices.md](host/devices.md), one spec per device in [host/](host/) |
 | `NaoqiSim` object and config | Host (Python 3), in the caller's process | Built from a `NaoqiSimConfig`; `start()`/`stop()` run the containers, the host devices and the simulated world. Behind the CLI, the live tests and any Python program that runs a simulated NAO | [api.md](runtime/api.md), [config.md](runtime/config.md) |
 | Host link | Containers to host, one TCP port | Carries what qi cannot: microphone PCM into `ALAudioDevice`, its subscriptions out | [devices.md](host/devices.md), "The host link" |
-| Simulated world (planned) | Host, naoqi-viewer's own viewer process, started by `NaoqiViewer.launch()` | The NAO model posed from naoqi-sim's NAOqi in a scene, the window, head-camera renders | [viewer.md](host/viewer.md) |
+| Simulated world | Host, naoqi-viewer's own viewer process, started by `NaoqiViewer.launch()` | The robot's model (a NAO or a Pepper) posed from naoqi-sim's NAOqi in a scene, the window, head-camera renders | [viewer.md](host/viewer.md) |
 | `naoqi-sim` CLI | Host | `fetch-and-build-images` (built), `run`, `cleanup`, `status`, `logs`, over the `NaoqiSim` object | [cli.md](runtime/cli.md) |
 
 - Clients reach every NAOqi service, built-in or replaced, on `127.0.0.1:9559`, as on a NAO. On 2.8, the suite's own `qi-secure-gateway` serves that port and relays the service processes, as on a NAO 6.
@@ -59,7 +59,7 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | `NaoqiSimConfig`, `NaoqiSim` object, CLI | Built and tested: `naoqi-sim run`/`status`/`cleanup`/`logs`, the live tier runs through `NaoqiSim` ([config.md](runtime/config.md), [api.md](runtime/api.md), [cli.md](runtime/cli.md)) |
 | Host link | Built and tested, with the audio input ([devices.md](host/devices.md)) |
 | Audio input, `ALAudioDevice` replacement | Built and tested on the three versions: `ALAudioDevice` with its native relay, the fake source tests play into, the host microphone, the robot hearing its own voice; on CI over a virtual audio loopback ([audio-input.md](host/audio-input.md), [audio-device.md](services/audio-device.md)) |
-| Video input | Built and tested with the render source on 2.1 and 2.8, the webcam on all three: VGA frames of both head cameras at `video_input.fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
+| Video input | Built and tested with the render source and the webcam on the three versions: VGA frames of both head cameras at `video_input.fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
 | Touch input, controls page | Built: a NAO's 13 sensors or a Pepper's 8 written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity on a NAO (with `_ALBrightnessStatistics` on 2.8; none yet on a Pepper), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
 | `ALAudioPlayer` replacement | Built and tested on the three versions: a NAO's API, WAV/OGG through the suite's libsndfile and MP3 through mpg123, mixed with speech, a C++ front for `stop(id)` ([audio-player.md](services/audio-player.md)) |
 | Simulated world (naoqi-viewer sim mode) | Built and tested: the window, and the headless viewer rendering both head cameras for the video input, in the live tier and CI ([viewer.md](host/viewer.md)) |
@@ -77,9 +77,9 @@ The code is Apache-2.0. Nothing from Aldebaran is in the repository, a package o
 
 | Asset | Source | How naoqi-sim uses it |
 | --- | --- | --- |
-| Choregraphe suite (`naoqi-bin`, the Python 2.7 SDK) | Aldebaran's downloads and GitHub repositories, under Aldebaran's terms | Downloaded from Aldebaran's GitHub repositories into `docker/image-data/<version>/` (gitignored) by `naoqi-sim fetch-and-build-images`, or placed there by the user, hash-pinned; the image is built and tagged locally and never pushed |
-| `animations` package | Only inside the robot system images (`.opn`, public in the same two repositories) | Extracted from the image by `naoqi-sim fetch-and-build-images` into `docker/image-data/<version>/`, hash-pinned, built into the local image; never in the repository |
-| NAOqi C++ SDKs (2.1.4.13, 2.8.7.4) | Aldebaran's public downloads (2.1: `community-static.aldebaran.com`; 2.8: the `aldebaran/nao6-doc-sdk` GitHub repository), under Aldebaran's terms | Downloaded into `docker/image-data/<version>/` by `naoqi-sim fetch-and-build-images`, hash-pinned; only their headers are used, in a builder stage of the image, to compile naoqi-sim's own C++ modules (the native relay, the C++ fronts); neither the SDK nor its headers reach the image ([container.md](container/container.md), "Build files") |
+| Choregraphe suite (`naoqi-bin`, the Python 2.7 SDK) | Aldebaran's downloads and GitHub repositories, under Aldebaran's terms | Downloaded from Aldebaran's GitHub repositories (2.5: `community-static.aldebaran.com`) into `docker/image-data/<version>/` (gitignored) by `naoqi-sim fetch-and-build-images`, or placed there by the user, hash-pinned; the image is built and tagged locally and never pushed |
+| `animations` package | Only inside the robot system images (`.opn`, public where each version's suite is) | Extracted from the image by `naoqi-sim fetch-and-build-images` into `docker/image-data/<version>/`, hash-pinned, built into the local image; never in the repository |
+| NAOqi C++ SDKs (2.1.4.13, 2.5.7.1, 2.8.7.4) | Aldebaran's public downloads (2.1 and 2.5: `community-static.aldebaran.com`; 2.8: the `aldebaran/nao6-doc-sdk` GitHub repository), under Aldebaran's terms | Downloaded into `docker/image-data/<version>/` by `naoqi-sim fetch-and-build-images`, hash-pinned; only their headers are used, in a builder stage of the image, to compile naoqi-sim's own C++ modules (the native relay, the C++ fronts); neither the SDK nor its headers reach the image ([container.md](container/container.md), "Build files") |
 | libqi headers (BSD-3-Clause) and boost headers (Boost Software License), 2.8 only | [funwithagents/libqi](https://github.com/funwithagents/libqi), our fork of Aldebaran's libqi, at a pinned commit; boost's release archive | Same: build files of the 2.8 relay, because the public 2.8 SDK is older than the 2.8.7.4 suite |
 | Sound set and other robot packages | The user's own robot (the store that sold them is gone) | Installed by the user into the running sim as on a robot; kept in a local Docker volume |
 | NAO meshes and textures (CC BY-NC-ND 4.0) | `ros-naoqi/nao_meshes` installer | Never touched by naoqi-sim: naoqi-viewer fetches them after a typed license acceptance and keeps them in the user's data directory |
@@ -150,7 +150,7 @@ No such version is known: the replacement works on 2.1, 2.5 and 2.8. The probe's
 
 ## Media: camera and microphone
 
-Clients get camera images and microphone audio through the standard NAOqi services, with NAO conventions throughout: resolutions (QVGA, VGA), colorspace names, the NAO cameras' field of view, microphone names (front, rear, left, right), and timestamps on every frame and chunk. naoqi-sim publishes its sources in ALMemory, so a client can tell, for example, a mono microphone duplicated to four channels.
+Clients get camera images and microphone audio through the standard NAOqi services, with NAO conventions throughout: resolutions (QVGA, VGA), colorspace names, each robot's cameras' field of view, microphone names (front, rear, left, right), and timestamps on every frame and chunk. naoqi-sim publishes its sources in ALMemory, so a client can tell, for example, a mono microphone duplicated to four channels.
 
 | | NAOqi side | Host side |
 | --- | --- | --- |
@@ -243,8 +243,8 @@ The toolkit document numbers the milestones across the three packages; naoqi-sim
 
 8. **A Pepper on NAOqi 2.5** (measured on a trial image Dec 3, 2026): a third version, 2.5.10.7, and a second robot type ([container.md](container/container.md), [config.md](runtime/config.md), "The robot").
    - First a Pepper that boots, speaks, plays sounds and moves, headless (plan [202612031536](../plans/202612031536_pepper-2-5-boot-and-speech.md)). Exit: `naoqi-sim run --naoqi 2.5` is a Pepper to Choregraphe and to a script, and the live tier passes on it for what it has.
-   - Then, each in its concept's spec: perception with the webcam, speech recognition and the dialog, Life `solitary` with a Pepper's built-ins (done Dec 4, 2026: plans [202612040129](../plans/202612040129_pepper-2-5-perception.md), [202612040236](../plans/202612040236_pepper-2-5-speech-recognition.md), [202612040314](../plans/202612040314_pepper-2-5-life.md)).
-   - Then the window, the rendered cameras and the props, once naoqi-viewer had a Pepper (done Dec 4, 2026: plan [202612041103](../plans/202612041103_pepper-in-the-window.md)).
+   - Then, each in its concept's spec: perception with the webcam, speech recognition and the dialog, Life `solitary` with a Pepper's built-ins (built Dec 4, 2026; the perception plan waits for its check by hand with a webcam: plans [202612040129](../plans/202612040129_pepper-2-5-perception.md), [202612040236](../plans/202612040236_pepper-2-5-speech-recognition.md), [202612040314](../plans/202612040314_pepper-2-5-life.md)).
+   - Then the window, the rendered cameras and the props, once naoqi-viewer had a Pepper (built Dec 4, 2026: plan [202612041103](../plans/202612041103_pepper-in-the-window.md)).
    - Still to do ([container.md](container/container.md), open questions 4 and 5): what takes a Pepper's Life to `interactive`, the stop gesture, a Pepper's robot packages, the tablet.
 
 ## Open questions and risks

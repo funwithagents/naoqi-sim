@@ -50,26 +50,33 @@ def test_the_viewer_runs_in_sim_mode_on_naoqi_sims_naoqi():
     config = viewer.viewer_config(
         ViewerSettings(headless=True, scene="table", variant="placeholder"),
         "tcp://127.0.0.1:9559",
+        "nao",
     )
 
     assert isinstance(config, naoqi_viewer.NaoqiViewerConfig)
     assert config.mode == "sim" and config.headless
     assert config.naoqi.url == "tcp://127.0.0.1:9559"
     assert (config.world.scene, config.world.variant) == ("table", "placeholder")
+    assert config.world.robot == "nao"  # never naoqi-viewer's "auto": no wait for NAOqi
     assert config.cameras_display is False
     assert config.ghost is False  # naoqi-viewer's other fields keep its defaults
 
 
-def test_the_window_shows_the_cameras_when_asked():
+def test_the_window_shows_the_cameras_when_asked_and_draws_the_robot_named():
     config = viewer.viewer_config(
-        ViewerSettings(headless=False, cameras_display=True), "tcp://127.0.0.1:9559"
+        ViewerSettings(headless=False, cameras_display=True),
+        "tcp://127.0.0.1:9559",
+        "pepper",
     )
     assert config.cameras_display and not config.headless
+    assert config.world.robot == "pepper"
 
 
 def test_an_unknown_scene_is_a_config_error_on_viewer_scene():
     with pytest.raises(ConfigError) as info:
-        viewer.viewer_config(ViewerSettings(scene="moon"), "tcp://127.0.0.1:9559")
+        viewer.viewer_config(
+            ViewerSettings(scene="moon"), "tcp://127.0.0.1:9559", "nao"
+        )
     assert info.value.key == "viewer.scene"
     assert "moon" in str(info.value)
 
@@ -77,7 +84,7 @@ def test_an_unknown_scene_is_a_config_error_on_viewer_scene():
 def test_without_the_extra_the_error_names_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "naoqi_viewer", None)  # makes the import fail
     with pytest.raises(MissingExtraError, match=r"naoqi-sim\[viewer\]"):
-        viewer.viewer_config(ViewerSettings(), "tcp://127.0.0.1:9559")
+        viewer.viewer_config(ViewerSettings(), "tcp://127.0.0.1:9559", "nao")
 
 
 class FakeNaoqiViewer:
@@ -212,6 +219,8 @@ def test_sim_props_pass_world_positions_through_and_convert_robot_ones():
 
 def test_the_window_shows_the_people_when_asked():
     config = viewer.viewer_config(
-        ViewerSettings(headless=False, people_display=True), "tcp://127.0.0.1:9559"
+        ViewerSettings(headless=False, people_display=True),
+        "tcp://127.0.0.1:9559",
+        "nao",
     )
     assert config.people_display and not config.cameras_display

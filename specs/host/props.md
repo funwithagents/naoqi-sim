@@ -10,7 +10,7 @@ tests:
 
 # Props: objects placed in the simulated world
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -47,7 +47,7 @@ sim.props.clear()
 
 ### Frames
 
-naoqi-viewer's props are geometry only: a pose in the scene, a position and a rotation, identity by default, with a face's identity showing its picture toward -x (naoqi-viewer's `props.md`). The scene's frame is NAOqi's `FRAME_WORLD`: the viewer places the robot at `ALMotion.getTransform("Torso", FRAME_WORLD, True)`. That pose is odometry, about -0.13 rad of heading at boot on both versions and more after gestures ([viewer.md](viewer.md), "In the live tier and CI"), so "1.5 m along x" is not 1.5 m ahead of the robot. NAOqi's frames are naoqi-sim's to manage, so `spawn` and `place` take `frame`:
+naoqi-viewer's props are geometry only: a pose in the scene, a position and a rotation, identity by default, with a face's identity showing its picture toward -x (naoqi-viewer's `props.md`). The scene's frame is NAOqi's `FRAME_WORLD`: the viewer places the robot at `ALMotion.getTransform("Torso", FRAME_WORLD, True)`. That pose is odometry, about -0.13 rad of heading at boot on 2.1 and 2.8 and more after gestures ([viewer.md](viewer.md), "In the live tier and CI"), so "1.5 m along x" is not 1.5 m ahead of the robot. NAOqi's frames are naoqi-sim's to manage, so `spawn` and `place` take `frame`:
 
 | `frame` | `pos` and `quat` are in | How |
 | --- | --- | --- |
@@ -67,6 +67,8 @@ For a standing NAO (`StandInit`), what the head cameras see, from naoqi-viewer's
 | A face to detect | `(1.0, y, 0.5)`, `|y|` up to 0.4 | Centred in height; the face itself about 70 pixels tall at VGA, 35 at 2 m, with naoqi-viewer's first portraits (a 0.20 × 0.25 m plane, the face about half of it). Decided Oct 29, 2026: the plane grows so the pictured face is life-size, about 0.25 m tall, hence about 135 pixels at 1 m and 70 at 2 m, so that `ALPeoplePerception`'s distance from the face's size reads 1 m for a prop at 1 m ([people-perception.md](../services/people-perception.md)); naoqi-viewer's commit `8d696b8`, the pin since ([viewer.md](viewer.md), "Dependency") |
 | An object to see | `(1.5, 0, 0.5)`, a sphere of radius 0.1 | About 36 pixels across, a little below the centre row |
 | An object for the bottom camera | `(0.6, 0, 0.1)` on the floor | In the bottom camera's view, out of the top's |
+
+A standing Pepper's top camera is more than twice as high, over 1 m up, and sees 57.2° × 44.3°: a face goes at the camera's own height (the z of `ALMotion.getPosition("CameraTop", FRAME_ROBOT, True)`), which is how the live tests place one on every robot, and an object on the floor 1.5 m ahead is in the top camera's view with the head tilted down (`HeadPitch` 0.45 rad), the bottom camera's with the head raised (-0.6 rad).
 
 The robot's head height varies with the posture (`Crouch` is 0.1 m lower than `StandInit`); a test that needs exact pixels reads the camera's pose from `ALMotion.getPosition("CameraTop", FRAME_ROBOT, True)` and projects, as the live test does.
 

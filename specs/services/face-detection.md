@@ -58,7 +58,7 @@ Oct 29, 2026, same setup as [people-perception.md](people-perception.md) ("As me
 
 ### On a Pepper (2.5)
 
-Dec 4, 2026: the module loads on 2.5 as on 2.1. A Pepper's top and bottom cameras (indices 0 and 1 of four, the depth camera 2 refusing `putImage`) answer NAOqi's angles for a Pepper's optics, 57.2° by 44.3° (half-angles 0.4992 and 0.3866 rad), so `alpha` and `beta` keep NAOqi's own conversions. A portrait put into the top camera 120 pixels left of centre gives `alpha` within 0.05 rad of what `getAngularPositionFromImagePosition` answers for its centre (the live tier's check on 2.5, whose cameras are not rendered yet).
+Dec 4, 2026: the module loads on 2.5 as on 2.1. A Pepper's top and bottom cameras (indices 0 and 1 of four, the depth camera 2 refusing `putImage`) answer NAOqi's angles for a Pepper's optics, 57.2° by 44.3° (half-angles 0.4992 and 0.3866 rad), so `alpha` and `beta` keep NAOqi's own conversions. A portrait put into the top camera 120 pixels left of centre gives `alpha` within 0.05 rad of what `getAngularPositionFromImagePosition` answers for its centre (measured Dec 4, 2026, before 2.5's cameras were rendered; the live tier checks it there with the face props since).
 
 ## Open questions
 

@@ -24,9 +24,9 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Microphones (`ALAudioDevice`): your microphone, or sounds a test plays | ✓ | ✓ | ✓ |
 | Speech recognition and the dialog | ✓ | ✓, no bip or LEDs when listening | ✓ |
 | Cameras from your webcam (`--webcam`) | ✓ | ✓, top and bottom; the depth camera gets no frames | ✓ |
-| Cameras from the 3D scene (`"render"`) | ✓ | *not yet* | ✓ |
-| Faces and objects placed in the scene (`sim.props`) | ✓ | *not yet* | ✓ |
-| The 3D window (`--viewer`) | ✓ | *not yet* | ✓ |
+| Cameras from the 3D scene (`"render"`) | ✓ | ✓, top and bottom | ✓ |
+| Faces and objects placed in the scene (`sim.props`) | ✓ | ✓ | ✓ |
+| The 3D window (`--viewer`) | ✓ | ✓, drawn with simple shapes: no Pepper meshes yet | ✓ |
 | Face detection, people perception, engagement zones | ✓ | ✓ | ✓ |
 | Autonomous Life `solitary`: follows a face, opens a user session | ✓ | ✓ | ✓ |
 | Life goes `interactive` when a person walks up | ✓, with an activity you install | *not yet* | ✓, with an activity you install |
@@ -42,22 +42,20 @@ What is built and measured on each version, with the reasons, is in [specs/_vers
 
 ## Refused when a config loads
 
-A config that asks a version for what it does not have yet is refused when it loads, naming the field, with a reason ending in `not on NAOqi <version> yet`:
+A config that asks a version for what it does not have yet is refused when it loads, naming the field, with a reason ending in `not on NAOqi <version> yet`. Every version takes every field today:
 
 <!-- refused -->
-| NAOqi | Field | Refused value |
-|---|---|---|
-| 2.5 | `viewer.headless` | `false` |
-| 2.5 | `video_input.top.source`, `video_input.bottom.source` | `"render"` |
+None.
 <!-- /refused -->
 
 A posture the robot does not have is refused too: `setup.posture: a pepper has no 'sit' posture; it has: 'crouch', 'stand'`. So is a robot the version does not run: `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`.
 
 ## Each robot
 
-| | NAO V4, V5 (2.1) | NAO V6 (2.8) | Pepper 1.8 (2.5) |
+| | NAO V4, V5 (2.1) | Pepper 1.8 (2.5) | NAO V6 (2.8) |
 |---|---|---|---|
-| Touch sensors | `Head/Touch/Front`, `Middle`, `Rear`; each hand's `Back`, `Left`, `Right`; each foot's `Bumper/Left`, `Bumper/Right` | as the V5 | `Head/Touch/Front`, `Middle`, `Rear`; `LHand/Touch/Back`, `RHand/Touch/Back`; `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight` |
-| NAOqi's postures | Stand, StandInit, StandZero, Crouch, Sit, SitRelax | as the V5 | Crouch, Stand, StandInit, StandZero |
-| Head cameras' field of view | 60.97° × 47.64° | as the V5 | 57.2° × 44.3° |
-| Colours (`robot.color`, the first is the default) | V4: orange, light-blue; V5: red, blue, orange | grey | white |
+| Touch sensors | `Head/Touch/Front`, `Middle`, `Rear`; each hand's `Back`, `Left`, `Right`; each foot's `Bumper/Left`, `Bumper/Right` | `Head/Touch/Front`, `Middle`, `Rear`; `LHand/Touch/Back`, `RHand/Touch/Back`; `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight` | as the V5 |
+| NAOqi's postures | Stand, StandInit, StandZero, Crouch, Sit, SitRelax | Crouch, Stand, StandInit, StandZero | as the V5 |
+| Head cameras' field of view | 60.97° × 47.64° | 57.2° × 44.3° | as the V5 |
+| In the window | Aldebaran's NAO meshes after `naoqi-sim fetch-meshes`, simple shapes otherwise | Simple shapes: Aldebaran's Pepper meshes are not published for the viewer yet | as the V5 |
+| Colours (`robot.color`, the first is the default) | V4: orange, light-blue; V5: red, blue, orange | white | grey |

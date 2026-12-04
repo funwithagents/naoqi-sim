@@ -287,7 +287,9 @@ class NaoqiSim:
         docker_images.require_docker()
         docker_images.check_images(config.naoqi.version)
         world_config = (
-            viewer_config(config.viewer, URL) if needs_viewer(config) else None
+            viewer_config(config.viewer, URL, config.robot.type or "nao")
+            if needs_viewer(config)
+            else None
         )
         if config.audio_input.source == "mic":
             check_mic()

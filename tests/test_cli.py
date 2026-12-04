@@ -240,10 +240,8 @@ def test_config_prints_what_run_would_run(stand_in, options, config, tmp_path, c
 @pytest.mark.parametrize("version", ["2.1", "2.5", "2.8"])
 def test_the_example_files_are_what_everything_turned_on_prints(version, capsys):
     # examples/configs/<version>.json: the window, the webcam, the microphone and the controls,
-    # every field written out, to read and to copy. 2.5's with what a 2.5 config takes today.
+    # every field written out, to read and to copy.
     everything = ["--viewer", "--webcam", "--mic", "--controls"]
-    if version == "2.5":
-        everything = ["--webcam", "--mic", "--controls"]
     assert cli.main(["config", "--naoqi", version, *everything]) == 0
     assert capsys.readouterr().out == (EXAMPLES / f"{version}.json").read_text()
     assert sorted(p.name for p in EXAMPLES.iterdir()) == [
@@ -254,15 +252,17 @@ def test_the_example_files_are_what_everything_turned_on_prints(version, capsys)
     ]
 
 
-def test_naoqi_2_5_is_a_pepper_and_refuses_what_it_does_not_have_yet(capsys):
+def test_naoqi_2_5_is_a_pepper_and_takes_every_option(capsys):
     assert cli.main(["config", "--naoqi", "2.5"]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["robot"]["type"] == "pepper" and printed["robot"]["version"] == "1.8"
     assert cli.main(["config", "--naoqi", "2.5", "--robot", "pepper"]) == 0
     capsys.readouterr()
-    assert cli.main(["config", "--naoqi", "2.5", "--viewer"]) == 2
-    err = capsys.readouterr().err
-    assert "viewer.headless" in err and "not on NAOqi 2.5 yet" in err
+    # the window shows the Pepper, its cameras rendered
+    assert cli.main(["config", "--naoqi", "2.5", "--viewer"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["viewer"]["headless"] is False
+    assert printed["video_input"]["top"]["source"] == "render"
     # the webcam feeds a Pepper's top camera, for its perception
     assert cli.main(["config", "--naoqi", "2.5", "--webcam"]) == 0
     printed = json.loads(capsys.readouterr().out)
@@ -366,6 +366,10 @@ def test_without_docker_every_command_exits_1(docker, capsys):
         (["--force"], ["fetch-meshes", "--force"]),
         (["--remove"], ["fetch-meshes", "--remove"]),
         (["--archive", "meshes.bin"], ["fetch-meshes", "--archive", "meshes.bin"]),
+        (
+            ["--robot", "pepper", "--archive", "pepper.bin"],
+            ["fetch-meshes", "--robot", "pepper", "--archive", "pepper.bin"],
+        ),
     ],
 )
 def test_fetch_meshes_is_naoqi_viewers_own_command(monkeypatch, options, passed):

@@ -73,8 +73,8 @@ class Viewer:
         self.config = None
         self.launch_fails = False
 
-    def viewer_config(self, settings, url):
-        self.config = (settings, url)
+    def viewer_config(self, settings, url, robot):
+        self.config = (settings, url, robot)
         return "viewer-config"
 
     def world(self, config):
@@ -225,9 +225,25 @@ def test_the_window_runs_the_viewer_and_stop_closes_it(env):
     asyncio.run(naoqisim.start())
     asyncio.run(naoqisim.stop())
 
-    settings, url = env.viewer.config
-    assert settings == WINDOW and url == "tcp://127.0.0.1:9559"
+    settings, url, robot = env.viewer.config
+    assert settings == WINDOW and url == "tcp://127.0.0.1:9559" and robot == "nao"
     assert env.viewer.events == ["launch viewer-config", "close"]
+
+
+def test_a_pepper_on_2_5_gets_the_window_drawing_a_pepper(env):
+    """The viewer draws the config's robot (viewer.md, "The robot drawn is the config's")."""
+    naoqisim = sim.NaoqiSim(
+        sim_config(
+            naoqi=NaoqiSettings(version="2.5"), viewer=WINDOW, video_input=RENDER
+        ),
+        sink=MemorySink(),
+    )
+    asyncio.run(naoqisim.start())
+    asyncio.run(naoqisim.stop())
+
+    settings, _, robot = env.viewer.config
+    assert settings == WINDOW and robot == "pepper"
+    assert env.viewer.events[0] == "launch viewer-config"
 
 
 def test_the_render_camera_runs_after_the_viewer_and_stops_before_it(env):
@@ -371,7 +387,7 @@ def test_missing_images_fail_before_anything_starts(env, monkeypatch):
 
 
 def test_a_missing_viewer_extra_fails_before_anything_starts(env, monkeypatch):
-    def no_extra(settings, url):
+    def no_extra(settings, url, robot):
         raise MissingExtraError("install it with `pip install naoqi-sim[viewer]`")
 
     monkeypatch.setattr(sim, "viewer_config", no_extra)

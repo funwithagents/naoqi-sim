@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+import naoqi_sim.config as config_module
 from naoqi_sim.config import (
     LANGUAGES,
     SPEECH_LANGUAGES,
@@ -516,15 +517,42 @@ def test_the_limits_are_included_as_on_a_nao():
         load({"setup": {"engagement_zones": zones}})
 
 
-def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
-    """Left out, perception and recognition are on everywhere; asked for, what 2.5 lacks is
-    refused on its key until it is built (config.md, "The robot")."""
+def test_a_pepper_on_2_5_takes_everything_a_nao_does():
+    """Left out, perception and recognition are on everywhere; the window and the rendered
+    cameras are on 2.5 too since naoqi-viewer has a Pepper (config.md, "The robot")."""
     pepper = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}})
     assert pepper.perception.enabled is True
     assert pepper.speech_recognition.enabled is True
     assert NaoqiSimConfig.from_dict(pepper.to_dict()) == pepper
-    nao = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.8"}})
-    assert nao.perception.enabled is True and nao.speech_recognition.enabled is True
+    window = NaoqiSimConfig.from_dict(
+        {
+            "naoqi": {"version": "2.5"},
+            "viewer": {"headless": False},
+            "video_input": {
+                "top": {"source": "render"},
+                "bottom": {"source": "render"},
+            },
+            "audio_input": {"source": "mic"},
+            "controls": {"enabled": True},
+            "setup": {"posture": "stand", "stiffness_on": True, "life_on": True},
+        }
+    )
+    assert window.viewer.headless is False
+    assert window.video_input.sources == {"top": "render", "bottom": "render"}
+    assert window.robot.type == "pepper"
+
+
+def test_what_a_version_does_not_have_yet_is_refused_on_its_key(monkeypatch):
+    """A version brought up in steps (WITHOUT_YET): what it lacks is refused at load, naming the
+    field, and its engines, left out, are off (config.md, "The robot")."""
+    monkeypatch.setattr(
+        config_module,
+        "WITHOUT_YET",
+        {"2.5": ("window", "render", "perception", "speech_recognition", "life")},
+    )
+    lacking = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}})
+    assert lacking.perception.enabled is False
+    assert lacking.speech_recognition.enabled is False
     for data, key in (
         ({"viewer": {"headless": False}}, "viewer.headless"),
         ({"video_input": {"top": {"source": "render"}}}, "video_input.top.source"),
@@ -532,24 +560,25 @@ def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
             {"video_input": {"bottom": {"source": "render"}}},
             "video_input.bottom.source",
         ),
+        ({"perception": {"enabled": True}}, "perception.enabled"),
+        ({"speech_recognition": {"enabled": True}}, "speech_recognition.enabled"),
+        (
+            {"setup": {"life_on": True, "stiffness_on": True, "posture": "stand"}},
+            "setup.life_on",
+        ),
     ):
         with pytest.raises(ConfigError) as info:
             NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}, **data})
         assert info.value.key == key
         assert "not on NAOqi 2.5 yet" in str(info.value)
-    # and what a Pepper does take: the microphone, a webcam on a camera, perception, the
-    # controls, standing
-    webcam = NaoqiSimConfig.from_dict(
-        {
-            "naoqi": {"version": "2.5"},
-            "audio_input": {"source": "mic"},
-            "video_input": {"top": {"source": "webcam"}},
-            "controls": {"enabled": True},
-            "setup": {"posture": "stand", "stiffness_on": True, "life_on": True},
-            "perception": {"enabled": True},
-        }
+    # the webcam is not the viewer's: it stays
+    webcam = {"naoqi": {"version": "2.5"}, "video_input": {"top": {"source": "webcam"}}}
+    assert NaoqiSimConfig.from_dict(webcam).video_input.sources["top"] == "webcam"
+    # and the other versions are not touched
+    nao = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.8"}, "viewer": {"headless": False}}
     )
-    assert webcam.video_input.sources["top"] == "webcam"
+    assert nao.perception.enabled is True and nao.viewer.headless is False
 
 
 def test_a_pepper_does_not_sit():

@@ -10,7 +10,7 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
-from naoqi_sim.config import ConfigError, NaoqiSimConfig, ViewerSettings
+from naoqi_sim.config import ConfigError, NaoqiSimConfig, RobotType, ViewerSettings
 from naoqi_sim.errors import MissingExtraError
 
 log = logging.getLogger(__name__)
@@ -25,8 +25,9 @@ def needs_viewer(config: NaoqiSimConfig) -> bool:
     return not config.viewer.headless or "render" in config.video_input.sources.values()
 
 
-def viewer_config(settings: ViewerSettings, url: str) -> Any:
-    """The `NaoqiViewerConfig` of naoqi-viewer's sim mode for naoqi-sim's NAOqi at `url`, checked by
+def viewer_config(settings: ViewerSettings, url: str, robot: RobotType) -> Any:
+    """The `NaoqiViewerConfig` of naoqi-viewer's sim mode for naoqi-sim's NAOqi at `url`, drawing
+    `robot` (the config's `robot.type`, so the viewer never waits for NAOqi to name it), checked by
     naoqi-viewer itself (an unknown bundled scene is a `ConfigError` on `viewer.scene`)."""
     try:
         import naoqi_viewer
@@ -46,6 +47,7 @@ def viewer_config(settings: ViewerSettings, url: str) -> Any:
             world=naoqi_viewer.WorldSettings(
                 scene=settings.scene,
                 variant=settings.variant,  # type: ignore[arg-type]  # the same three variants
+                robot=robot,  # naoqi-viewer's names for them are ours
             ),
         )
     except naoqi_viewer.ConfigError as e:
