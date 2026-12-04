@@ -35,7 +35,7 @@ class Signals(object):
         t.start()
 
     def __call__(self, name, args):
-        self.queue.put((name, list(args)))
+        self.queue.put((name, core.plain(list(args))))
 
     def _run(self):
         while True:
@@ -66,10 +66,13 @@ class NaoqiSimTabletModule(ALModule):
 
     def call(self, name, args):
         """One call of ALTabletService: its name and its arguments."""
-        return self.tablet.call(name, args)
+        return core.plain(self.tablet.call(name, args))
 
 
-# The instance must be a global named like the module: the broker finds it by that name.
+# The instance must be a global named like the module: the broker finds it by that name, in the
+# namespace the loader's `from <module> import *` fills, which skips a leading underscore without
+# __all__ (specs/container/service-replacement.md).
+__all__ = ["_NaoqiSimTablet"]
 _NaoqiSimTablet = NaoqiSimTabletModule(core.NAME)
 sys.stderr.write("[naoqi_sim_tablet_almodule] registered %s; the tablet's link on %d\n"
                  % (core.NAME, _NaoqiSimTablet.tablet.link.port))

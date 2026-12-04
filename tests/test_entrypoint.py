@@ -600,6 +600,30 @@ def test_sequence_on_2_5(fakes):
     assert "robot: pepper 1.8 (JULIETTEY20B2C.xml)" in ep.output()
 
 
+def test_2_5_loads_a_peppers_tablet_service_when_the_sim_has_a_tablet(fakes):
+    """ALTabletService's front after the other fronts, its core the last of our modules, both
+    checked at boot (specs/services/tablet.md)."""
+    ep = Entrypoint(fakes, "2.5", {"NAOQI_SIM_TABLET": "1"})
+    ep.wait_for_ready()
+    ep.stop()
+    copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
+    assert f"pythonbridge\n{OURS}naoqi_sim_tablet_front\nanimatedspeech\n" in copy
+    modules = fakes.naoqi_bin("modules").split()
+    assert modules[-1] == "naoqi_sim_tablet_almodule"
+    checked = [c for c in fakes.calls() if c.startswith("info ")]
+    assert f"info ALTabletService {URL_25}" in checked
+    assert f"info _NaoqiSimTablet {URL_25}" in checked
+
+
+def test_2_5_has_no_tablet_service_by_default(fakes):
+    ep = Entrypoint(fakes, "2.5")
+    ep.wait_for_ready()
+    ep.stop()
+    assert "tablet" not in Path(fakes.naoqi_bin("autoload-env")).read_text()
+    assert "tablet" not in fakes.naoqi_bin("modules")
+    assert not any("ALTabletService" in c for c in fakes.calls())
+
+
 def test_2_5_fails_when_a_launcher_service_did_not_load(fakes):
     """Without PackageManager nothing installs: the one process must hold the launcher's too."""
     fakes.down("PackageManager")

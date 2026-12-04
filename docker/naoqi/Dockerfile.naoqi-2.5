@@ -61,6 +61,8 @@ ARG NAOQI_SIM_VERSION=dev
 # Our override modules (Python 2.7, each service's core and shells), flat in one importable folder,
 # loaded into NAOqi by the entrypoint.
 COPY services/*/*.py /opt/naoqi/modules/
+# The tables our C++ fronts declare their members from (the tablet's: specs/services/tablet.md).
+COPY services/tablet/naoqi_sim_tablet_api.txt /opt/naoqi/modules/
 # Our C++ modules, beside the suite's: an autoload entry `foo` loads lib/naoqi/libfoo.so
 # (specs/container/service-replacement.md, "Replacing a built-in").
 COPY --from=native /tmp/native/*.so /opt/naoqi/lib/naoqi/

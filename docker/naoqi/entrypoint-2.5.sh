@@ -33,6 +33,14 @@ KEPT="_ALFastPersonTracking _ALFindPersonHead"
 ADDED_ENTRIES="behaviormanager:expressiveness basicawareness:autonomousblinking.ALAutonomousBlinking,autonomousmoves"
 BUILTINS="_ALExpressiveness ALAutonomousBlinking ALAutonomousMoves"
 
+# A Pepper's tablet (specs/services/tablet.md), when the sim has one: ALTabletService's C++ front
+# after the other fronts, its core _NaoqiSimTablet loaded by the loader with our other modules.
+if [ "${NAOQI_SIM_TABLET:-0}" = 1 ]; then
+  OURS="$OURS,naoqi_sim_tablet_front"
+  MODULES="$MODULES naoqi_sim_tablet_almodule"
+  ADDED="$ADDED ALTabletService _NaoqiSimTablet"
+fi
+
 robot_model 1.8 pepper  # a Pepper 1.8, the one robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "$LAUNCHER_ENTRIES" "modularityperception:naoqi_sim_perception_sources" $ADDED_ENTRIES
 export NAOQI_SIM_MODULARITY_PROGRAMS="$NAOQI_HOME/share/naoqi/vision/mds/peopleperception_sources.mds"

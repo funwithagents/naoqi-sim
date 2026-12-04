@@ -62,6 +62,22 @@ def _shut(conn):
         pass
 
 
+def plain(value):
+    """`value` with every unicode string (what JSON gives Python 2.7) as UTF-8 bytes, which
+    ALProxy passes as a string; a unicode string fails to reach the front's _naoqiSimFire."""
+    try:
+        text = unicode  # noqa: F821 (Python 2.7)
+    except NameError:  # Python 3: str already
+        return value
+    if isinstance(value, text):
+        return value.encode("utf-8")
+    if isinstance(value, list):
+        return [plain(v) for v in value]
+    if isinstance(value, dict):
+        return dict((plain(k), plain(v)) for k, v in value.items())
+    return value
+
+
 # --- the API table ----------------------------------------------------------------------------------
 
 class Member(object):

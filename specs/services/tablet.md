@@ -4,6 +4,7 @@ code:
   - docker/naoqi/entrypoint-2.5.sh
   - docker/compose.yaml
   - docker/naoqi/services/tablet/naoqi_sim_tablet_api.txt
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_front.cpp
   - docker/naoqi/services/tablet/naoqi_sim_tablet_core.py
   - docker/naoqi/services/tablet/naoqi_sim_tablet_almodule.py
   - src/naoqi_sim/suite.py
@@ -201,7 +202,8 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 - **A C++ front over a Python core**, as `ALTextToSpeech`'s ([service-replacement.md](../container/service-replacement.md), "Task ids, `wait` and `stop(id)`: a C++ front"). A Python `ALModule`, what 2.5 loads our Python modules as, cannot declare qi signals, and a Python module's own `qi.Session` would serve the service on a port of its own, which a host reaching only published ports cannot use ([container.md](../container/container.md), "Network layout"). A C++ `ALModule` in `naoqi-service` is served on 9559 with the built-ins and can declare signals: the speech front's `languageTTS` and `_started` are served so on 2.5.
   - **The front, `ALTabletService`** (`naoqi_sim_tablet_front`, in the autoload with the other fronts), declares its members from one table, the tablet app's signatures (`naoqi_sim_tablet_api.txt`, beside the modules): each method, overloads included, with its exact parameter and return signature through the module's `qi::DynamicObjectBuilder` (`xAdvertiseMethod`), each signal likewise (`xAdvertiseSignal`). Each method is passed to the core as its name and arguments, and its answer converted to the declared return type. A signal is fired on the module's own object (`asObject().metaPost`) when the core asks, through one hidden method of the front.
   - **The core, `_NaoqiSimTablet`**, a hidden Python `ALModule` loaded by the loader as our other modules: the tablet's state, the answers, the link to the tablet, the ALMemory events.
-  - **The table is the contract.** The same file drives the front's declarations and the core's coverage test: a member missing from the core fails the fast tier.
+  - **As measured** (Dec 4, 2026, the 2.5 image with `NAOQI_SIM_TABLET=1`, a fake tablet on the link): from the host over 9559, the service lists the table's 121 members with their signatures (`showWebview` `b()` and `b(s)`, `onTouchDownRatio` `(ffs)`, `getAvailableKeyboards` `[s]()`); calls are answered by the core, a call the tablet answers comes back in under 10 ms, and `onTouchDown`, `onTouchDownRatio`, `onJSEvent`, `onInputText` and `onPageFinished` reach a host client with their arguments. Two things the front and the shell do for it: a dynamic method gets the object ahead of the caller's arguments, and the core's text goes to the front as UTF-8 bytes (a Python 2.7 `unicode` from the link's JSON does not pass `ALProxy` as a string).
+- **The table is the contract.** The same file drives the front's declarations and the core's coverage test: a member missing from the core fails the fast tier.
 - **The whole contract above**:
   - every member with the robot's signatures and return types;
   - the deprecated members answering as a robot's do;
