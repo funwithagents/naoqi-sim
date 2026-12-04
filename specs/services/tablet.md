@@ -31,11 +31,13 @@ tests:
   - tests/test_cli.py
   - tests/test_stack.py
   - tests/test_docker_images.py
+  - tests-e2e/test_tablet_live.py
+  - tests-e2e/test_tablet_packages_live.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen
 
-**Status:** Stable
+**Status:** Implemented
 
 ## Purpose
 
@@ -352,10 +354,17 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 3. **The tablet and its viewer**: the `tablet` container, the tablet's network, the viewer, the idle screen's states, the config block, `--tablet` and `sim.tablet`; `_ALAutonomousTablet` loaded, and Life on the robot image's configuration. Exit:
    - a Choregraphe application with Show App, Show Image, Play Video and Tablet Touch runs on the sim as on a Pepper, its page shown in a viewer and a touch received;
    - with Life running, starting an activity clears the page as on a Pepper.
-4. **The live tier**, in order:
-   - First, the package services on 2.5 (the live tier checks them on 2.1 and 2.8 only).
-   - Then a tablet application among the test packages (`tests-e2e/packages/`): its page raises an event the application waits for, and it is touched through `sim.tablet`.
-   - Then a package with a menu page started from the idle screen: the page lists the packages through its `QiSession` in the robot's language and starts one with `ALAutonomousLife.switchFocus`. The tablet is cleared as the activity starts, and a package without the robot's language is refused.
+4. **The live tier**:
+   - A package's own service runs on 2.5 as on the other versions (`test_robot_software_live.py`).
+   - A tablet application among the test packages (`tests-e2e/packages/naoqi_sim_test_tablet`) does what Choregraphe's tablet boxes do, in order:
+     - Show App. Its page raises an event the application waits for, and it is touched through `sim.tablet`.
+     - `executeJS`.
+     - Show Image.
+     - Play Video, to the clip's end.
+     - Tablet Touch.
+   - A package with a menu page (`naoqi_sim_test_menu`) is started from the idle screen. Its service shows the page when the idle screen is touched. The page lists the applications in the robot's language through its `QiSession` and starts one with `ALAutonomousLife.switchFocus`. The tablet is cleared as the activity starts. Life refuses a package without the robot's language.
+
+   Steps 1 to 4 are built.
 5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the video's sound, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window.
 
 ### Tests
@@ -369,8 +378,9 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 - **Live tier, 2.5**, with `playwright` connected over the DevTools protocol where a test reads the page:
   - a page served at `/apps/<package>/` whose `QiSession` calls NAOqi;
   - a test application's page loaded (`onPageFinished`), its `ALTabletBinding.raiseEvent` received as `onJSEvent`, `executeJS` run, a touch received as `onTouchDown` in the robot's coordinates, and a screenshot showing the page;
-  - an image and a video shown;
-  - an activity started with a page shown, after which the idle screen is back.
+  - an image and a video shown, the video to its end (`videoFinished`);
+  - an activity started with a page shown, after which the idle screen is back;
+  - the test packages: the tablet application's steps, the menu started from the idle screen, and Life's refusal of a package without the robot's language.
 - **What is absent**: `ALTabletService` leaves the absent list of `tests-e2e/test_absent_live.py` for a Pepper with its tablet, and stays on it on 2.1, 2.8 and a Pepper whose tablet is unplugged.
 
 ### As measured
@@ -403,6 +413,19 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 - a touch from `sim.tablet` on a page arrives as `onTouchDown` in the page's CSS pixels (857.6, 804 for the screen's 640, 600), with `onTouchDownRatio` naming `BrowserActivity`;
 - `showImage` answers `True` and raises `onImageLoaded`; the screenshot shows the image;
 - Life, from `disabled` to `solitary`, turns `_ALAutonomousTablet` on and brings the idle screen back over the page; back to `disabled`, it turns the module off and the idle screen takes its `disabled` state (0).
+
+**The test packages**, Dec 4, 2026, on the 2.5 sim:
+- The tablet application ran start to end, as on a Pepper:
+  - `loadApplication` and `showWebview`;
+  - a touch from `sim.tablet` on its page, arriving as `onJSEvent`;
+  - `executeJS`, whose script raised an event back;
+  - `showImage`;
+  - `playVideo` of a 3 s H.264 and AAC clip, ending with `videoFinished`;
+  - `hide`, then a touch on the idle screen, arriving as `onTouchDown` in the screen's pixels.
+- `PackageManager.packages()` gives each package's `langToName`, its `supportedLanguages`, and its `behaviors`, each with its `path` (`.` for the package's root) and `nature`. Life names an activity `<package>/<path>`. A bare uuid is refused with "Invalid format: No / in activity name".
+- A touch on the idle screen raises `onTouchDownRatio` with `OpenGLActivity`. That is what a launcher's service reads to show its menu.
+- The menu page lists the applications through its `QiSession`. A page of 1707 × 1067 CSS pixels fills the 1280 × 800 screen, so a test touching a button through `sim.tablet` scales its Playwright box by 1280 / 1707.
+- In `solitary`, `switchFocus` to an application clears the menu as the activity starts. To an application whose manifest does not support the robot's language, it raises "Cannot switchFocus to: <package>/.: permission violation(s): language", and nothing gets the focus.
 
 ## Specs this changes when it is built
 

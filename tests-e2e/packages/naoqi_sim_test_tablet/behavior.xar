@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ChoregrapheProject xmlns="http://www.aldebaran-robotics.com/schema/choregraphe/project.xsd" xar_version="3">
+    <Box name="root" id="-1" localization="8" tooltip="Shows its page, an image and a video, and waits for touches, reporting each step on NaoqiSimTest/Tablet." x="0" y="0">
+        <bitmap>media/images/box/root.png</bitmap>
+        <script language="4">
+            <content>
+                <![CDATA[]]>
+            </content>
+        </script>
+        <Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="" id="1" />
+        <Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="" id="2" />
+        <Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="" id="3" />
+        <Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="" id="4" />
+        <Timeline enable="0">
+            <BehaviorLayer name="behavior_layer1">
+                <BehaviorKeyframe name="keyframe1" index="1">
+                    <Diagram>
+                        <Box name="Tablet" id="1" localization="8" tooltip="" x="200" y="100">
+                            <bitmap>media/images/box/box-python-script.png</bitmap>
+                            <script language="4">
+                                <content>
+                                    <![CDATA[import threading
+import time
+
+
+class MyClass(GeneratedClass):
+    """What Choregraphe's tablet boxes do, in order, each step reported on NaoqiSimTest/Tablet."""
+
+    def __init__(self):
+        GeneratedClass.__init__(self)
+
+    def onLoad(self):
+        self.memory = ALProxy("ALMemory")
+
+    def onUnload(self):
+        pass
+
+    def report(self, step):
+        self.memory.raiseEvent("NaoqiSimTest/Tablet", step)
+
+    def wait_signal(self, signal, accept, timeout):
+        got = []
+        done = threading.Event()
+
+        def on(*args):
+            if accept(*args):
+                got.append(args)
+                done.set()
+
+        link = signal.connect(on)
+        try:
+            done.wait(timeout)
+        finally:
+            signal.disconnect(link)
+        return got[0] if got else None
+
+    def run(self, tablet):
+        app = "naoqi_sim_test_tablet"
+        base = "http://%s/apps/%s/" % (tablet.robotIp(), app)
+        # Show App
+        events = []
+        ready = threading.Event()
+
+        def on_js(name):
+            events.append(name)
+            ready.set()
+
+        link = tablet.onJSEvent.connect(on_js)
+        try:
+            if not (tablet.loadApplication(app) and tablet.showWebview()):
+                return self.report("failed: show app")
+            self.report("page")
+            if not ready.wait(60) or events[-1] != "go":
+                return self.report("failed: no touch on the page")
+            self.report("touched the page")
+            ready.clear()
+            tablet.executeJS("ALTabletBinding.raiseEvent('js ran')")
+            if not ready.wait(10) or events[-1] != "js ran":
+                return self.report("failed: executeJS")
+            self.report("js ran")
+        finally:
+            tablet.onJSEvent.disconnect(link)
+        # Show Image
+        if not tablet.showImage(base + "pic.svg"):
+            return self.report("failed: show image")
+        self.report("image")
+        time.sleep(1.5)  # a Wait box after Show Image
+        # Play Video
+        finished = threading.Event()
+        link = tablet.videoFinished.connect(lambda: finished.set())
+        try:
+            if not tablet.playVideo(base + "clip.mp4"):
+                return self.report("failed: play video")
+            self.report("video")
+            if not finished.wait(20):
+                return self.report("failed: the video did not finish")
+            self.report("video finished")
+        finally:
+            tablet.videoFinished.disconnect(link)
+        # Tablet Touch
+        tablet.hide()
+        self.report("waiting for a touch")
+        touch = self.wait_signal(tablet.onTouchDown, lambda x, y: True, 60)
+        if touch is None:
+            return self.report("failed: no touch")
+        self.report("touch %d %d" % (int(touch[0]), int(touch[1])))
+
+    def onInput_onStart(self):
+        try:
+            self.run(self.session().service("ALTabletService"))
+        except Exception as e:
+            self.report("failed: %s" % e)
+        self.onStopped()
+
+    def onInput_onStop(self):
+        self.onStopped()]]>
+                                </content>
+                            </script>
+                            <Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="" id="1" />
+                            <Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="" id="2" />
+                            <Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="" id="3" />
+                            <Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="" id="4" />
+                        </Box>
+                        <Link inputowner="1" indexofinput="2" outputowner="0" indexofoutput="2" />
+                        <Link inputowner="1" indexofinput="3" outputowner="0" indexofoutput="3" />
+                        <Link inputowner="0" indexofinput="4" outputowner="1" indexofoutput="4" />
+                    </Diagram>
+                </BehaviorKeyframe>
+            </BehaviorLayer>
+        </Timeline>
+    </Box>
+</ChoregrapheProject>
