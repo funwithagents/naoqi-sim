@@ -2,12 +2,14 @@
 
 Your first simulated NAO: install naoqi-sim, build its images, run the robot, connect to it, stop it. Allow about half an hour, most of it the one-time image build.
 
+This page runs a NAO V6 on NAOqi 2.8, the robot with everything. A Pepper on NAOqi 2.5 follows the same steps with fewer options: see [A Pepper instead](#a-pepper-instead).
+
 ## 1. Check what you need
 
 - macOS on Apple silicon, Linux x86_64 or Windows x64.
 - Docker, running: `docker info` must answer.
 - [uv](https://docs.astral.sh/uv/): `uv --version` must answer. uv installs the right Python itself.
-- Free disk: about 11 GB for NAOqi 2.8, 7 GB for 2.1, 16 GB for both.
+- Free disk: about 11 GB for NAOqi 2.8, 7 GB for 2.1, 7 GB for 2.5, 21 GB for all three.
 
 ## 2. Install
 
@@ -23,7 +25,7 @@ This gives you the `naoqi-sim` command. The `viewer` and `webcam` extras are wha
 naoqi-sim fetch-and-build-images --naoqi 2.8
 ```
 
-naoqi-sim downloads Aldebaran's desktop NAOqi, the robot's animations and the C++ SDK for NAOqi 2.8 from Aldebaran's public repositories, checks their hashes, builds the Docker images and boots the robot once to verify it. This takes about 20 minutes and is done once. Use `--naoqi 2.1` for a NAO V5, or `--naoqi 2.1 2.8` for both; each version you add is more to download and store.
+naoqi-sim downloads Aldebaran's desktop NAOqi, the robot's animations and the C++ SDK for NAOqi 2.8 from Aldebaran's public repositories, checks their hashes, builds the Docker images and boots the robot once to verify it. This takes about 20 minutes and is done once. Use `--naoqi 2.1` for a NAO V5, `--naoqi 2.5` for a Pepper, or several at once (`--naoqi 2.1 2.8`); each version you add is more to download and store.
 
 ## 4. Get the NAO's meshes (optional)
 
@@ -80,6 +82,17 @@ session.service("ALRobotPosture").goToPosture("Stand", 0.8)
 ## 7. Stop it
 
 `Ctrl-C` in the terminal stops the robot and removes its containers. Closing the window alone does not stop it. If a run died without stopping (a closed laptop, a killed terminal), `naoqi-sim cleanup` removes what it left.
+
+## A Pepper instead
+
+NAOqi 2.5 runs a Pepper. For now it has no window and no cameras, so skip step 4 and leave `--viewer` and `--webcam` out:
+
+```bash
+naoqi-sim fetch-and-build-images --naoqi 2.5
+naoqi-sim run --naoqi 2.5 --mic --controls
+```
+
+The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, moves its joints and its base and feels touch; it does not see, recognise speech or run Autonomous Life yet. [features.md](features.md#a-pepper-on-naoqi-25) has the list.
 
 ## Next
 

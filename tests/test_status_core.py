@@ -204,8 +204,32 @@ def test_without_a_known_colour_the_model_file_s_keys_stay_as_they_are(tmp_path,
     }
 
 
+PEPPER_MODEL = """<ModulePreference>
+    <Preference memoryName="RobotConfig/Body/Type" description="" value="Juliette" type="string" />
+    <Preference memoryName="RobotConfig/Body/Color" description="" value="0" type="string" />
+    <Preference memoryName="RobotConfig/Head/Color" description="" value="0" type="string" />
+</ModulePreference>
+"""
+
+
+def test_a_peppers_colour_keys_stay_as_its_model_file_has_them(tmp_path):
+    """White has no name in NAOqi's naming yet: the file's own value is published."""
+    pepper = published(tmp_path, PEPPER_MODEL, NAOQI_SIM_ROBOT_COLOR="white")
+    assert pepper["RobotConfig/Body/Type"] == "Juliette"
+    assert pepper["RobotConfig/Body/Color"] == "0"
+    assert pepper["RobotConfig/Head/Color"] == "0"
+
+
 def test_every_colour_the_config_takes_has_a_naoqi_name():
     from naoqi_sim.config import ROBOT_COLORS
 
-    taken = {color for colors in ROBOT_COLORS.values() for color in colors}
+    taken = {
+        color
+        for (kind, _), colors in ROBOT_COLORS.items()
+        if kind == "nao"
+        for color in colors
+    }
     assert taken == set(core.COLORS)
+    # A Pepper's white has no name yet: its model file's own value stays (config.md).
+    assert ROBOT_COLORS[("pepper", "1.8")] == ("white",)
+    assert "white" not in core.COLORS

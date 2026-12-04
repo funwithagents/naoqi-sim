@@ -28,7 +28,9 @@ import pytest
 pytestmark = pytest.mark.container_code
 
 DOCKER = Path(__file__).resolve().parent.parent / "docker"
-ENTRYPOINTS = {v: DOCKER / "naoqi" / f"entrypoint-{v}.sh" for v in ("2.1", "2.8")}
+ENTRYPOINTS = {
+    v: DOCKER / "naoqi" / f"entrypoint-{v}.sh" for v in ("2.1", "2.5", "2.8")
+}
 HEALTHCHECK = DOCKER / "naoqi" / "healthcheck.sh"
 
 FAKE_QICLI = textwrap.dedent(
@@ -92,6 +94,11 @@ FAKE_NAOQI_BIN = textwrap.dedent(
     """\
     #!/bin/bash
     echo "$@" > "$FAKE_DIR/naoqi-bin.args"
+    basename "$0" > "$FAKE_DIR/naoqi-bin.binary"
+    echo "${AL_AUTOLOAD_FILE:-unset}" > "$FAKE_DIR/naoqi-bin.autoload-env"
+    echo "${QI_SDK_PREFIX:-unset}" > "$FAKE_DIR/naoqi-bin.prefix"
+    echo "${AL_DISABLE_LIFE:-unset}" > "$FAKE_DIR/naoqi-bin.disable-life"
+    pwd -P > "$FAKE_DIR/naoqi-bin.cwd"
     echo "${NAOQI_SIM_INTERNAL_PORT:-unset}" > "$FAKE_DIR/naoqi-bin.port"
     echo "${NAOQI_SIM_PYTHON_MODULES:-unset}" > "$FAKE_DIR/naoqi-bin.modules"
     echo "${NAOQI_SIM_MODULES_DIR:-unset}" > "$FAKE_DIR/naoqi-bin.modules-dir"
@@ -139,7 +146,7 @@ MODEL_PREFERENCE = (
     '  <Preference name="model" description="file used to describe the model" '
     'value="JULIETTEY20B2C.xml" type="string" />\n</ModulePreference>\n'
 )
-MODEL_FILES = ("NAOH25V40.xml", "NAOH25V50.xml", "NAOH25V60.xml")
+MODEL_FILES = ("NAOH25V40.xml", "NAOH25V50.xml", "NAOH25V60.xml", "JULIETTEY20B2C.xml")
 
 # A suite autoload with every entry either version's entrypoint edits.
 AUTOLOAD = (
@@ -203,6 +210,7 @@ BUILTINS_21 = [
 SERVICES = " ".join(
     [
         "ServiceDirectory ALMemory ALLauncher ALPythonBridge ALServiceManager NaoqiSim",
+        "LogManager PackageManager",  # 2.5: the launcher's, in the one process
         *REPLACED,
         *ADDED["2.8"],  # a superset of 2.1's
         *BUILTINS_21,
@@ -318,6 +326,7 @@ class Fakes:
         self.bin.mkdir(parents=True)
         (self.bin / "qicli").write_text(f"#!{sys.executable}\n{FAKE_QICLI}")
         (self.bin / "naoqi-bin").write_text(FAKE_NAOQI_BIN)
+        (self.bin / "naoqi-service").write_text(FAKE_NAOQI_BIN)  # 2.5's NAOqi
         (self.bin / "iptables").write_text(FAKE_IPTABLES)
         (self.bin / "hostname").write_text(FAKE_HOSTNAME)
         for f in self.bin.iterdir():
@@ -361,7 +370,9 @@ class Fakes:
     def naoqi_bin(self, what: str) -> str:
         """What naoqi-bin got: its arguments (`args`), or the environment it and naoqi-service
         inherit (`port`, `modules`, `modules-dir`, `loopback`, `model-file`), or the model
-        preference it found at its start (`model-preference`)."""
+        preference it found at its start (`model-preference`); and for 2.5, whose NAOqi is
+        naoqi-service, the binary started (`binary`), where (`cwd`) and what it reads from its
+        environment (`autoload-env`, `prefix`, `disable-life`)."""
         return (self.dir / f"naoqi-bin.{what}").read_text().strip()
 
     def iptables(self) -> list[str]:
@@ -495,6 +506,86 @@ def test_sequence_on_2_1(fakes):
     # The loader's modules and their folder, which naoqi-bin's process inherits.
     assert fakes.naoqi_bin("modules") == MODULES["2.1"]
     assert fakes.naoqi_bin("modules-dir") == f"{fakes.naoqi_home}/modules"
+
+
+# 2.5 loads the four modules a Pepper has so far, and the launcher's three services itself.
+ADDED_25 = [
+    "ALAudioDevice",
+    "_NaoqiSimAudioRelay",
+    "_NaoqiSimTextToSpeech",
+    "_NaoqiSimAudioPlayer",
+]
+LAUNCHER_25 = ["LogManager", "PackageManager", "ALServiceManager"]
+URL_25 = "--qi-url tcp://127.0.0.1:9559"
+
+
+def test_sequence_on_2_5(fakes):
+    """One naoqi-service process on 9559 that is the whole NAOqi (container.md, "Network
+    layout"): the launcher's services in its autoload, Life kept off by its own switch."""
+    ep = Entrypoint(fakes, "2.5")
+    ep.wait_for_ready()
+    ep.stop()
+
+    # the robot at rest, then ready: no perception, recognition, dialog language or library yet
+    assert calls_only(fakes) == [
+        f"call ALMotion.rest {URL_25}",
+        f"call NaoqiSim.setReady {URL_25}",
+    ]
+    checked = ["ALTextToSpeech", "ALAudioPlayer", *ADDED_25, *LAUNCHER_25]
+    assert fakes.calls()[-len(checked) - 2 : -2] == [
+        f"info {name} {URL_25}" for name in checked
+    ]
+    # naoqi-service alone, as its own service directory on the public port, from the suite's folder
+    assert fakes.naoqi_bin("binary") == "naoqi-service"
+    assert (
+        fakes.naoqi_bin("args") == "--qi-standalone --qi-listen-url tcp://0.0.0.0:9559"
+    )
+    assert fakes.naoqi_bin("cwd") == str(fakes.naoqi_home.resolve())
+    assert fakes.naoqi_bin("prefix") == str(fakes.naoqi_home)
+    assert fakes.naoqi_bin("disable-life") == "1"
+    assert fakes.naoqi_bin("loopback") == "naoqi"
+    # The copy it reads: the launcher's three services after `launcher`, audioout (both
+    # built-ins) left out, ours right after pythonbridge; the people perception stays.
+    copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
+    assert copy == (
+        "[core]\nlauncher\nlogmanager.LogManager\npackagemanager.PackageManager\n"
+        "servicemanager.ALServiceManager\n[extra]\nbehaviormanager\n#replaced audioout\n"
+        f"audioplayer\nttsinterface\npythonbridge\n{OURS}animatedspeech\n"
+        "modularityperception\npeopleperception\nsittingpeopledetection\nengagementzones\n"
+        "gazeanalysis\nwavingdetection\nfastpersontracking\nfindpersonhead\n"
+        "alpanoramacompass\nautonomouslife\ndialog\n"
+    )
+    assert fakes.naoqi_bin("modules") == (
+        "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
+        "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule"
+    )
+    # a Pepper, the one robot this NAOqi runs
+    assert fakes.naoqi_bin("model-file") == str(fakes.models / "JULIETTEY20B2C.xml")
+    assert "robot: pepper 1.8 (JULIETTEY20B2C.xml)" in ep.output()
+
+
+def test_2_5_fails_when_a_launcher_service_did_not_load(fakes):
+    """Without PackageManager nothing installs: the one process must hold the launcher's too."""
+    fakes.down("PackageManager")
+    ep = Entrypoint(fakes, "2.5", {"NAOQI_SIM_READY_TRIES": "3"})
+    assert ep.wait_exit() == 1
+    assert "PackageManager" in ep.output()
+    assert not (fakes.dir / "ready").exists()
+
+
+def test_2_5_stands_a_pepper_when_the_config_asks(fakes):
+    ep = Entrypoint(fakes, "2.5", robot_env(("stand", "on", "off")))
+    ep.wait_for_ready()
+    ep.stop()
+    assert calls_only(fakes)[:-1] == [f"call ALMotion.wakeUp {URL_25}"]
+
+
+def test_a_nao_is_not_a_robot_naoqi_2_5_boots_by_default(tmp_path):
+    fakes = Fakes(tmp_path)
+    entrypoint = Entrypoint(fakes, "2.5", {"NAOQI_SIM_ROBOT_VERSION": "v5"})
+    assert entrypoint.proc.wait(timeout=10) == 1
+    assert "unknown robot: pepper v5" in entrypoint.output()
+    assert not fakes.started_naoqi()
 
 
 def test_2_8_chooses_every_installed_language_the_robots_own_last(fakes):
@@ -914,7 +1005,7 @@ def test_2_8_healthcheck_goes_through_the_gateway_on_the_containers_address(
     assert fakes.calls() == [f"call NaoqiSim.isReady --qi-url {url}"]
 
 
-@pytest.mark.parametrize("version", ["2.1", "2.8"])
+@pytest.mark.parametrize("version", ["2.1", "2.5", "2.8"])
 def test_stopping_an_entrypoint_leaves_none_of_its_processes(fakes, version):
     """These tests' own hygiene: a ready entrypoint holds `naoqi-bin` and, on 2.8, the log
     relay; left running after each test they pile up on the machine."""

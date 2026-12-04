@@ -14,8 +14,8 @@ on:
       versions:
         description: NAOqi versions to run
         type: choice
-        options: [both, "2.1", "2.8"]
-        default: both
+        options: [all, "2.1", "2.5", "2.8"]
+        default: all
 
 jobs:
   e2e-windows:
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ${{ fromJSON((inputs.versions || 'both') == 'both' && '["2.1", "2.8"]' || format('["{0}"]', inputs.versions)) }}
+        version: ${{ fromJSON((inputs.versions || 'all') == 'all' && '["2.1", "2.5", "2.8"]' || format('["{0}"]', inputs.versions)) }}
     defaults:
       run:
         shell: pwsh

@@ -1,4 +1,4 @@
-"""`NaoqiSimConfig`: which simulated NAO to run and which host devices to attach (specs/runtime/config.md).
+"""`NaoqiSimConfig`: which simulated robot to run and which host devices to attach (specs/runtime/config.md).
 
 Conventions: frozen dataclasses, one per block; three
 constructors on every class (`from_dict`, `from_json`, `from_json_file`) sharing one
@@ -15,8 +15,8 @@ from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, Self, get_args
 
-NaoqiVersion = Literal["2.1", "2.8"]
-RobotType = Literal["nao"]
+NaoqiVersion = Literal["2.1", "2.5", "2.8"]
+RobotType = Literal["nao", "pepper"]
 AudioOutputMode = Literal["play", "silent", "record"]
 AUDIO_LATENCIES = (
     "auto",
@@ -35,10 +35,11 @@ _ROBOT_NAME = re.compile(
 )  # a hostname's label
 
 # The robots each NAOqi version runs, as (type, version), its default first: the real pairs only
-# (a NAO V4 or V5 ran NAOqi 2.1, a NAO V6 runs 2.8), whatever model files a suite ships
-# (specs/runtime/config.md, "The robot").
+# (a NAO V4 or V5 ran NAOqi 2.1, a Pepper runs 2.5, a NAO V6 runs 2.8), whatever model files a
+# suite ships (specs/runtime/config.md, "The robot").
 ROBOTS: dict[str, tuple[tuple[str, str], ...]] = {
     "2.1": (("nao", "v5"), ("nao", "v4")),
+    "2.5": (("pepper", "1.8"),),
     "2.8": (("nao", "v6"),),
 }
 
@@ -51,7 +52,20 @@ ROBOT_COLORS: dict[tuple[str, str], tuple[str, ...]] = {
     ("nao", "v4"): ("orange", "light-blue"),
     ("nao", "v5"): ("red", "blue", "orange"),
     ("nao", "v6"): ("grey",),
+    ("pepper", "1.8"): ("white",),
 }
+
+# The postures `setup.posture` may ask of each robot type, of those the config knows: a Pepper
+# does not sit (specs/runtime/config.md, "The robot").
+ROBOT_POSTURES: dict[str, tuple[str, ...]] = {
+    "nao": ("crouch", "stand", "sit"),
+    "pepper": ("crouch", "stand"),
+}
+
+# The NAOqi versions whose sim has no perception, speech recognition, Life at boot, window or
+# cameras yet: a config that asks for one is refused, and `perception.enabled` and
+# `speech_recognition.enabled`, left out, are off there (specs/runtime/config.md, "The robot").
+WITHOUT_YET = ("2.5",)
 
 
 def _robot_names(naoqi_version: str) -> str:
@@ -136,6 +150,10 @@ def _as_bool(value: Any) -> bool:
     return value
 
 
+def _as_optional_bool(value: Any) -> bool | None:
+    return None if value is None else _as_bool(value)
+
+
 def _as_number(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ConfigError(f"must be a number, got {value!r}")
@@ -172,8 +190,9 @@ def _check_choice(value: Any, kind: Any, key: str) -> None:
 
 # What a missing required key is told: every config names its NAOqi version.
 _REQUIRED = {
-    "naoqi": 'is required: the NAOqi to run, as {"version": "2.1"} or {"version": "2.8"}',
-    "version": "is required: the NAOqi version to run, '2.1' or '2.8'",
+    "naoqi": 'is required: the NAOqi to run, as {"version": "2.1"}, {"version": "2.5"} '
+    'or {"version": "2.8"}',
+    "version": "is required: the NAOqi version to run, '2.1', '2.5' or '2.8'",
 }
 
 
@@ -304,12 +323,12 @@ class NaoqiSettings(_Loaders):
 class RobotSettings(_Loaders):
     """Which robot the NAOqi runs: its type and its version, as `RobotConfig/Body/Type` and
     `RobotConfig/Body/Version` say on a robot, and its colour. Each left out takes the NAOqi
-    version's default (`ROBOTS`: a NAO V5 on 2.1, a NAO V6 on 2.8) and that robot's colour
+    version's default (`ROBOTS`: a NAO V5 on 2.1, a Pepper 1.8 on 2.5, a NAO V6 on 2.8) and that robot's colour
     (`ROBOT_COLORS`), which `NaoqiSimConfig` fills in, so a config's `robot` always names all
     three."""
 
     type: RobotType | None = None
-    version: str | None = None  # a NAO's: "v4", "v5", "v6"
+    version: str | None = None  # a NAO's: "v4", "v5", "v6"; a Pepper's: "1.8"
     # The colour of its shell, one that robot came in: `RobotConfig/Body/Color` on a NAO
     color: str | None = None
     # The robot's name, as a NAO's owner gives it: the NAOqi container's hostname, which is
@@ -679,12 +698,13 @@ class PerceptionSettings(_Loaders):
     """The perception engine (specs/container/perception-engine.md): faces for ALFaceDetection
     and ALPeoplePerception."""
 
-    # False starts no `perception` container: the modules still answer and find nobody
-    enabled: bool = True
+    # False starts no `perception` container: the modules still answer and find nobody. Left
+    # out (None), `NaoqiSimConfig` fills it in: on where the NAOqi version has perception
+    enabled: bool | None = None
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
-        return _parse_block(cls, data, path, {"enabled": _as_bool})
+        return _parse_block(cls, data, path, {"enabled": _as_optional_bool})
 
 
 @dataclass(frozen=True)
@@ -692,12 +712,13 @@ class SpeechRecognitionSettings(_Loaders):
     """The speech recognition engine (specs/container/asr-engine.md): what ALSpeechRecognition
     hears (specs/services/speech-recognition.md)."""
 
-    # False starts no `asr` container: ALSpeechRecognition still answers and hears nothing
-    enabled: bool = True
+    # False starts no `asr` container: ALSpeechRecognition still answers and hears nothing.
+    # Left out (None), `NaoqiSimConfig` fills it in: on where the NAOqi version has recognition
+    enabled: bool | None = None
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
-        return _parse_block(cls, data, path, {"enabled": _as_bool})
+        return _parse_block(cls, data, path, {"enabled": _as_optional_bool})
 
 
 @dataclass(frozen=True)
@@ -723,7 +744,7 @@ class ControlsSettings(_Loaders):
 
 @dataclass(frozen=True)
 class NaoqiSimConfig(_Loaders):
-    """A simulated NAO: its NAOqi, which robot it is, how it is set up, its engines, its host
+    """A simulated robot: its NAOqi, which robot it is, how it is set up, its engines, its host
     devices and its viewer."""
 
     naoqi: NaoqiSettings  # required: its version has no default
@@ -745,6 +766,33 @@ class NaoqiSimConfig(_Loaders):
         except ConfigError as e:
             raise e.within("robot") from None
         object.__setattr__(self, "robot", robot)
+        version = self.naoqi.version
+        has = version not in WITHOUT_YET
+        not_yet = f"is not on NAOqi {version} yet"
+        for name in ("perception", "speech_recognition"):
+            block = getattr(self, name)
+            if block.enabled is None:
+                object.__setattr__(self, name, replace(block, enabled=has))
+            elif block.enabled and not has:
+                raise ConfigError(not_yet, key=f"{name}.enabled")
+        postures = ROBOT_POSTURES[robot.type or "nao"]
+        if self.setup.posture not in postures:
+            raise ConfigError(
+                f"a {robot.type} has no {self.setup.posture!r} posture; it has: "
+                + ", ".join(map(repr, postures)),
+                key="setup.posture",
+            )
+        if has:
+            return
+        if self.setup.life_on:
+            raise ConfigError(f"Autonomous Life {not_yet}", key="setup.life_on")
+        if not self.viewer.headless:
+            raise ConfigError(f"the window {not_yet}", key="viewer.headless")
+        for camera, source in self.video_input.sources.items():
+            if source != "none":
+                raise ConfigError(
+                    f"a camera's source {not_yet}", key=f"video_input.{camera}.source"
+                )
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:

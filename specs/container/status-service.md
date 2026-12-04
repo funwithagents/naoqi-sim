@@ -19,7 +19,7 @@ tests:
 
 # NaoqiSim status service and healthcheck
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -76,6 +76,7 @@ A robot's NAOqi publishes what the robot is under `RobotConfig/` (`RobotConfig/B
 | `RobotConfig/Body/Version`, `RobotConfig/Head/Version` | `4.0.0` | `5.0.0` | `6.0.0` |
 | `RobotConfig/Body/BaseVersion`, `RobotConfig/Head/BaseVersion` (deprecated, the files say) | `V4.0` | `V5.0` | Not in the file |
 
+- **A Pepper on 2.5** (`JULIETTEY20B2C.xml`): `RobotConfig/Body/Type` and `RobotConfig/Head/Type` are `Juliette`, Aldebaran's name for a Pepper, `RobotConfig/Body/BaseVersion` `B2C`, `RobotConfig/Body/Version` `1.1.0` and `RobotConfig/Head/Version` `1.1.1`; a real Pepper's own values are to read on one ([config.md](../runtime/config.md), open question 2).
 - These are the robot's own names, not `NaoqiSim/` ones: a client reads which robot it is on the same way on a NAO and on naoqi-sim, and `NaoqiSim/` stays for what only a simulator has. Nothing under `NaoqiSim/` repeats them.
 - **Everything the file lists**, not a chosen few: the hardware versions (`RobotConfig/Body/Device/Hand/Left/Version`, `.../Legs/Version`, `RobotConfig/Head/Device/Camera/Version`...), `RobotConfig/Body/SoftwareRequirement` and, on a V4 or V5, the file's placeholder identity: `RobotConfig/Head/HeadId` `0000`, `Device/DeviceList/ChestBoard/BodyId` `00000ALDR1008E000000` and `Device/DeviceList/ChestBoard/BodyNickName` `Nao0000` (the Get Body ID box reads the body id). The V6 file has no identity and no `BaseVersion`.
 - A commented-out entry is not published. Without the variable or the file (the module run outside the entrypoint), no robot key is published and the module loads all the same.
@@ -94,6 +95,7 @@ A NAO publishes the colour of its shell in two keys, `RobotConfig/Body/Color` an
 | `grey` | `Grey` | The colour word only: the real name is not known |
 
 - **Only the names known are published with their Pantone reference.** Names reported for the other colours did not match those robots' shells, so they are left out: the colour word alone says the colour, which is what a client such as naoqi-viewer reads (the leading word). A colour's real name replaces its word once someone reads it on a real robot of that colour.
+- **A Pepper's `white` has no name here yet**: its model file gives both keys the value `0`, which stays as it is until a real Pepper's keys are read. It is the one colour the config takes that the table lacks.
 - **A colour the module does not know**, or no `NAOQI_SIM_ROBOT_COLOR` (the module run outside the entrypoint), publishes no colour of ours: the model file's keys stay as they are, the V5's `RobotConfig/Head/Color` included. The config only passes known colours; the fast tier checks that every colour it accepts has a name here.
 
 ### Readiness

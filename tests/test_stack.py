@@ -124,6 +124,15 @@ def test_the_services_and_environment_follow_the_engines_switches():
         naoqi=on_21, speech_recognition=SpeechRecognitionSettings(enabled=False)
     )
     assert stack.services(on) == ["tts", "perception", "asr", "naoqi28"]
+    # a Pepper on 2.5: no perception or recognition engine yet, and the entrypoint told the robot
+    pepper = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5"))
+    assert stack.services(pepper) == ["tts", "naoqi25"]
+    env = stack.compose_env(pepper)
+    assert (env["NAOQI_SIM_ROBOT_TYPE"], env["NAOQI_SIM_ROBOT_VERSION"]) == (
+        "pepper",
+        "1.8",
+    )
+    assert env["NAOQI_SIM_PERCEPTION_URL"] == env["NAOQI_SIM_ASR_URL"] == ""
     assert stack.services(off) == ["tts", "asr", "naoqi21"]
     assert stack.services(deaf) == ["tts", "perception", "naoqi21"]
     assert stack.compose_env(on)["NAOQI_SIM_PERCEPTION_URL"] == "http://perception:8080"
@@ -204,8 +213,8 @@ def test_the_robot_s_name_reaches_compose_as_its_hostname():
     assert name(RobotSettings(name="bobby")) == "bobby"
     compose = (files.RECIPES / "compose.yaml").read_text()
     assert (
-        compose.count("hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}") == 2
-    )  # both NAOqi services
+        compose.count("hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}") == 3
+    )  # every NAOqi service
 
 
 def test_a_status_without_an_engines_key_reads_none(monkeypatch):
@@ -278,5 +287,5 @@ def test_the_robot_s_colour_reaches_the_status_module():
     assert color("2.1", RobotSettings(color="blue")) == "blue"
     assert color("2.8", RobotSettings()) == "grey"
     compose = (files.RECIPES / "compose.yaml").read_text()
-    # both NAOqi services pass it on
-    assert compose.count("NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}") == 2
+    # every NAOqi service passes it on
+    assert compose.count("NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}") == 3

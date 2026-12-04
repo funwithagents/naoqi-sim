@@ -25,9 +25,12 @@ def colour(leds, group: str, channel: str) -> list[float]:
     return [leds.getIntensity(n) for n in names]
 
 
-def test_the_robot_has_its_led_groups(leds):
+def test_the_robot_has_its_led_groups(nao, leds):
     groups = set(leds.listGroups())
-    assert {"FaceLeds", "EarLeds", "ChestLeds", "FeetLeds", "AllLeds"} <= groups
+    assert {"FaceLeds", "EarLeds", "ChestLeds", "AllLeds"} <= groups
+    assert ("FeetLeds" in groups) == (
+        nao.version.robot == "nao"
+    )  # a Pepper has no feet
 
 
 def test_eyes_fade_to_a_colour(request, nao, leds):

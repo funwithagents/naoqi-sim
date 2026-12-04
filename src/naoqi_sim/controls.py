@@ -22,8 +22,8 @@ from naoqi_sim import stack
 from naoqi_sim.audio_input import MicSource
 from naoqi_sim.audio_output import DevicePlayer
 from naoqi_sim.config import NaoqiVersion
-from naoqi_sim.errors import CameraNotFedError
-from naoqi_sim.touch_input import TouchInput, resolve
+from naoqi_sim.errors import CameraNotFedError, GestureUnavailableError
+from naoqi_sim.touch_input import TouchInput
 from naoqi_sim.video_input import CAMERAS, VideoInput
 
 log = logging.getLogger(__name__)
@@ -35,7 +35,9 @@ MAX_TAP_S = 60.0  # a request holds its thread while the tap lasts
 
 # The gesture that stops the focused activity, per version (specs/host/touch-input.md, "What a
 # touch does, per version"): on 2.1 the three head sensors held 3 s, past the threshold; on 2.8
-# the front sensor held between 1 and 2.9 s while the top camera is covered.
+# the front sensor held between 1 and 2.9 s while the top camera is covered. A Pepper's (2.5) is
+# not known yet.
+STOP_GESTURE_VERSIONS = ("2.1", "2.8")
 STOP_HOLD_21_S = 3.5
 STOP_HOLD_28_S = 2.0
 COVER_SETTLE_S = (
@@ -52,7 +54,13 @@ def stop_activity_gesture(
 ) -> None:
     """Does `version`'s stop gesture with `holder`'s hands; returns once it is done (the
     activity stops a few seconds later, Life's own delay). On 2.8 `CameraNotFedError` when the
-    top camera gets no frames: there is no camera to cover."""
+    top camera gets no frames: there is no camera to cover. `GestureUnavailableError` on a
+    version whose gesture the sim does not have yet."""
+    if version not in STOP_GESTURE_VERSIONS:
+        raise GestureUnavailableError(
+            f"the stop gesture is not on NAOqi {version} yet: stop the activity with "
+            "ALAutonomousLife.stopFocus()"
+        )
     if version == "2.1":
         touch.press(holder, ["Head"])
         try:
@@ -99,7 +107,10 @@ class Robot:
     """The robot's state as NAOqi reports it, and the actions the page asks of NAOqi, one at a
     time, on a qi session of the controls' own."""
 
-    def __init__(self, connect: Callable[[], Any] | None = None):
+    def __init__(self, connect: Callable[[], Any] | None = None, robot: str = "nao"):
+        self.type = (
+            robot  # the robot's type: a Pepper does not take every call a NAO does
+        )
         self._connect = connect or (lambda: stack.connect())
         self._session: Any = None
         self._action = threading.Lock()
@@ -122,7 +133,16 @@ class Robot:
         try:
             motion = self._service("ALMotion")
             life = self._service("ALAutonomousLife")
-            stiffness = list(motion.getStiffnesses("Body"))
+            # the joints': a Pepper's three wheels have no stiffness and stay at 0
+            stiffness = [
+                value
+                for name, value in zip(
+                    motion.getBodyNames("Body"),
+                    motion.getStiffnesses("Body"),
+                    strict=True,
+                )
+                if not name.startswith("Wheel")
+            ]
             return {
                 "awake": bool(motion.robotIsWakeUp()),
                 "stiffness": [min(stiffness), max(stiffness)] if stiffness else None,
@@ -159,6 +179,14 @@ class Robot:
                     )
             case "stiffness":
                 on = _flag(body, "on")
+                if self.type == "pepper":
+                    # A Pepper's ALMotion ignores it with a warning in its log (measured):
+                    # said here, rather than a button that does nothing.
+                    raise RequestError(
+                        HTTPStatus.CONFLICT,
+                        "a Pepper's ALMotion does not take setStiffnesses on its body: "
+                        "use Wake up or Rest",
+                    )
                 motion = self._service("ALMotion")
                 self.act(
                     f"Stiffness {'on' if on else 'off'}",
@@ -270,7 +298,10 @@ class Controls:
         fed = self.video.fed if self.video is not None else ()
         state: dict[str, Any] = {
             "naoqi_version": self.version,
+            "robot_type": self.touch.robot,
+            "gestures": {"stop_activity": self.version in STOP_GESTURE_VERSIONS},
             "touch": {
+                "sensors": list(self.touch.sensors),
                 "pressed": self.touch.pressed(),
                 "held": self.touch.held(HOLDER),
             },
@@ -297,12 +328,12 @@ class Controls:
         parts = path.strip("/").split("/")
         match parts:
             case ["api", "touch", "press"]:
-                self.touch.press(HOLDER, _sensors(body, required=True))
+                self.touch.press(HOLDER, _sensors(self.touch, body, required=True))
             case ["api", "touch", "release"]:
-                sensors = _sensors(body, required=False)
+                sensors = _sensors(self.touch, body, required=False)
                 self.touch.release(HOLDER, sensors or None)
             case ["api", "touch", "tap"]:
-                sensors = _sensors(body, required=True)
+                sensors = _sensors(self.touch, body, required=True)
                 duration = body.get("duration_s", 0.2)
                 if (
                     isinstance(duration, bool)
@@ -414,7 +445,7 @@ class Controls:
                     self._json(e.status, {"error": e.message})
                 except ValueError as e:  # an unknown sensor or camera
                     self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
-                except CameraNotFedError as e:
+                except (CameraNotFedError, GestureUnavailableError) as e:
                     self._json(HTTPStatus.CONFLICT, {"error": str(e)})
                 except Exception as e:  # noqa: BLE001 (NAOqi stopping: say it, carry on)
                     log.warning("controls: %s failed: %s", self.path, e)
@@ -461,11 +492,11 @@ class Controls:
         return Handler
 
 
-def _sensors(body: dict[str, Any], *, required: bool) -> list[str]:
+def _sensors(touch: TouchInput, body: dict[str, Any], *, required: bool) -> list[str]:
     sensors = body.get("sensors", [])
     if not isinstance(sensors, list) or not all(isinstance(s, str) for s in sensors):
         raise RequestError(HTTPStatus.BAD_REQUEST, "sensors must be a list of names")
     if required and not sensors:
         raise RequestError(HTTPStatus.BAD_REQUEST, "name at least one sensor")
-    resolve(sensors)  # ValueError: 400
+    touch.resolve(sensors)  # ValueError: 400
     return sensors

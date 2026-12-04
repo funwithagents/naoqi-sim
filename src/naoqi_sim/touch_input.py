@@ -1,4 +1,5 @@
-"""The touch input: the robot's head, hand and foot sensors (specs/host/touch-input.md).
+"""The touch input: the robot's touch sensors, a NAO's head, hands and feet or a Pepper's head,
+hands and base (specs/host/touch-input.md).
 
 An ordinary qi client: a press writes 1.0 into the sensor's value key in ALMemory, a release 0.0,
 and the robot's own `ALTouch` raises the sensor's event and `TouchChanged` from it, as it does from
@@ -25,35 +26,54 @@ HANDS = tuple(
 FEET = tuple(
     f"{foot}/Bumper/{side}" for foot in ("LFoot", "RFoot") for side in ("Left", "Right")
 )
-# ALTouch.getSensorList()'s 13 sensors, in its groups' order.
+# A NAO's: ALTouch.getSensorList()'s 13 sensors, in its groups' order.
 SENSORS = (*HEAD, *HANDS, *FEET)
+# A Pepper's 8: the head's three, the back of each hand, the base's three bumpers.
+PEPPER_BUMPERS = ("Bumper/Back", "Bumper/FrontLeft", "Bumper/FrontRight")
+PEPPER_SENSORS = (*HEAD, "LHand/Touch/Back", "RHand/Touch/Back", *PEPPER_BUMPERS)
+# Each robot type's sensors, as its ALTouch lists them.
+ROBOT_SENSORS: dict[str, tuple[str, ...]] = {"nao": SENSORS, "pepper": PEPPER_SENSORS}
 # Names that stand for several sensors.
 GROUPS = {"Head": HEAD}
 KEY = "Device/SubDeviceList/{}/Sensor/Value"
+# The sensors whose device is not named as ALTouch names them: a Pepper's bumpers.
+DEVICES = {
+    "Bumper/Back": "Platform/Back/Bumper",
+    "Bumper/FrontLeft": "Platform/FrontLeft/Bumper",
+    "Bumper/FrontRight": "Platform/FrontRight/Bumper",
+}
 TAP_S = 0.2  # a tap's default duration
 
 
-def resolve(names: Iterable[str]) -> list[str]:
-    """The sensors `names` designate, in `SENSORS` order, `"Head"` expanded; `ValueError` on an
-    unknown name."""
+def key(sensor: str) -> str:
+    """The ALMemory key of the sensor's value."""
+    return KEY.format(DEVICES.get(sensor, sensor))
+
+
+def resolve(names: Iterable[str], sensors: tuple[str, ...] = SENSORS) -> list[str]:
+    """The sensors `names` designate among `sensors` (a NAO's by default), in their order,
+    `"Head"` expanded; `ValueError` on a name that robot does not have."""
     wanted: set[str] = set()
     for name in names:
         if name in GROUPS:
             wanted.update(GROUPS[name])
-        elif name in SENSORS:
+        elif name in sensors:
             wanted.add(name)
         else:
             raise ValueError(
                 f"unknown touch sensor {name!r}: expected one of "
-                f"{', '.join([*GROUPS, *SENSORS])}"
+                f"{', '.join([*GROUPS, *sensors])}"
             )
-    return [s for s in SENSORS if s in wanted]
+    return [s for s in sensors if s in wanted]
 
 
 class TouchInput:
-    """The pressed sensors, by holder, written to ALMemory from `start()` to `stop()`."""
+    """The pressed sensors of a robot of type `robot`, by holder, written to ALMemory from
+    `start()` to `stop()`."""
 
-    def __init__(self, connect: Callable[[], Any] | None = None):
+    def __init__(self, connect: Callable[[], Any] | None = None, robot: str = "nao"):
+        self.robot = robot
+        self.sensors = ROBOT_SENSORS[robot]
         self._connect = connect or (lambda: stack.connect())  # a qi session
         self._session: Any = None
         self._memory: Any = None
@@ -64,12 +84,16 @@ class TouchInput:
         self._session = self._connect()
         self._memory = self._session.service("ALMemory")
 
+    def resolve(self, names: Iterable[str]) -> list[str]:
+        """The sensors `names` designate on this robot; `ValueError` on one it does not have."""
+        return resolve(names, self.sensors)
+
     def stop(self) -> None:
         """Release every sensor, then close the session. Idempotent."""
         with self._lock:
             if self._session is None:
                 return
-            for sensor in [s for s in SENSORS if self._holders.get(s)]:
+            for sensor in [s for s in self.sensors if self._holders.get(s)]:
                 self._write(sensor, 0.0)
             self._holders.clear()
             session, self._session, self._memory = self._session, None, None
@@ -78,7 +102,7 @@ class TouchInput:
     def press(self, holder: str, sensors: Iterable[str]) -> None:
         """`holder` presses the sensors; those nobody held yet are written 1.0, one after the
         other, so `ALTouch` reports them together."""
-        names = resolve(sensors)
+        names = self.resolve(sensors)
         with self._lock:
             self._require()
             for sensor in names:
@@ -93,9 +117,9 @@ class TouchInput:
         with self._lock:
             self._require()
             names = (
-                [s for s in SENSORS if holder in self._holders.get(s, ())]
+                [s for s in self.sensors if holder in self._holders.get(s, ())]
                 if sensors is None
-                else resolve(sensors)
+                else self.resolve(sensors)
             )
             for sensor in names:
                 holders = self._holders.get(sensor)
@@ -106,21 +130,21 @@ class TouchInput:
                     self._write(sensor, 0.0)
 
     def pressed(self) -> list[str]:
-        """The sensors pressed now, whoever holds them, in `SENSORS` order."""
+        """The sensors pressed now, whoever holds them, in the robot's sensors' order."""
         with self._lock:
-            return [s for s in SENSORS if self._holders.get(s)]
+            return [s for s in self.sensors if self._holders.get(s)]
 
     def held(self, holder: str) -> list[str]:
         """The sensors `holder` holds."""
         with self._lock:
-            return [s for s in SENSORS if holder in self._holders.get(s, ())]
+            return [s for s in self.sensors if holder in self._holders.get(s, ())]
 
     def _require(self) -> None:
         if self._memory is None:
             raise RuntimeError("the touch input is not started")
 
     def _write(self, sensor: str, value: float) -> None:
-        self._memory.insertData(KEY.format(sensor), value)
+        self._memory.insertData(key(sensor), value)
 
 
 class Touch:
@@ -135,12 +159,12 @@ class Touch:
         """Press the sensors, together; `"Head"` is the three head sensors."""
         if not sensors:
             raise ValueError("name at least one sensor to press")
-        resolve(sensors)  # an unknown name raises here, before anything is pressed
+        self._device.resolve(sensors)  # an unknown name raises here, nothing pressed
         await asyncio.to_thread(self._device.press, self.HOLDER, sensors)
 
     async def release(self, *sensors: str) -> None:
         """Release the sensors; with none named, every sensor the API pressed."""
-        resolve(sensors)
+        self._device.resolve(sensors)
         await asyncio.to_thread(
             self._device.release, self.HOLDER, sensors if sensors else None
         )

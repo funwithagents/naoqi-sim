@@ -4,7 +4,7 @@ their own sims in the other states, which each version can be in."""
 
 import pytest
 from conftest import live_config
-from support import connect
+from support import connect, nao_only
 
 from naoqi_sim import MemorySink, NaoqiSim
 from naoqi_sim.config import EngagementZonesSettings, SetupSettings
@@ -15,6 +15,10 @@ STATES = {
         SetupSettings(
             posture="sit", stiffness_on=True, life_on=True
         ),  # sitting, Life on
+    ],
+    "2.5": [  # a Pepper: no Life at boot yet, and it does not sit
+        SetupSettings(posture="stand", stiffness_on=True),
+        SetupSettings(stiffness_on=True),  # crouched, stiff
     ],
     "2.8": [  # 2.8 cannot sit
         SetupSettings(posture="stand", stiffness_on=True, life_on=True),
@@ -37,7 +41,10 @@ def test_the_sim_is_ready_in_the_configs_state(nao, index):
         motion = session.service("ALMotion")
         posture = session.service("ALRobotPosture")
         life = session.service("ALAutonomousLife")
-        assert posture.getPosture() == setup.posture.capitalize()
+        expected = setup.posture.capitalize()
+        if nao.version.robot == "pepper" and expected == "Stand":
+            expected = "StandInit"  # what a Pepper's Stand reads as
+        assert posture.getPosture() == expected
         assert life.getState() == ("solitary" if setup.life_on else "disabled")
         stiffness = max(motion.getStiffnesses("Body"))
         assert stiffness > 0.9 if setup.stiffness_on else stiffness < 0.1
@@ -49,6 +56,7 @@ def test_the_sim_is_ready_in_the_configs_state(nao, index):
 def test_the_engagement_zones_are_the_configs_when_life_starts(nao):
     """setup.engagement_zones is set before the state at boot (config.md, "The engagement
     zones"): zones that grow need the second distance set first, and Life starts with them."""
+    nao_only(nao, "no engagement zones of ours and no Life at boot yet")
     setup = SetupSettings(
         posture="stand",
         stiffness_on=True,

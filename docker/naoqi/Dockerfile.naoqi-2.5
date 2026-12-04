@@ -1,0 +1,116 @@
+# naoqi-sim: NAOqi 2.5.10.7 (Pepper) runtime container.
+# Built locally only, by `naoqi-sim fetch-and-build-images 2.5`, from the image data folder's 2.5/ (the
+# Choregraphe suite, the robot's animations package and the C++ SDK our modules are compiled against),
+# which compose passes as the `image-data` build context.
+# Never push this image: it contains Aldebaran's software.
+#
+# Three stages (specs/container/container.md, "The native build"): `suite` extracts NAOqi, `native`
+# compiles our C++ NAOqi modules (each service's relay or front, docker/services/*/*.cpp) against the
+# SDK's headers and the suite's libraries, and the final stage adds our files and only the .so files,
+# so neither the compiler nor the SDK reaches it.
+
+FROM --platform=linux/amd64 ubuntu:14.04 AS suite
+ARG SUITE=choregraphe-suite-2.5.10.7-linux64.tar.gz
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libglib2.0-0 \
+      ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Extract the suite to /opt/naoqi (bin/, lib/, etc/naoqi/, share/).
+COPY --from=image-data ${SUITE} /tmp/suite.tar.gz
+RUN mkdir -p /opt && cd /opt \
+ && tar -xzf /tmp/suite.tar.gz \
+ && mv choregraphe-suite-2.5.10.7-linux64 naoqi \
+ && rm /tmp/suite.tar.gz
+
+
+# Our C++ NAOqi modules (specs/container/service-replacement.md, "Binary arguments: the native relay"
+# and "Task ids, wait and stop(id): a C++ front"), one lib<name>.so per docker/services/*/*.cpp.
+# g++ 4.8 from this base, the compiler the suite was built with (gcc 4.8.4), in C++11 as libqi's
+# headers of this release ask. The SDK is 2.5.7.1, the last published for 2.5: its headers (module
+# API, libqi, boost 1.59) are usable with this suite's libraries (container.md, "Build files").
+FROM suite AS native
+ARG SDK=naoqi-sdk-2.5.7.1-linux64.tar.gz
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ python-yaml \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=image-data ${SDK} /tmp/sdk.tar.gz
+RUN mkdir -p /tmp/sdk && tar -xzf /tmp/sdk.tar.gz -C /tmp/sdk --strip-components=1 --wildcards '*/include' \
+ && rm /tmp/sdk.tar.gz
+COPY services/*.h services/*/*.cpp /tmp/native/
+RUN cd /tmp/native \
+ && for src in *.cpp; do \
+      m=${src%.cpp}; \
+      g++ -std=gnu++11 -O2 -fPIC -shared -DBOOST_SIGNALS_NO_DEPRECATION_WARNING -w \
+        -I/tmp/sdk/include $src -o lib$m.so \
+        -L/opt/naoqi/lib -lalcommon -lalvalue -lalerror -lqi \
+        -lboost_thread -lboost_system \
+      && LD_LIBRARY_PATH=/opt/naoqi/lib ldd -r lib$m.so > ldd-$m.txt 2>&1 \
+      && if grep -E "undefined symbol|not found" ldd-$m.txt; then exit 1; fi \
+      || exit 1; \
+    done
+
+
+FROM suite
+# The naoqi-sim version the NaoqiSim service reports (compose passes ${NAOQI_SIM_VERSION:-dev}).
+ARG NAOQI_SIM_VERSION=dev
+
+# Our override modules (Python 2.7, each service's core and shells), flat in one importable folder,
+# loaded into NAOqi by the entrypoint.
+COPY services/*/*.py /opt/naoqi/modules/
+# Our C++ modules, beside the suite's: an autoload entry `foo` loads lib/naoqi/libfoo.so
+# (specs/container/service-replacement.md, "Replacing a built-in").
+COPY --from=native /tmp/native/*.so /opt/naoqi/lib/naoqi/
+# PyYAML for robot packages (signs-and-feedback reads its configuration with it): the pure Python
+# `yaml` folder of this base's python-yaml, into the suite interpreter's site-packages
+# (specs/container/container.md, "Robot software in the image").
+COPY --from=native /usr/lib/python2.7/dist-packages/yaml /opt/naoqi/lib/python2.7/site-packages/yaml
+# This version's boot procedure, and what it shares with the others.
+COPY entrypoint-2.5.sh /opt/naoqi/bin/naoqi-sim-entrypoint.sh
+COPY entrypoint-lib.sh /opt/naoqi/bin/entrypoint-lib.sh
+COPY healthcheck.sh /opt/naoqi/bin/naoqi-sim-healthcheck.sh
+
+# The robot's animations package (extracted from the robot image). PackageManager installs every
+# .pkg in share/naoqi/apps/ as a system package at boot, as a robot does with its factory packages.
+COPY --from=image-data animations.pkg /opt/naoqi/share/naoqi/apps/animations.pkg
+
+# Robot software in the image (specs/container/container.md): the robot's /usr/bin/python2 and python,
+# the suite's own interpreter (which its qi bindings, in its site-packages, are built for), its
+# libraries known to the linker after the system's, so it also starts with an empty environment. mpg123 (LGPL-2.1) decodes the MP3s a NAO plays and the suite's
+# libsndfile cannot read (specs/services/audio-player.md, "Formats").
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpg123 \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s /opt/naoqi/bin/python2.orig /usr/bin/python2 && ln -s python2 /usr/bin/python \
+ && echo /opt/naoqi/lib > /etc/ld.so.conf.d/zz-naoqi.conf && ldconfig
+
+# NAOqi runs as one naoqi-service process holding the launcher's services too, so the system
+# package's `Naoqi` service, with which ALServiceManager would start a second naoqi-service, is not
+# started by itself (container.md, "Network layout").
+RUN sed -i 's/\(<service name="Naoqi" \)autorun="true"/\1autorun="false"/' /opt/naoqi/share/naoqi/apps/naoqi/manifest.xml \
+ && grep -q '<service name="Naoqi" autorun="false"' /opt/naoqi/share/naoqi/apps/naoqi/manifest.xml
+
+# NAOqi refuses to run as root. The package store is created here so that the compose volume
+# mounted on it starts owned by nao.
+RUN useradd -m -u 1000 -s /bin/bash nao && chown -R nao:nao /opt/naoqi \
+ && mkdir -p /home/nao/.local/share/PackageManager && chown -R nao:nao /home/nao/.local
+
+ENV NAOQI_HOME=/opt/naoqi \
+    PATH=/opt/naoqi/bin:$PATH \
+    LD_LIBRARY_PATH=/opt/naoqi/lib \
+    PYTHONPATH=/opt/naoqi/lib:/opt/naoqi/modules \
+    HOME=/home/nao \
+    NAOQI_SIM_VERSION=${NAOQI_SIM_VERSION} \
+    NAOQI_SIM_NAOQI_VERSION=2.5.10.7
+
+USER nao
+WORKDIR /opt/naoqi
+# 9559: naoqi-service, the one NAOqi process; our modules register in it (naoqi.ALModule), so it is the only port
+EXPOSE 9559
+# Healthy once NaoqiSim.isReady answers true on the public port (specs/container/status-service.md).
+HEALTHCHECK --interval=5s --timeout=5s --start-period=120s --retries=3 \
+  CMD ["/opt/naoqi/bin/naoqi-sim-healthcheck.sh"]
+ENTRYPOINT ["/opt/naoqi/bin/naoqi-sim-entrypoint.sh"]

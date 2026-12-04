@@ -1,0 +1,3 @@
+# Build context for Dockerfile.naoqi-2.5 (BuildKit reads <Dockerfile>.dockerignore): docker/naoqi/,
+# this image's recipes. The image data come from the `image-data` build context, never from this one.
+**/__pycache__/

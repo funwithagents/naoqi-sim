@@ -24,8 +24,9 @@ ABSENT = {
     "ALInfrared",
     "ALTabletService",
 }
-# 2.8's desktop suite loads ALVisionRecognition (measured Oct 13, 2026); 2.1's does not.
-PRESENT_ON = {"2.8": {"ALVisionRecognition"}}
+# 2.8's desktop suite loads ALVisionRecognition (measured Oct 13, 2026), as 2.5's does; 2.1's
+# does not.
+PRESENT_ON = {"2.5": {"ALVisionRecognition"}, "2.8": {"ALVisionRecognition"}}
 
 
 def test_the_services_a_nao_has_and_naoqi_sim_does_not(nao):

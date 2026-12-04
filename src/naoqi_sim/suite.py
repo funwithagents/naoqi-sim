@@ -7,7 +7,8 @@ whose headers our C++ NAOqi modules are compiled against (the version's own C++ 
 specs/container/container.md, "Build files").
 
 These are Aldebaran's files, downloaded from Aldebaran's own public sources (its GitHub
-repositories with Git LFS; its download site for the 2.1 SDK, which no repository holds) to this
+repositories with Git LFS; its download site for the 2.1 SDK and for all of 2.5, which no
+repository holds) to this
 machine only: they stay in the image data folder (gitignored in a checkout, never in the wheel)
 and in locally built images, never in the repository or a pushed image.
 
@@ -22,7 +23,7 @@ recorded in `<image-data>/hashes.json`, so a file that has not changed since is 
 serves the pinned file: what CI runs every day (specs/testing/ci.md, "The daily image data check").
 
 The robot image (`.opn`) is a 4096-byte `ALDIMAGE` header, an installer shell script whose
-variables locate the payload, then the compressed ext3 root filesystem (bzip2 on 2.1, gzip on
+variables locate the payload, then the compressed ext3 root filesystem (bzip2 on 2.1 and 2.5, gzip on
 2.8). It is decompressed here and streamed into a throwaway Alpine container, whose `debugfs`
 writes the package to stdout: no ext3 tooling or mount is needed on the host. A robot package is a
 zip archive, from which a single file is read in memory.
@@ -60,6 +61,7 @@ _V5 = "https://media.githubusercontent.com/media/aldebaran/NAO-V5-ressources/mai
 _V6 = "https://media.githubusercontent.com/media/aldebaran/nao6-binaries/master/"
 _V6_SDK = "https://media.githubusercontent.com/media/aldebaran/nao6-doc-sdk/master/"
 _SDK = "https://community-static.aldebaran.com/resources/"  # 2.1's SDK: on no GitHub repository
+_25 = _SDK + "2.5.10/"  # everything of 2.5, a Pepper's: on no GitHub repository
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,30 @@ VERSIONS = {
                 _SDK + "2.1.4.13/sdk-c%2B%2B/naoqi-sdk-2.1.4.13-linux64.tar.gz",
                 "a1669524819088b7aac82e04450e2c5dce6ffdd11c968444db89b6831955683b",
                 size=333_867_205,
+            ),
+        ),
+    ),
+    "2.5": Version(
+        "2.5",
+        PinnedFile(
+            _25 + "Choregraphe/choregraphe-suite-2.5.10.7-linux64.tar.gz",
+            "ebbd8c080ff3aad8458b3933e0046bcfba743385cb27e52c09623bb4a295414a",
+            size=346_598_876,
+        ),
+        PinnedFile(
+            _25 + "Image%20System/pepper-x86-2.5.10.7_2018-04-23.opn",
+            "66aa412e68a8cbd9c4cba1be72df4b11f8761da2df28aa950dd26a170536a32c",
+            size=577_639_424,
+        ),
+        "/opt/aldebaran/share/naoqi/apps/animations.pkg",  # version 6.0.4
+        "30ed438cbe15c0637f40569f95357baab009ac555706da0a8246cd5179bd6e1f",
+        (
+            # The last SDK published for 2.5, three releases behind the suite and usable with it
+            # (specs/container/container.md, "Build files"): module API, libqi, boost 1.59.
+            PinnedFile(
+                _25 + "NAOqi%20SDK/naoqi-sdk-2.5.7.1-linux64.tar.gz",
+                "9139f4c984d13ed6cac0e487ebc6da3fe356975896734a1e6971b38aed05178d",
+                size=352_879_579,
             ),
         ),
     ),

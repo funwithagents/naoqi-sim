@@ -4,6 +4,7 @@ code:
   - docker/naoqi/entrypoint-2.8.sh
   - docker/naoqi/entrypoint-lib.sh
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/Dockerfile.naoqi-2.8
   - src/naoqi_sim/suite.py
   - src/naoqi_sim/config.py
@@ -68,7 +69,8 @@ On both versions, with the default `setup` block:
 - **2.1**: the desktop suite boots standing and stiff with Life `disabled`. The entrypoint calls `ALMotion.rest()` before the sim is declared ready (measured: Crouch, stiffness 0, in 5.3 s).
 - **2.8**: the desktop suite starts Life in `solitary`, which wakes the robot. Life reads the robot's switch itself when it starts: with the preference at `"1"` it stays `disabled` (measured on the sim), and a client's `setState("solitary")` still works. A module of ours, `naoqi_sim_life_qiservice`, loaded with our other modules before the package services start, sets the preference (`ALPreferenceManager.setValue`). The entrypoint then calls `ALMotion.rest()` as on 2.1, since the simulated robot is standing and stiff when Life does not start (measured; `rest()` takes 5.1 s).
 - **The dialog is not preloaded at boot** when Life is off, on a robot (its boot package preloads it only when Life is on) as on the sim (measured). It is preloaded when Life is switched on, or at `_runMain()`. On 2.8 the entrypoint chooses the robot's languages before that, which is what makes the dialog write its grammar ([speech-recognition.md](../services/speech-recognition.md), "What it listens for").
-- **Measured from this state**, both versions: `setState("solitary")` stands the robot (3.8 s on 2.1, as on a real NAO; 4.5 s on 2.8), `setState("disabled")` brings it back to Crouch with the stiffness off (5.3 s).
+- **2.5**: the desktop suite starts a Pepper's Life in `solitary`, the robot standing in `StandInit`. `naoqi-service` started with `AL_DISABLE_LIFE=1` in its environment keeps Life `disabled` (measured Dec 3, 2026, both ways), and a client's `setState("solitary")` and `setState("disabled")` still work, without 2.1's `_setStateChangeEnabled`. The entrypoint then calls `ALMotion.rest()` as on the others: a Pepper rests in its `Crouch`, stiffness off. The config does not switch Life on at boot on 2.5 yet ([container.md](container.md), open question 4).
+- **Measured from this state**, 2.1 and 2.8: `setState("solitary")` stands the robot (3.8 s on 2.1, as on a real NAO; 4.5 s on 2.8), `setState("disabled")` brings it back to Crouch with the stiffness off (5.3 s).
 - **A joint command moves a joint at stiffness 0** on both sims, where a real NAO's motor does not move (measured: `angleInterpolation` and `setAngles` on the head at rest). So a script that forgets `wakeUp()` shows a crouched robot, and still works. Recorded in [naoqi-fidelity.md](naoqi-fidelity.md) as a limitation.
 
 ### Switching Life on

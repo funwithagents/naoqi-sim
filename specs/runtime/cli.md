@@ -11,7 +11,7 @@ tests:
 
 # CLI (`naoqi-sim`)
 
-**Status:** Implemented
+**Status:** Updated
 
 ## Purpose
 
@@ -46,9 +46,9 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 
 | Option | Sets | Needs |
 | --- | --- | --- |
-| `--naoqi VERSION` | `naoqi.version`: `2.1` or `2.8`. Required | |
-| `--robot TYPE` | `robot.type` (`nao`); left out, the NAOqi version's default robot | |
-| `--robot-version VERSION` | `robot.version` (`v4`, `v5`, `v6`); left out, the NAOqi version's default (`v5` on 2.1, `v6` on 2.8) | |
+| `--naoqi VERSION` | `naoqi.version`: `2.1`, `2.5` or `2.8`. Required | |
+| `--robot TYPE` | `robot.type` (`nao`, `pepper`); left out, the NAOqi version's default robot | |
+| `--robot-version VERSION` | `robot.version` (`v4`, `v5`, `v6`; a Pepper's `1.8`); left out, the NAOqi version's default (`v5` on 2.1, `1.8` on 2.5, `v6` on 2.8) | |
 | `--robot-name NAME` | `robot.name`; left out, `nao` | |
 | `--viewer` | The sim window (`viewer.headless` false) with both camera pictures and the people (`cameras_display`, `people_display`), and both head cameras on `render` | The `viewer` extra |
 | `--webcam` | The top camera on `webcam`. The bottom one stays as it is: `render` with `--viewer`, unfed without | The `webcam` extra |
@@ -56,7 +56,8 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | `--controls` | The controls page served and opened in the browser (`controls.enabled` and `controls.open`) | |
 | `--config FILE` | The whole config, from a `NaoqiSimConfig` JSON file, instead of every option above | |
 
-- **`--naoqi` is required**: `naoqi-sim run` alone exits 2 with `which NAOqi? --naoqi 2.1 or --naoqi 2.8 (or --config FILE for a config of your own)`. There is no default NAOqi version, on the command line as in the config ([config.md](config.md)).
+- **`--naoqi` is required**: `naoqi-sim run` alone exits 2 with `which NAOqi? --naoqi 2.1 or --naoqi 2.5 or --naoqi 2.8 (or --config FILE for a config of your own)`. There is no default NAOqi version, on the command line as in the config ([config.md](config.md)).
+- **On 2.5, `--viewer` and `--webcam` are refused** with the config's own error (`viewer.headless: the window is not on NAOqi 2.5 yet`, exit 2): a Pepper has no window and no camera source yet ([config.md](config.md), "The robot"). `--mic` and `--controls` work.
 - **`--naoqi` alone works on a plain install**: that NAOqi's default robot, speaking on the host loudspeaker, with no window, no camera, no microphone and no page, so with no extra. Each thing a person turns on is one option, and nothing captures the host (its microphone, its webcam) without being asked.
 - **The options or a file, never both.** With `--config`, any robot option is an error (`--config describes the whole robot: drop --naoqi, --viewer, or set them in the file`, exit 2): no option overrides a field of a file, so a run from a file is always reproducible from that file alone, and there is never a question of which one wins.
 - **The options are the usual choices, not a second config.** Anything else (the languages, Life at boot, the posture, the scene, the audio modes, the ports) is a field of a config file. The options build a `NaoqiSimConfig` through `from_dict`, so a wrong value gets the config's own error with its key path (`naoqi-sim run --naoqi 2.8 --robot-version v5` exits 2 with `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`).
