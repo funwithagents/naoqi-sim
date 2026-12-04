@@ -10,18 +10,22 @@ from collections.abc import Iterator
 
 import numpy as np
 import pytest
-from support import Feed, needs_render, portrait_frame, wait_until
+from support import Feed, portrait_frame, wait_until
 
 WORLD = 1  # ALMotion's FRAME_WORLD
 TOP_CAMERA = "CameraTop"
 # How long a face takes to cross 0.6 rad. The head only starts once the face is about 0.13 rad off
 # centre, so a crossing in 1.5 s left the frame (0.53 rad to each side) and the person was lost.
 FACE_CROSSING_S = 4.0
-FACE_AHEAD = (
-    1.0,
-    0.3,
-    0.5,
-)  # a face 1 m ahead, 0.3 m to the robot's left, at head height (FRAME_ROBOT)
+
+
+def face_ahead(nao) -> tuple[float, float, float]:
+    """A face 1 m ahead, 0.3 m to the robot's left, at the top camera's height (FRAME_ROBOT):
+    about 0.5 m on a standing NAO, 1.1 m on a Pepper."""
+    camera_z = nao.service("ALMotion").getPosition(TOP_CAMERA, 2, True)[2]
+    return (1.0, 0.3, camera_z)
+
+
 PLANE_HEIGHT = 0.40  # naoqi-viewer's face plane (m); the pictured face about half of it
 STUBS = {
     "2.1": ["ALGazeAnalysis", "ALSittingPeopleDetection"],
@@ -54,12 +58,6 @@ class Events:
 
 
 @pytest.fixture
-def scene(nao) -> None:
-    """The face props of naoqi-viewer's scene, seen through the rendered cameras."""
-    needs_render(nao, "the face props")
-
-
-@pytest.fixture
 def standing(nao) -> Iterator[None]:
     """The robot standing, its head straight, as a NAO looking at a visitor; resting after."""
     motion = nao.service("ALMotion")
@@ -74,10 +72,10 @@ def standing(nao) -> Iterator[None]:
 
 
 @pytest.fixture
-def face(nao, scene, standing):
+def face(nao, standing):
     """A face prop in front of the robot, looking at it (its picture back along the robot's axis);
     its state, with the prop's centre in the world frame."""
-    state = nao.sim.props.spawn("face", FACE_AHEAD, frame="robot")
+    state = nao.sim.props.spawn("face", face_ahead(nao), frame="robot")
     try:
         yield state
     finally:
@@ -225,7 +223,7 @@ def test_a_face_prop_is_a_person_where_the_prop_is(nao, face, people):
     assert events.of("PeoplePerception/JustLeft") == [pid]
 
 
-def test_awareness_turns_the_head_toward_a_face(nao, scene, standing):
+def test_awareness_turns_the_head_toward_a_face(nao, standing):
     """The closed loop: the built-in ALBasicAwareness, fed by our people perception, turns the
     head to a face spawned to the left, and the face ends up near the camera's axis."""
     yaw = 0.4
@@ -239,8 +237,11 @@ def test_awareness_turns_the_head_toward_a_face(nao, scene, standing):
     awareness.setTrackingMode("Head")
     awareness.startAwareness()
     events = Events(nao, "ALBasicAwareness/HumanTracked")
+    camera_z = nao.service("ALMotion").getPosition(TOP_CAMERA, 2, True)[
+        2
+    ]  # FRAME_ROBOT
     state = nao.sim.props.spawn(
-        "face", (math.cos(yaw), math.sin(yaw), 0.5), frame="robot"
+        "face", (math.cos(yaw), math.sin(yaw), camera_z), frame="robot"
     )
     try:
         wait_until(
@@ -260,7 +261,7 @@ def test_awareness_turns_the_head_toward_a_face(nao, scene, standing):
         nao.sim.props.despawn(state.name)
 
 
-def test_awareness_follows_a_face_that_moves(nao, scene, standing):
+def test_awareness_follows_a_face_that_moves(nao, standing):
     """After its first look, awareness keeps the head on the person as they move. That runs
     through the fast person tracking process, which the entrypoint puts in 2D as on a real NAO:
     in the desktop's default 3D mode it looked in a depth camera nothing feeds, lost the person at
@@ -295,7 +296,7 @@ def test_awareness_follows_a_face_that_moves(nao, scene, standing):
         nao.sim.props.despawn(state.name)
 
 
-def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, scene, standing):
+def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, standing):
     """A face above the camera, as a visitor's face is above a NAO's: awareness raises the head
     until the face is on the camera's axis. Measured from the floor, the angles sent the head far
     past the face (or out of its reach for a face close by: the head never moved with a webcam);
@@ -324,7 +325,7 @@ def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, scene, standi
         nao.sim.props.despawn(state.name)
 
 
-def test_the_last_subscriber_leaving_clears_the_population(nao, scene, standing):
+def test_the_last_subscriber_leaving_clears_the_population(nao, standing):
     """As a NAO does (a NAO 2.1, Oct 29, 2026): cleared at once, with PopulationReset."""
     nao.service(
         "ALBasicAwareness"
@@ -332,7 +333,7 @@ def test_the_last_subscriber_leaving_clears_the_population(nao, scene, standing)
     perception = nao.service("ALPeoplePerception")
     assert perception.getSubscribersInfo() == []
     memory = nao.service("ALMemory")
-    state = nao.sim.props.spawn("face", FACE_AHEAD, frame="robot")
+    state = nao.sim.props.spawn("face", face_ahead(nao), frame="robot")
     events = Events(
         nao, "PeoplePerception/PopulationReset", "PeoplePerception/JustLeft"
     )
@@ -411,7 +412,7 @@ def test_the_engagement_zones_follow_a_naos_rule_and_settings(nao):
         zones.setFirstLimitDistance(1.5)
 
 
-def test_a_face_walking_in_is_sorted_into_the_zones(nao, scene, standing):
+def test_a_face_walking_in_is_sorted_into_the_zones(nao, standing):
     """A face prop at 2 m is in zone 2; brought to 1 m it approaches and enters zone 1; taken
     away, the population empties and so do the lists (engagement-zones.md)."""
     memory = nao.service("ALMemory")
@@ -489,7 +490,7 @@ def test_the_service_list_is_a_naos_plus_face_detection(nao):
         } <= names
 
 
-def test_life_opens_a_user_session_on_a_tracked_face(nao, scene, standing):
+def test_life_opens_a_user_session_on_a_tracked_face(nao, standing):
     """Autonomous Life in solitary opens a user session on the tracked person, on both versions
     (2.1's setState allowed by the entrypoint); 2.8 identifies them through the typed
     _UserIdentification stub."""
@@ -500,7 +501,7 @@ def test_life_opens_a_user_session_on_a_tracked_face(nao, scene, standing):
     life.setState("disabled")
     life.setState("solitary")
     time.sleep(2.0)
-    state = nao.sim.props.spawn("face", FACE_AHEAD, frame="robot")
+    state = nao.sim.props.spawn("face", face_ahead(nao), frame="robot")
     try:
         wait_until(lambda: sessions.getFocusedUser() != -1, 15.0, "a user session")
         assert sessions.getOpenUserSessions() == [sessions.getFocusedUser()]
@@ -528,8 +529,8 @@ def unfed(nao) -> None:
 
 def test_a_portrait_in_the_top_camera_is_a_face_and_a_person(nao, unfed, faces, people):
     """What a webcam does, a picture of a face put into the top camera: FaceDetected at the
-    picture's angle, a person in the population, gone from view once the face is (a Pepper's
-    perception on 2.5, whose cameras are not rendered yet)."""
+    picture's angle, a person in the population, gone from view once the face is (a run whose
+    cameras are not rendered: the live tier renders them, so this runs with another config)."""
     memory = nao.service("ALMemory")
     video = nao.service("ALVideoDevice")
     events = Events(nao, "PeoplePerception/JustArrived")

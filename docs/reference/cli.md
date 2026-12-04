@@ -3,7 +3,7 @@
 | Command | Does |
 |---|---|
 | [`naoqi-sim fetch-and-build-images`](#fetch-and-build-images) | Downloads Aldebaran's software for the NAOqi versions you name, builds the images and verifies them. Once per machine |
-| [`naoqi-sim fetch-meshes`](#fetch-meshes) | Installs Aldebaran's NAO meshes for the window, after a license prompt. Optional |
+| [`naoqi-sim fetch-meshes`](#fetch-meshes) | Installs Aldebaran's robot meshes for the window, after a license prompt. Optional |
 | [`naoqi-sim run`](#run) | Runs a simulated NAO or Pepper in the foreground, until Ctrl-C |
 | [`naoqi-sim config`](#config) | Prints the config of a robot, to start a config file of your own |
 | [`naoqi-sim status`](#status-logs-cleanup) | The containers and the robot's state |
@@ -28,13 +28,14 @@ Fetches what each NAOqi version's image is built from (Aldebaran's desktop NAOqi
 ## `fetch-meshes`
 
 ```
-naoqi-sim fetch-meshes [--force] [--remove] [--archive PATH]
+naoqi-sim fetch-meshes [--robot nao|pepper] [--force] [--remove] [--archive PATH]
 ```
 
-Installs Aldebaran's NAO meshes, so the window shows the real robot instead of placeholder shapes. A Pepper on NAOqi 2.5 has no window yet, and needs none of this. The meshes are under CC BY-NC-ND 4.0 (non-commercial): the command shows the license and installs nothing until you type `yes`. They are installed once for every project on the machine. It needs the `viewer` extra, and is the same as naoqi-viewer's own `fetch-meshes`.
+Installs Aldebaran's meshes of each robot the window draws, so it shows the real robot instead of placeholder shapes. Only the NAO's are published for the window so far: a Pepper is drawn with placeholder shapes, and the command says so. The meshes are under CC BY-NC-ND 4.0 (non-commercial): the command explains what it installs, then shows the license, and installs nothing until you have typed `yes` to both. They are installed once for every project on the machine. It needs the `viewer` extra, and is the same as naoqi-viewer's own `fetch-meshes`.
 
+- `--robot nao` or `--robot pepper` installs that robot's meshes only; without it, every robot's.
+- `--archive PATH` installs from a local copy of one robot's archive instead of downloading it, so it needs `--robot`.
 - `--remove` deletes the installed meshes; `--force` installs them again.
-- `--archive PATH` installs from a local copy of the archive instead of downloading it.
 
 ## `run`
 
@@ -52,7 +53,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 | `--robot TYPE` | The robot: `nao` or `pepper`. Left out, the NAOqi version's robot | |
 | `--robot-version VERSION` | The robot's version: a NAO's `v4`, `v5` or `v6`, a Pepper's `1.8`. Left out, `v5` on NAOqi 2.1, `1.8` on 2.5 and `v6` on 2.8 | |
 | `--robot-name NAME` | The robot's name, which it answers to in its dialog. Left out, `nao` | |
-| `--viewer` | Opens the 3D window, with the two camera images and the people the robot perceives, and feeds both of the robot's cameras what they see in the scene. Not on NAOqi 2.5 yet | The `viewer` extra |
+| `--viewer` | Opens the 3D window, with the two camera images and the people the robot perceives, and feeds both of the robot's cameras what they see in the scene | The `viewer` extra |
 | `--webcam` | Feeds the robot's top camera your default webcam. With `--viewer` the bottom camera still sees the scene; without, it is not fed | The `webcam` extra |
 | `--mic` | Lets the robot hear your default microphone | |
 | `--controls` | Serves the controls page and opens it in your browser | |
@@ -61,7 +62,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 - **`--naoqi` is required**: there is no default NAOqi version.
 - **With `--naoqi` alone** the robot runs with no window, no camera, no microphone and no controls page, speaking on your loudspeaker. It needs no extra.
 - **Which robots each NAOqi runs**: 2.1 a NAO V5 (the default) or V4; 2.5 a Pepper; 2.8 a NAO V6. Another pair is refused: `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`.
-- **A Pepper on NAOqi 2.5 is a first step**: `naoqi-sim run --naoqi 2.5 --webcam --mic --controls` is all of it. `--viewer` is refused (`viewer.headless: the window is not on NAOqi 2.5 yet`). With `--mic` it recognises speech, and its dialog hears you. With `--webcam` it detects the faces and people in front of it. [versions-and-robots.md](versions-and-robots.md) lists what it has, against a NAO.
+- **A Pepper on NAOqi 2.5 takes every option**: `naoqi-sim run --naoqi 2.5 --viewer --mic --controls` shows it in the window, drawn with placeholder shapes. With `--mic` it recognises speech, and its dialog hears you. With `--webcam`, or the scene's faces, it detects the faces and people in front of it. [versions-and-robots.md](versions-and-robots.md) lists what it has, against a NAO.
 - **The options or a file, never both**: with `--config`, any other robot option is an error. A run from a file is described by that file alone.
 - **A webcam does not turn with the robot's head.** The robot detects you, but its awareness keeps turning the head while you stay off-centre in the image. To check head tracking, use `--viewer` without `--webcam`.
 - A missing extra, a missing image, Docker not running or a taken port stops the start before anything runs, with a message saying what to do.

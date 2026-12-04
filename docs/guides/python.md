@@ -36,7 +36,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- `NaoqiSim("2.8")` is the robot of `naoqi-sim run --naoqi 2.8`: no window, no camera, no microphone. `NaoqiSim("2.5")` is a Pepper, which has part of what this page shows: [versions-and-robots.md](../reference/versions-and-robots.md).
+- `NaoqiSim("2.8")` is the robot of `naoqi-sim run --naoqi 2.8`: no window, no camera, no microphone. `NaoqiSim("2.5")` is a Pepper, which has most of what this page shows: [versions-and-robots.md](../reference/versions-and-robots.md).
 - `async with` starts it and stops it on the way out, also after an error. `await sim.start()` and `await sim.stop()` do the same by hand.
 - A start checks everything first (Docker, the images, the extras, the ports) and raises an error that says what to do before anything runs.
 - `sim.url` is `tcp://127.0.0.1:9559`. Your code opens its own `qi.Session`, exactly as for a NAO; naoqi-sim gives no session of its own.
@@ -75,7 +75,7 @@ take = sim.fake_audio.play(
 take.wait(5)  # until it has finished playing
 ```
 
-**What the robot sees** (not on NAOqi 2.5 yet: a Pepper has no `"render"` source, only a webcam). With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
+**What the robot sees.** With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
 
 ```python
 face = sim.props.spawn("face", (1.0, 0.0, 0.5), frame="robot")  # a face one metre ahead
@@ -98,7 +98,7 @@ await (
 )  # this NAOqi version's gesture to stop the running activity
 ```
 
-On NAOqi 2.5, `cover_camera` works on a camera the webcam feeds, as on a NAO, and raises `CameraNotFedError` on a camera with no source; `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
+On NAOqi 2.5, `cover_camera` works on a fed camera, as on a NAO, and raises `CameraNotFedError` on a camera with no source; `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
 
 **Your microphone and loudspeakers.** With the `mic` source, muting switches your microphone off and the robot hears silence; with the `play` mode, muting silences your loudspeakers while the robot speaks on, its timing and events unchanged. Both end with the run:
 
@@ -127,7 +127,7 @@ Everything else is NAOqi's own API over `qi`: naoqi-sim adds no call for what a 
 
 - **Nothing of the host is needed** ([examples/configs/ci.json](../../examples/configs/ci.json) is such a config): `"audio_output": {"mode": "silent"}` (or a `MemorySink`), `"audio_input": {"source": "fake"}`, the default `"viewer": {"headless": true}`. The robot then runs on a server with no display, no loudspeaker and no microphone.
 - **Rendered cameras without a display** work too: a camera on `"render"` with `"viewer": {"headless": true, "variant": "placeholder"}`, which asks for no meshes.
-- **Start the robot once per test session**, not per test: a start takes tens of seconds (NAOqi itself boots in about 5 seconds on 2.1 and 15 on 2.8, then the engines load), more on a CI runner.
+- **Start the robot once per test session**, not per test: a start takes tens of seconds (NAOqi itself boots in about 5 seconds on 2.1, 6 on 2.5 and 15 on 2.8, then the engines load), more on a CI runner.
 - **Real time**: the robot speaks, moves and listens at the speed of a real one. Wait for NAOqi's events rather than sleeping.
 - **In CI**, run `naoqi-sim fetch-and-build-images --naoqi <version>` in the job and cache the images between runs (`docker save` and `docker load`, with the download folder's `images.json`, the list of verified images); a cold build is about 20 minutes per NAOqi version. naoqi-sim's own workflow, [.github/workflows/ci.yml](../../.github/workflows/ci.yml), does this on GitHub's hosted Linux runners.
 - **From another process**, `await naoqi_sim.read_status()` says what runs on the machine, and `await naoqi_sim.cleanup()` removes what a crashed run left.

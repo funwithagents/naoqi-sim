@@ -6,7 +6,7 @@ raising their events is the touch input's (specs/host/touch-input.md, Draft)."""
 import time
 
 import pytest
-from support import DESKTOP_FACTS, known_issue, nao_only
+from support import DESKTOP_FACTS, known_issue
 
 TOUCH_EVENTS = [
     "FrontTactilTouched",
@@ -88,7 +88,6 @@ def test_the_touch_and_fall_keys_exist(nao):
 
 def test_select_camera(nao):
     """Select Camera: the active camera switches, and the top camera still gets its frames."""
-    nao_only(nao, "its cameras get no frames yet")
     video = nao.service("ALVideoDevice")
     assert video.setActiveCamera(1)
     try:

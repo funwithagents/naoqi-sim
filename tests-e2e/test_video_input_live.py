@@ -102,7 +102,13 @@ def test_each_subscriber_gets_its_own_colorspace(camera):
 
 
 BALL_RADIUS = 0.1  # m
-HALF_FOV = math.radians(60.97) / 2  # a NAO head camera's horizontal field of view
+# Each robot's head cameras' field of view, across and tall (the angles NAOqi answers for them):
+# a NAO's 60.97° by 47.64°, a Pepper's 57.2° by 44.3° (specs/host/video-input.md).
+FOV = {"nao": (60.97, 47.64), "pepper": (57.2, 44.3)}
+# The head's pitch for the side-to-side test, so the ball on the floor sits in the top camera's
+# view: level on a NAO, whose camera is about 0.5 m up; tilted down on a Pepper, whose camera is
+# about 1.1 m up and would look over it.
+LOOK_PITCH = {"nao": 0.0, "pepper": 0.45}
 WORLD = 1  # ALMotion's FRAME_WORLD
 BALL_AHEAD = (
     1.5,
@@ -140,16 +146,46 @@ def bearing_to_target(motion, target: tuple[float, float, float]) -> float:
     return math.atan2(target[1] - y, target[0] - x) - heading
 
 
-def expected_column(bearing: float, width: int) -> float | None:
-    """Where a pinhole camera sees the ball's centre at `bearing`, or None when the ball is
-    out of the field of view."""
-    if abs(bearing) > HALF_FOV + 0.07:  # the ball's half-width: 0.07 rad at 1.5 m
+def in_camera(
+    motion, camera_name: str, target: tuple[float, float, float]
+) -> tuple[float, float, float]:
+    """The target in the camera's frame (x ahead, y left, z up), from the camera's world pose:
+    NAOqi's roll, pitch and yaw, applied in that order."""
+    x, y, z, roll, pitch, yaw = motion.getPosition(camera_name, WORLD, True)
+    d = (target[0] - x, target[1] - y, target[2] - z)
+    # undo the yaw, then the pitch, then the roll
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    d = (cy * d[0] + sy * d[1], -sy * d[0] + cy * d[1], d[2])
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    d = (cp * d[0] - sp * d[2], d[1], sp * d[0] + cp * d[2])
+    cr, sr = math.cos(roll), math.sin(roll)
+    return (d[0], cr * d[1] + sr * d[2], -sr * d[1] + cr * d[2])
+
+
+def expected_pixel(
+    nao, motion, camera_name: str, size: tuple[int, int], target
+) -> tuple[float, float] | None:
+    """Where a pinhole camera at `camera_name`'s pose, with the robot's field of view, sees the
+    ball's centre (column, row), or None when the ball, its half-width included, is out of
+    view."""
+    across, tall = (math.radians(a) / 2 for a in FOV[nao.version.robot])
+    ahead, left, up = in_camera(motion, camera_name, target)
+    if ahead <= 0:
         return None
-    return width / 2 * (1 - math.tan(bearing) / math.tan(HALF_FOV))
+    margin = BALL_RADIUS / ahead  # the ball's half-width, as an angle's tangent
+    if abs(left / ahead) > math.tan(across) + margin:
+        return None
+    if abs(up / ahead) > math.tan(tall) + margin:
+        return None
+    width, height = size
+    column = width / 2 * (1 - (left / ahead) / math.tan(across))
+    row = height / 2 * (1 - (up / ahead) / math.tan(tall))
+    return column, row
 
 
-def look(motion, yaw: float) -> None:
-    motion.angleInterpolation(["HeadYaw", "HeadPitch"], [yaw, 0.0], 0.8, True)
+def look(nao, motion, yaw: float) -> None:
+    pitch = LOOK_PITCH[nao.version.robot]
+    motion.angleInterpolation(["HeadYaw", "HeadPitch"], [yaw, pitch], 0.8, True)
     time.sleep(0.5)  # the viewer follows the pose at 50 Hz
 
 
@@ -161,26 +197,25 @@ def test_the_camera_sees_what_the_head_faces(nao, camera, ball):
     video, subscribe = camera
     motion = nao.service("ALMotion")
     handle = subscribe(resolution=QVGA)
-    width = 320
     motion.setStiffnesses("Head", 1.0)
     try:
-        look(motion, 0.0)
+        look(nao, motion, 0.0)
         aim = bearing_to_target(motion, ball)  # the HeadYaw that faces it, near enough
         for offset in (0.0, 0.25, -0.25, 1.2, -1.2):
-            look(motion, aim + offset)
+            look(nao, motion, aim + offset)
             seen = target_columns(
                 next_frame(video, handle, after=read(video, handle)[1])
             )
-            expected = expected_column(bearing_to_target(motion, ball), width)
+            expected = expected_pixel(nao, motion, "CameraTop", (320, 240), ball)
             if expected is None:
                 assert seen.size == 0, (
                     f"{offset:+} rad off: the ball should be out of view"
                 )
             else:
                 assert seen.size > 100, f"{offset:+} rad off: the ball is not in view"
-                assert abs(seen.mean() - expected) < 15, f"{offset:+} rad off"
+                assert abs(seen.mean() - expected[0]) < 15, f"{offset:+} rad off"
     finally:
-        motion.angleInterpolation("HeadYaw", 0.0, 0.5, True)
+        motion.angleInterpolation(["HeadYaw", "HeadPitch"], [0.0, 0.0], 0.5, True)
 
 
 def test_the_bottom_camera_gets_rendered_frames_too(camera):
@@ -199,38 +234,26 @@ def test_the_bottom_camera_gets_rendered_frames_too(camera):
     next_frame(video, top, after=read(video, top)[1])  # the top camera's too
 
 
-VERTICAL_HALF_FOV = (
-    math.radians(47.64) / 2
-)  # a NAO head camera's vertical field of view
-
-
-def centre_row(
-    motion, camera_name: str, height: int, target: tuple[float, float, float]
-) -> float:
-    """Where a pinhole camera at `camera_name`'s pose sees the ball's centre: past `height`
-    when it is below the camera's view."""
-    x, y, z, _, pitch, _ = motion.getPosition(camera_name, WORLD, True)
-    distance = math.hypot(target[0] - x, target[1] - y)
-    below = (
-        math.atan2(z - target[2], distance) - pitch
-    )  # below the camera's axis (positive)
-    return height / 2 * (1 + math.tan(below) / math.tan(VERTICAL_HALF_FOV))
+# The head's pitch, raised, so the top camera looks over the ball: a Pepper's, higher up and
+# looking further down at a level head, is raised further (its HeadPitch goes to -0.706 rad).
+RAISED = {"nao": -0.3, "pepper": -0.6}
 
 
 def test_the_bottom_camera_looks_down_at_the_ball(nao, camera, ball):
-    """The bottom camera tilts 39.7° further down than the top one, as on a NAO. With the head
-    raised, the ball on the floor is on the row the bottom camera's pose predicts (a pinhole
-    47.64° tall), while the top camera, looking over it, does not see it."""
+    """The bottom camera tilts further down than the top one (39.7° on a NAO). With the head
+    raised, the ball on the floor is on the row the bottom camera's pose predicts (a pinhole of
+    the robot's field of view), while the top camera, looking over it, does not see it."""
     video, subscribe = camera
     motion = nao.service("ALMotion")
     top = subscribe(index=TOP, resolution=QVGA)
     bottom = subscribe(index=BOTTOM, resolution=QVGA)
-    height = 240
     motion.setStiffnesses("Head", 1.0)
     try:
-        look(motion, 0.0)
+        look(nao, motion, 0.0)
         aim = bearing_to_target(motion, ball)
-        motion.angleInterpolation(["HeadYaw", "HeadPitch"], [aim, -0.3], 0.8, True)
+        motion.angleInterpolation(
+            ["HeadYaw", "HeadPitch"], [aim, RAISED[nao.version.robot]], 0.8, True
+        )
         time.sleep(0.5)  # the viewer follows the pose at 50 Hz
         bottom_rows, _ = target_pixels(
             next_frame(video, bottom, after=read(video, bottom)[1])
@@ -238,9 +261,12 @@ def test_the_bottom_camera_looks_down_at_the_ball(nao, camera, ball):
         top_rows, _ = target_pixels(next_frame(video, top, after=read(video, top)[1]))
 
         assert bottom_rows.size > 100, "the ball is not in the bottom camera's view"
-        expected = centre_row(motion, "CameraBottom", height, ball)
-        assert abs(bottom_rows.mean() - expected) < 15, f"centre at row {expected:.0f}"
-        assert centre_row(motion, "CameraTop", height, ball) > height  # below its view
+        expected = expected_pixel(nao, motion, "CameraBottom", (320, 240), ball)
+        assert expected is not None, "the bottom camera's pose should see the ball"
+        assert abs(bottom_rows.mean() - expected[1]) < 15, (
+            f"centre at row {expected[1]:.0f}"
+        )
+        assert expected_pixel(nao, motion, "CameraTop", (320, 240), ball) is None
         assert top_rows.size == 0, "the top camera should look over the ball"
     finally:
         motion.angleInterpolation(["HeadYaw", "HeadPitch"], [0.0, 0.0], 0.5, True)

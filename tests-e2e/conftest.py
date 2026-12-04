@@ -80,14 +80,9 @@ def live_config(version: str, **blocks) -> NaoqiSimConfig:
     """Headless and silent, with the render camera on naoqi-viewer's empty scene (the tests spawn
     what the cameras look at, as props), the fake audio source and the controls: what the live
     tier runs, unless a test asks for something else."""
-    # On 2.5 without the cameras: a Pepper's get no frames yet.
-    cameras = (
-        VideoInputSettings()
-        if version == "2.5"
-        else VideoInputSettings(
-            top=CameraSettings(source="render"),
-            bottom=CameraSettings(source="render", fps=5),
-        )
+    cameras = VideoInputSettings(
+        top=CameraSettings(source="render"),
+        bottom=CameraSettings(source="render", fps=5),
     )
     settings = {
         "naoqi": NaoqiSettings(version=version),  # type: ignore[arg-type]

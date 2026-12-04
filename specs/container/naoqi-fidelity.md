@@ -1,6 +1,7 @@
 ---
 code:
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.8.sh
 tests:
   - tests-e2e/test_modules_live.py
   - tests-e2e/test_absent_live.py

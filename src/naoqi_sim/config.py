@@ -63,11 +63,11 @@ ROBOT_POSTURES: dict[str, tuple[str, ...]] = {
 }
 
 # What a NAOqi version's sim does not have yet: a config that asks for it is refused, and an engine's
-# `enabled`, left out, is off there (specs/runtime/config.md, "The robot"). `render` is the
-# viewer's camera source, which needs the robot's model in naoqi-viewer, as the window does.
-WITHOUT_YET: dict[str, tuple[str, ...]] = {
-    "2.5": ("window", "render"),
-}
+# `enabled`, left out, is off there (specs/runtime/config.md, "The robot"). Its features: "window",
+# "render" (the viewer's camera source, which needs the robot's model in naoqi-viewer, as the window
+# does), "perception", "speech_recognition", "life". Every version has them all since Dec 4, 2026,
+# when 2.5 got the window and the render; the table stays for a robot brought up in steps.
+WITHOUT_YET: dict[str, tuple[str, ...]] = {}
 
 
 def _robot_names(naoqi_version: str) -> str:

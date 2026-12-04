@@ -40,17 +40,17 @@
       "device": 0
     },
     "bottom": {
-      "source": "none",
+      "source": "render",
       "fps": 15,
       "device": 0
     }
   },
   "viewer": {
-    "headless": true,
+    "headless": false,
     "scene": "empty",
     "variant": "auto",
-    "cameras_display": false,
-    "people_display": false
+    "cameras_display": true,
+    "people_display": true
   },
   "perception": {
     "enabled": true
