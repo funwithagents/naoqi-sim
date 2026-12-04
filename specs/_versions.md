@@ -21,6 +21,7 @@ What is particular to each NAOqi version naoqi-sim runs, in one place: how its i
 | Posture library ([posture-library.md](services/posture-library.md)) | trimmed: no lying entries | the suite's: a Pepper's five entries are upright | trimmed: no lying entries |
 | Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations` | `animations`, `altactilegesture`, `signs-and-feedback` |
 | Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper | a NAO |
+| Web server ([tablet.md](services/tablet.md), "The robot's web server") | none | nginx with the robot's locations and the robot's QiMessaging bridge, on 9566 | none |
 
 ## The specs of each version's image
 
@@ -40,13 +41,15 @@ On the host, what differs by version or robot is keyed on the config: the robots
 Each gap with the open question that owns it; the question stays in its spec.
 
 - **2.1**
+  - A NAO's web server (applications' pages, `QiSession` in a page): not designed; [tablet.md](services/tablet.md) builds a Pepper's.
   - Services of robot packages reached from the host on Docker Desktop ([container.md](container/container.md), open question 3).
 - **2.5**
   - What takes a Pepper's Life to `interactive` ([autonomous-life.md](container/autonomous-life.md), open question 9).
   - The gesture that stops an activity ([controls.md](host/controls.md), "The gesture").
   - The listening feedback a real Pepper gives ([speech-recognition.md](services/speech-recognition.md), open question 8).
-  - A Pepper's robot packages ([container.md](container/container.md), open question 5) and the built-ins it autoloads after the dialog; the tablet ([tablet.md](services/tablet.md), Draft; [container.md](container/container.md), open question 4).
+  - A Pepper's robot packages ([container.md](container/container.md), open question 5) and the built-ins it autoloads after the dialog; the tablet: `ALTabletService` is built and off by default, the screen to come ([tablet.md](services/tablet.md), "Steps"; [container.md](container/container.md), open question 4).
   - A real Pepper's version name ([config.md](runtime/config.md), "The robot").
   - How the image compares with a real Pepper ([naoqi-fidelity.md](container/naoqi-fidelity.md) covers the NAO images only).
 - **2.8**
+  - A NAO's web server (applications' pages, `QiSession` in a page): not designed; [tablet.md](services/tablet.md) builds a Pepper's.
   - `Sit` answering `False` about one time in five ([posture-library.md](services/posture-library.md), "Known issue").

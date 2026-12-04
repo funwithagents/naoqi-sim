@@ -3,15 +3,20 @@ code:
   - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/entrypoint-2.5.sh
   - docker/compose.yaml
+  - docker/naoqi/entrypoint-lib.sh
+  - docker/naoqi/web/nginx-2.5.conf
   - docker/naoqi/services/tablet/naoqi_sim_tablet_api.txt
   - docker/naoqi/services/tablet/naoqi_sim_tablet_front.cpp
   - docker/naoqi/services/tablet/naoqi_sim_tablet_core.py
   - docker/naoqi/services/tablet/naoqi_sim_tablet_almodule.py
   - src/naoqi_sim/suite.py
+  - src/naoqi_sim/stack.py
+  - src/naoqi_sim/sim.py
 tests:
   - tests/test_tablet_core.py
   - tests/test_entrypoint.py
   - tests/test_suite.py
+  - tests/test_sim.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen
@@ -179,6 +184,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - Its three Python dependencies are installed from PyPI at the robot's versions.
   - Using the robot's exact code means pages see exactly the robot's JavaScript API and its quirks.
   - If the 2014-era dependencies do not install on the image's Python, a small bridge of our own replaces it, speaking the same socket.io 0.9 protocol (one handshake and four events).
+- **Measured** (Dec 4, 2026, the 2.5 image, Ubuntu's `nginx-light` 1.4.6, which lacks the uwsgi and scgi modules): a page installed under the package store's `apps/<package>/html/` opens at `http://127.0.0.1:9566/apps/<package>/`; in Chromium its `QiSession` (`/libs/qimessaging/2/qimessaging.js`) calls `ALTabletService.robotIp()` and `ALMemory.getData` within 0.2 s, and receives `onJSEvent` when the tablet reports a page's event. The three dependencies run as pure Python.
 - **Published on the host as `127.0.0.1:9566`**, as a robot's port 80 is on its network.
   - A developer opens `http://127.0.0.1:9566/apps/<package>/` in a desktop browser, as they would open a robot's, and the page's `QiSession` reaches the sim.
   - It is HTTP, not qi, so the single-port rule of the network layout (libqi's advertised endpoints) does not apply to it.
