@@ -242,6 +242,8 @@ def test_the_example_files_are_what_everything_turned_on_prints(version, capsys)
     # examples/configs/<version>.json: the window, the webcam, the microphone and the controls,
     # every field written out, to read and to copy.
     everything = ["--viewer", "--webcam", "--mic", "--controls"]
+    if version == "2.5":
+        everything.append("--tablet")  # a Pepper's: a NAO has no tablet
     assert cli.main(["config", "--naoqi", version, *everything]) == 0
     assert capsys.readouterr().out == (EXAMPLES / f"{version}.json").read_text()
     assert sorted(p.name for p in EXAMPLES.iterdir()) == [
