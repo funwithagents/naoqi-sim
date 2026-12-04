@@ -25,7 +25,12 @@ from naoqi_sim.audio_output import (
     Server,
     WavSink,
 )
-from naoqi_sim.config import NaoqiSettings, NaoqiSimConfig, NaoqiVersion
+from naoqi_sim.config import (
+    TABLET_DEVTOOLS_PORT,
+    NaoqiSettings,
+    NaoqiSimConfig,
+    NaoqiVersion,
+)
 from naoqi_sim.controls import Controls, Robot, stop_activity_gesture
 from naoqi_sim.errors import CameraNotFedError, NaoqiSimError, NotRunningError
 from naoqi_sim.host_link import HostLink
@@ -38,6 +43,7 @@ from naoqi_sim.stack import (
     WEB_SERVER_VERSIONS,
     NaoqiSimStatus,
 )
+from naoqi_sim.tablet import TabletClient
 from naoqi_sim.touch_input import Touch, TouchInput
 from naoqi_sim.video_input import FrameSource, RenderSource, VideoInput
 from naoqi_sim.viewer import SimProps, SimWorld, needs_viewer, viewer_config
@@ -78,6 +84,7 @@ class NaoqiSim:
         self._video_input: VideoInput | None = None
         self._touch: TouchInput | None = None
         self._controls: Controls | None = None
+        self._tablet: TabletClient | None = None
         self._undo: list[tuple[str, Callable[[], None]]] = []
         self._running = False
         self._busy = asyncio.Lock()
@@ -152,6 +159,30 @@ class NaoqiSim:
         self.url  # noqa: B018  (raises NotRunningError)
         assert self._controls is not None
         return self._controls.url
+
+    @property
+    def tablet(self) -> TabletClient:
+        """A Pepper's tablet (specs/services/tablet.md, "On the host"): what it shows, its
+        screenshot, touches, typed text, and `cdp_url` for a test's own Playwright."""
+        self.url  # noqa: B018  (raises NotRunningError)
+        if self._tablet is None:
+            raise NaoqiSimError(
+                f"this robot has no tablet ({self._config.robot.type}"
+                + (
+                    ", tablet.enabled is false"
+                    if self._config.robot.type == "pepper"
+                    else ""
+                )
+                + ")"
+            )
+        return self._tablet
+
+    @property
+    def tablet_url(self) -> str | None:
+        """The tablet's viewer, to watch and touch it in a browser; None without a tablet."""
+        if not self._config.tablet.enabled:
+            return None
+        return self.tablet.url
 
     async def cover_camera(self, camera: str) -> None:
         """Put a hand over a head camera (`top` or `bottom`): it sees dark until uncovered
@@ -232,6 +263,8 @@ class NaoqiSim:
                 await self._step(abort, self._start_audio_output)
                 await self._step(abort, self._start_containers)
                 await self._step(abort, stack.wait_ready, self._config, abort)
+                if self._config.tablet.enabled:
+                    await self._step(abort, self._start_tablet)
                 world = None
                 if world_config is not None:
                     world = await self._step(abort, self._start_world, world_config)
@@ -303,6 +336,9 @@ class NaoqiSim:
             docker_images.require_free(config.controls.port)
         if config.naoqi.version in WEB_SERVER_VERSIONS:
             docker_images.require_free(WEB_PORT)
+        if config.tablet.enabled:
+            docker_images.require_free(config.tablet.port)
+            docker_images.require_free(TABLET_DEVTOOLS_PORT)
         return world_config
 
     def _webcams(self) -> dict[int, list[str]]:
@@ -372,6 +408,22 @@ class NaoqiSim:
         # Registered first: a failed `up` may have started some of them.
         self._undo.append(("containers", lambda: stack.down(version)))
         stack.up(self._config)
+
+    def _start_tablet(self) -> None:
+        """Until the robot is connected to its tablet (ALTabletService answers with it); then
+        the viewer opened in the browser when the config asks."""
+        settings = self._config.tablet
+        tablet = TabletClient(settings.port)
+        log.info("%s: waiting for the robot to connect to its tablet", self._label)
+        tablet.wait_connected(self._config.naoqi.ready_timeout_s)
+        self._undo.append(("tablet", self._forget_tablet))
+        self._tablet = tablet
+        log.info("%s: the tablet is at %s", self._label, tablet.url)
+        if settings.open:
+            webbrowser.open(tablet.url)
+
+    def _forget_tablet(self) -> None:
+        self._tablet = None  # the container stops with the others
 
     def _start_world(self, world_config: Any) -> SimWorld:
         log.info(

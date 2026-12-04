@@ -39,7 +39,8 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
   },
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
-  "controls": { "enabled": false, "port": 9564, "open": false }
+  "controls": { "enabled": false, "port": 9564, "open": false },
+  "tablet": { "enabled": false, "port": 9565, "open": false }
 }
 ```
 
@@ -152,13 +153,23 @@ Turning one off spares its container on a machine that does not use it.
 | `port` | 1 to 65535 | `9564` | Its port |
 | `open` | `true`, `false` | `false` | Opens it in your browser once the robot is ready |
 
+## `tablet`: a Pepper's tablet
+
+| Field | Values | Default | |
+|---|---|---|---|
+| `enabled` | `true`, `false` | `true` on a Pepper, `false` on a NAO | The robot's tablet: refused on a NAO, which has none. `false` on a Pepper is its tablet unplugged |
+| `port` | 1 to 65535 | `9565` | The viewer's port, on `127.0.0.1` |
+| `open` | `true`, `false` | `false` | Opens the viewer in your browser once the robot is ready |
+
+The tablet runs whether or not anyone watches it: applications show their pages on it and wait on them as on a Pepper. Its viewer, the tablet's screen in your browser, is at `http://127.0.0.1:9565/`, and any number of browsers can show it at once. Each one shows the same screen, and any of them can touch it. A Pepper's web server is on `127.0.0.1:9566` with or without the tablet: an installed package's page is at `http://127.0.0.1:9566/apps/<package>/`.
+
 ## On NAOqi 2.5
 
 `{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
 
 The window and the `"render"` cameras show the Pepper, with its meshes once `naoqi-sim fetch-meshes` installed them ([versions-and-robots.md](versions-and-robots.md) has what works on each version).
 
-`setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
+`setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. The `tablet` block is on (above). Every other field works as on a NAO.
 
 ## In another program's config
 

@@ -121,6 +121,34 @@ async with NaoqiSim("2.8", sink=sink) as sim:
     assert spoken.duration_s > 0.5  # spoken.pcm is the audio itself
 ```
 
+**A Pepper's tablet.** On NAOqi 2.5, `sim.tablet` is the tablet's screen: what it shows, a screenshot as an RGB array, a finger's touch, typed text, and waits. Applications drive it with `ALTabletService` as on a Pepper:
+
+```python
+from naoqi_sim import NaoqiSim
+
+async with NaoqiSim("2.5") as sim:
+    ...  # an application shows its page: ALTabletService.showWebview(...)
+    sim.tablet.wait_for("web")  # the web view is on screen
+    sim.tablet.touch(640, 400)  # the robot gets onTouchDown, the page its touch events
+    sim.tablet.type("Pepper")  # into the focused field
+    pixels = sim.tablet.screenshot()  # 800 x 1280 x 3
+    print(sim.tablet_url)  # the viewer, to watch it in a browser
+```
+
+To read and click a page's elements, connect your own Playwright to the tablet's Chromium (the `playwright` package only: it drives the tablet's browser, so no browser download is needed):
+
+```python
+from playwright.sync_api import sync_playwright
+from naoqi_sim.tablet import TabletClient
+
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(sim.tablet.cdp_url)
+    page = TabletClient.web_frame(browser)  # the application's page
+    page.get_by_role("button", name="Start").click()  # a touch, for the robot too
+```
+
+Use `click()`, not `tap()`: the tablet takes touch only from its own clients, and refuses another client's `tap()`.
+
 Everything else is NAOqi's own API over `qi`: naoqi-sim adds no call for what a NAO already offers.
 
 ## In tests and CI

@@ -649,3 +649,47 @@ def test_a_colour_its_robot_never_came_in_is_refused(naoqi, robot, message):
         NaoqiSimConfig.from_dict({**on(naoqi), "robot": robot})
     assert error.value.key == "robot.color"
     assert message in str(error.value)
+
+
+# --- The tablet (specs/services/tablet.md, "On the host") ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("naoqi", "has"), [("2.5", True), ("2.1", False), ("2.8", False)]
+)
+def test_a_pepper_has_its_tablet_and_a_nao_none(naoqi, has):
+    tablet = NaoqiSimConfig.from_dict(on(naoqi)).tablet
+    assert tablet.enabled is has
+    assert (tablet.port, tablet.open) == (9565, False)
+
+
+def test_a_tablet_on_a_nao_is_refused():
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({**on("2.8"), "tablet": {"enabled": True}})
+    assert error.value.key == "tablet.enabled"
+    assert "a nao has no tablet" in str(error.value)
+
+
+def test_a_pepper_whose_tablet_is_unplugged():
+    config = NaoqiSimConfig.from_dict({**on("2.5"), "tablet": {"enabled": False}})
+    assert config.tablet.enabled is False
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config  # it round-trips
+
+
+@pytest.mark.parametrize("port", [0, 70000, 9559, 9566, 9567])
+def test_the_tablets_port_is_its_own(port):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({**on("2.5"), "tablet": {"port": port}})
+    assert error.value.key == "tablet.port"
+
+
+def test_the_tablet_and_the_controls_cannot_share_a_port():
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict(
+            {
+                **on("2.5"),
+                "controls": {"enabled": True, "port": 9600},
+                "tablet": {"port": 9600},
+            }
+        )
+    assert error.value.key == "tablet.port"

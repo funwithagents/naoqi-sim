@@ -36,7 +36,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |
 | Robot packages installed | `animations` | `animations` | `animations`, tactile gestures, signs and feedback |
 | The robot's web server: applications' pages at `http://127.0.0.1:9566/apps/<package>/`, `QiSession` in a page | *not yet* | ✓ | *not yet* |
-| Tablet (`ALTabletService`) | – | *not yet*: not in the desktop NAOqi | – |
+| Tablet (`ALTabletService`), seen and touched in your browser (`--tablet`) | – | ✓ | – |
 <!-- /matrix -->
 
 What is built and measured on each version, with the reasons, is in [specs/_versions.md](../../specs/_versions.md).
@@ -68,4 +68,5 @@ A posture the robot does not have is refused too: `setup.posture: a pepper has n
 | **Speech** | `ALAnimatedSpeech` with the 208 standing gestures of a Pepper's `animations` package |
 | **Cameras** | Top and bottom, fed from your webcam or rendered from the 3D scene at the Pepper's height. The depth camera gets no frames |
 | **Motion** | 17 joints and 3 wheels; `ALMotion.moveTo` moves the base, in the window too. Its `ALMotion` ignores `setStiffnesses` on the body, so the controls page's stiffness switch answers that it does not take it: use Wake up or Rest |
+| **Tablet** | `ALTabletService` with the tablet's whole API, the robot's web server on `127.0.0.1:9566`, the screen a browser of its own, watched and touched at `http://127.0.0.1:9565/`. Life clears it as on a Pepper. `--no-tablet` unplugs it |
 | **Autonomous Life** | `solitary`: basic awareness follows a face it sees, the person counts in the engagement zones, and Life opens a user session on them. It does not go `interactive` by itself yet: on a real Pepper an application from its robot packages does that, and which one is not measured yet |

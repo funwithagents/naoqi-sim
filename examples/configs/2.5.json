@@ -62,5 +62,10 @@
     "enabled": true,
     "port": 9564,
     "open": true
+  },
+  "tablet": {
+    "enabled": true,
+    "port": 9565,
+    "open": true
   }
 }

@@ -21,6 +21,7 @@ _DOCKER = Path(__file__).resolve().parent.parent / "docker"
 for _dir in [
     *sorted((_DOCKER / "naoqi" / "services").iterdir()),
     _DOCKER / "tts-engine",
+    _DOCKER / "tablet",
 ]:
     sys.path.insert(0, str(_dir))
 
