@@ -419,6 +419,77 @@ def test_rejects_a_robot_package_with_the_wrong_hash(origin, tmp_path):
     assert (tmp_path / "2.1" / "gestures.pkg").read_bytes() == GESTURES_PKG
 
 
+BRIDGE = b"#!/usr/bin/python2\n# the robot's QiMessaging bridge\n"
+QI_JS = b"/* qi.js */\n"
+
+
+def with_robot_files(origin: Origin, bridge: bytes = BRIDGE) -> Version:
+    return replace(
+        version(origin),
+        robot_files=(
+            suite.RobotFile(
+                "/opt/bin/qimessaging-json", sha(bridge), "qimessaging-json"
+            ),
+            suite.RobotFile("/opt/www/libs/qi/2/qi.js", sha(QI_JS), "qi-2.js"),
+        ),
+    )
+
+
+class RootfsCat(PathCat):
+    """A PathCat that also checks each extraction is given the robot image's root filesystem."""
+
+    def __call__(self, rootfs: Iterable[bytes], path: str) -> Iterable[bytes]:
+        assert b"".join(rootfs) == ROOTFS
+        return super().__call__(rootfs, path)
+
+
+def robot_web() -> RootfsCat:
+    return RootfsCat(
+        {
+            "/usr/share/naoqi/apps/animations.pkg": PKG,
+            "/opt/bin/qimessaging-json": BRIDGE,
+            "/opt/www/libs/qi/2/qi.js": QI_JS,
+        }
+    )
+
+
+def test_takes_the_robots_plain_files_decompressing_its_image_once(
+    origin, tmp_path, monkeypatch
+):
+    decompressions = []
+    real = suite.rootfs_chunks
+
+    def counted(opn):
+        decompressions.append(opn)
+        return real(opn)
+
+    monkeypatch.setattr(suite, "rootfs_chunks", counted)
+    cat = robot_web()
+    folder = fetch(with_robot_files(origin), tmp_path, cat)
+    assert (folder / "qimessaging-json").read_bytes() == BRIDGE
+    assert (folder / "qi-2.js").read_bytes() == QI_JS
+    assert (
+        len(cat.read) == 3 and len(decompressions) == 1
+    )  # three files, one decompression
+    assert sorted(p.name for p in folder.iterdir()) == [
+        PACKAGE,
+        "qi-2.js",
+        "qimessaging-json",
+        "suite.tar.gz",
+    ]  # neither the robot image nor its decompressed root filesystem is left
+    (folder / "qi-2.js").unlink()
+    cat = robot_web()
+    fetch(with_robot_files(origin), tmp_path, cat)
+    assert cat.read == ["/opt/www/libs/qi/2/qi.js"]  # only the missing file again
+
+
+def test_rejects_a_robot_file_with_the_wrong_hash(origin, tmp_path):
+    with pytest.raises(FetchError, match="qimessaging-json.*SHA-256"):
+        fetch(with_robot_files(origin, bridge=b"another bridge"), tmp_path, robot_web())
+    assert not (tmp_path / "2.1" / "qimessaging-json").exists()
+    assert not (tmp_path / "2.1" / "rootfs.ext3.part").exists()
+
+
 def test_rejects_a_download_with_the_wrong_hash(origin, tmp_path):
     with pytest.raises(FetchError, match="SHA-256"):
         fetch(version(origin, suite_body=b"something else"), tmp_path, echo_cat)
