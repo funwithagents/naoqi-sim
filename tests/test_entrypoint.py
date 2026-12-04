@@ -65,7 +65,7 @@ FAKE_QICLI = textwrap.dedent(
     if target in os.environ.get("FAKE_QICLI_REFUSE", "").split(","):  # a value the service refuses
         sys.stderr.write("Call failed: the value is refused\\n"); sys.exit(1)
     if target == "_NaoqiSimPostureLibrary.trim":
-        print("[78,57]")
+        print("[77,58]")
     if target == "ALRobotPosture.getPosture":
         print(os.environ.get("FAKE_QICLI_POSTURE", "Sit"))
     if target == "ALMotion.rest":  # a move, slower than an answer
@@ -1010,5 +1010,5 @@ def test_the_log_says_what_the_library_lost_before_the_robot_moves(fakes, versio
     ep.stop()
     out = ep.output()
     loaded = out.index("posture library loaded without its lying entries")
-    assert "[erased,kept] [78,57]" in out[loaded:].splitlines()[0]
+    assert "[erased,kept] [77,58]" in out[loaded:].splitlines()[0]
     assert loaded < out.index("robot: crouch")
