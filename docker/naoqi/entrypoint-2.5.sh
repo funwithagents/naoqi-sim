@@ -13,18 +13,22 @@
 # specs/container/container.md, "Entrypoint").
 . "$(dirname "$0")/entrypoint-lib.sh"
 
-LEFT_OUT="audioout"                       # ALTextToSpeech's and ALAudioPlayer's library
+LEFT_OUT="audioout peopleperception sittingpeopledetection engagementzones gazeanalysis wavingdetection" # ALTextToSpeech's and ALAudioPlayer's library; ALPeoplePerception's and the four modules chained to its graph (specs/services/perception-stubs.md)
 OURS="naoqi_sim_audio_device_relay,naoqi_sim_loader,naoqi_sim_speech_front,naoqi_sim_audio_player_front"
-MODULES="naoqi_sim_status_almodule naoqi_sim_speech_almodule naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule" # ours, loaded by the loader in order
-REPLACED="ALTextToSpeech ALAudioPlayer"   # the built-in names our modules take
-ADDED="ALAudioDevice _NaoqiSimAudioRelay _NaoqiSimTextToSpeech _NaoqiSimAudioPlayer" # names no built-in holds, which we register
+MODULES="naoqi_sim_status_almodule naoqi_sim_speech_almodule naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule naoqi_sim_engagement_zones_almodule naoqi_sim_perception_stubs_almodule" # ours, loaded by the loader in order
+REPLACED="ALTextToSpeech ALAudioPlayer ALPeoplePerception" # the built-in names our modules take
+ADDED="ALAudioDevice _NaoqiSimAudioRelay _NaoqiSimTextToSpeech _NaoqiSimAudioPlayer ALFaceDetection ALEngagementZones ALGazeAnalysis ALSittingPeopleDetection ALWavingDetection _UserIdentification _NaoqiSimPerceptionSources" # names no built-in holds, which we register (after ALEngagementZones: stubs)
 # The services naoqi-bin holds in the suite's layout, loaded here in naoqi-service, and their names.
 LAUNCHER_ENTRIES="launcher:logmanager.LogManager,packagemanager.PackageManager,servicemanager.ALServiceManager"
 LAUNCHER="LogManager PackageManager ALServiceManager"
 LAST="ALDialog"                           # registered last at boot (dialog, the last entry)
+# The tracking processes awareness follows a person with: the suite's own, once the segmentation
+# settings the people library loaded are loaded in its place (specs/services/perception-stubs.md).
+KEPT="_ALFastPersonTracking _ALFindPersonHead"
 
 robot_model 1.8 pepper  # a Pepper 1.8, the one robot this NAOqi runs
-write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "$LAUNCHER_ENTRIES"
+write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "$LAUNCHER_ENTRIES" "modularityperception:naoqi_sim_perception_sources"
+export NAOQI_SIM_MODULARITY_PROGRAMS="$NAOQI_HOME/share/naoqi/vision/mds/peopleperception_sources.mds"
 export NAOQI_SIM_PYTHON_MODULES="$MODULES" NAOQI_SIM_MODULES_DIR="$NAOQI_HOME/modules"
 export NAOQI_SIM_LOOPBACK_9559=naoqi  # NAOqi is 9559, inside as outside (NaoqiSim/Loopback9559)
 # naoqi-service reads its autoload file and its prefix from the environment, as naoqi-bin gives
@@ -37,5 +41,8 @@ wait_for_naoqi ALLauncher ALPythonBridge $LAUNCHER $LAST
 check_answer replaced $REPLACED
 check_answer added $ADDED
 check_answer "launcher's" $LAUNCHER
+check_answer "kept built-in" $KEPT
+vision_2d _ALFastPersonTracking _ALFindPersonHead ALMovementDetection
+engagement_zones
 robot_state
 mark_ready

@@ -202,7 +202,8 @@ def test_the_recipe_pins_the_model_commit_and_hash_and_compose_checks_its_health
     compose = (_ENGINE.parent / "compose.yaml").read_text()
     section = compose[compose.index("  perception:") : compose.index("  naoqi21:")]
     assert "naoqi-sim/perception:dev" in section and "/health" in section
-    assert compose.count("${NAOQI_SIM_PERCEPTION_URL-http://perception:8080}") == 2
+    # one per NAOqi service: 2.1, 2.5, 2.8
+    assert compose.count("${NAOQI_SIM_PERCEPTION_URL-http://perception:8080}") == 3
 
 
 def test_the_server_binds_its_port_only_once_as_pid_1_would():

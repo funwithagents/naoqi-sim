@@ -6,6 +6,7 @@ code:
   - docker/naoqi/services/perception-stubs/naoqi_sim_perception_sources.cpp
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
 tests:
   - tests/test_perception_stubs_core.py
   - tests/test_entrypoint.py
@@ -28,7 +29,7 @@ This spec gives each of them an API-only stub, the kind the inventory analysis d
 
 ### What is stubbed, per version
 
-| Service | 2.1 | 2.8 | Own methods (beyond the extractor API) | Signals (2.8) |
+| Service | 2.1 | 2.8 (and 2.5) | Own methods (beyond the extractor API) | Signals (2.8) |
 | --- | --- | --- | --- | --- |
 | `ALGazeAnalysis` | yes | yes | `setFaceAnalysisEnabled`/`isFaceAnalysisEnabled`, `setTolerance`/`getTolerance` | |
 | `ALSittingPeopleDetection` | yes | yes | `setSittingThreshold`/`getSittingThreshold` | |
@@ -41,7 +42,9 @@ This spec gives each of them an API-only stub, the kind the inventory analysis d
 - **Events** are declared (`getEventList`) and never raised; the keys never written. A client subscribing to `GazeAnalysis/PersonStartsLookingAtRobot` waits as it did on the desktop.
 - **Settings round-trip**: each setter stores, each getter answers the last value, with the defaults above.
 
-### The tracking processes: kept, with the sources they read (2.8)
+- **2.5 serves 2.8's set on 2.1's object model** (built Dec 4, 2026). Its suite has 2.8's perception modules (the hidden `_ALFastPersonTracking` and `_ALFindPersonHead`, `ALWavingDetection`, `_UserIdentification` registered by the people library, `ALUserSession` waiting for it) but loads Python modules as 2.1 does, so the 2.1 shells serve it, choosing 2.8's table from the image's `NAOQI_SIM_NAOQI_VERSION` (`almodule_version()`). `_UserIdentification` is the one qi service among them: its `match` answers a typed struct an `ALModule` cannot declare, so the 2.1 shell registers it on 2.5 from a `qi.Session` of its own, the same class as 2.8's. That session serves it on an endpoint of its own inside the container, which is enough: only `_UserSessionManager`, in the container, calls it (measured: 2.5's Python `qi` registers a service with the typed `match`, a `qi.Signal` and `qi.Property`s). The tracking processes need the shared sources as on 2.8, loaded by the same autoload entry.
+
+### The tracking processes: kept, with the sources they read (2.8, 2.5)
 
 2.8's `fastpersontracking` and `findpersonhead` libraries do not read the built-in people perception: their modularity programs (`fastpersontracking_process.mds`, `findpersonhead_process.mds`) take the top camera's image, the camera's pose and the person's last position, and output the nearest blob or the person's head. They failed to load only because they also read the segmentation settings (`Labeling_*`) of `peopleperception_sources.mds`, which the people library loads first and so went out with it ("impossible to find the specified source Labeling_Kernel", measured Oct 29, 2026). A stub is not enough for them: `ALBasicAwareness` starts tracking by setting the frequency of `FastPersonTracking_process` in `ALModularity` directly, which only the real library's process answers; without it the start fails, awareness's tracking state is left half-started and it ignores every later person until restarted (measured on 2.8 with the stubs: the head turned once, never again).
 

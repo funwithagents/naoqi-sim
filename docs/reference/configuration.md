@@ -43,7 +43,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 }
 ```
 
-That is a NAO V6 on NAOqi 2.8. A Pepper on NAOqi 2.5 has other defaults in `robot`, `perception` and `speech_recognition`, and refuses some fields for now: [On NAOqi 2.5](#on-naoqi-25).
+That is a NAO V6 on NAOqi 2.8. A Pepper on NAOqi 2.5 has other defaults in `robot` and `speech_recognition`, and refuses some fields for now: [On NAOqi 2.5](#on-naoqi-25).
 
 A misspelt or unknown key, a wrong value or an impossible combination is refused when the file loads, with the key named: `setup.language: 'German' is not one of available_languages (English, French)`.
 
@@ -117,7 +117,7 @@ One block per head camera, `top` and `bottom`:
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam. Only `"none"` on NAOqi 2.5 for now |
+| `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam. No `"render"` on NAOqi 2.5 for now |
 | `fps` | 1 to 30 | `15` | Frames per second given to that camera |
 | `device` | 0 or more | `0` | Which webcam, for `"webcam"` |
 
@@ -139,10 +139,10 @@ The window, or a camera on `"render"`, needs the `viewer` extra. The two display
 
 | Field | Values | Default | |
 |---|---|---|---|
-| `perception.enabled` | `true`, `false` | `true`; `false` on NAOqi 2.5 | Face detection. Off, the robot's vision modules still answer and find nobody |
+| `perception.enabled` | `true`, `false` | `true` | Face detection. Off, the robot's vision modules still answer and find nobody |
 | `speech_recognition.enabled` | `true`, `false` | `true`; `false` on NAOqi 2.5 | Speech recognition. Off, `ALSpeechRecognition` still answers and hears nothing |
 
-Turning one off spares its container on a machine that does not use it. Neither is on NAOqi 2.5 yet: `true` is refused there.
+Turning one off spares its container on a machine that does not use it. Speech recognition is not on NAOqi 2.5 yet: `true` is refused there.
 
 ## `controls`: the controls page
 
@@ -154,15 +154,15 @@ Turning one off spares its container on a machine that does not use it. Neither 
 
 ## On NAOqi 2.5
 
-`{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`, and `perception.enabled` and `speech_recognition.enabled` are `false`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
+`{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`, and `speech_recognition.enabled` is `false`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
 
 A Pepper on 2.5 is a first step ([features.md](../features.md#a-pepper-on-naoqi-25)). These fields are refused when the file loads, with the key named and a reason ending in `not on NAOqi 2.5 yet`:
 
 | Field | Refused value |
 |---|---|
 | `viewer.headless` | `false` |
-| `video_input.top.source`, `video_input.bottom.source` | `"render"`, `"webcam"` |
-| `perception.enabled`, `speech_recognition.enabled` | `true` |
+| `video_input.top.source`, `video_input.bottom.source` | `"render"` |
+| `speech_recognition.enabled` | `true` |
 | `setup.life_on` | `true` |
 
 `setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.

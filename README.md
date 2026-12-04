@@ -1,6 +1,6 @@
 # naoqi-sim
 
-naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper is a first step: it speaks, hears, moves and feels touch, with no window, no cameras and no perception yet ([what it has today](docs/features.md#a-pepper-on-naoqi-25)).
+naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper is a first step: it speaks, hears, moves, feels touch and sees faces and people through your webcam, with no window and no speech recognition yet ([what it has today](docs/features.md#a-pepper-on-naoqi-25)).
 
 > [!IMPORTANT]
 > **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, Pepper, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.
@@ -38,7 +38,7 @@ Other ways to run it, changing only step 4:
 naoqi-sim run --naoqi 2.8 --viewer --webcam --mic --controls   # the robot sees you through your webcam
 naoqi-sim run --naoqi 2.8 --controls                           # no window, no microphone: the robot and its controls page
 naoqi-sim run --naoqi 2.1 --viewer --mic --controls            # a NAO V5 on NAOqi 2.1 (build it first: step 2 with --naoqi 2.1)
-naoqi-sim run --naoqi 2.5 --mic --controls                     # a Pepper on NAOqi 2.5, without a window (build it first: step 2 with --naoqi 2.5)
+naoqi-sim run --naoqi 2.5 --webcam --mic --controls            # a Pepper on NAOqi 2.5, without a window (build it first: step 2 with --naoqi 2.5)
 ```
 
 The rest of this page explains each step; [docs/getting-started.md](docs/getting-started.md) goes through the first session in more detail.
@@ -84,11 +84,11 @@ To use naoqi-sim from a Python project instead, see [Use it from Python](#use-it
 |---|---|
 | `--naoqi 2.1`, `--naoqi 2.5` or `--naoqi 2.8` | The NAOqi version. Required. 2.1 runs a NAO V5 (or a V4 with `--robot-version v4`), 2.5 a Pepper, 2.8 a NAO V6 |
 | `--viewer` | Opens the 3D window, and feeds the robot's cameras what it sees there. Not on 2.5 yet |
-| `--webcam` | Feeds the robot's top camera your webcam instead (macOS asks for camera access once). Not on 2.5 yet |
+| `--webcam` | Feeds the robot's top camera your webcam instead (macOS asks for camera access once) |
 | `--mic` | Lets the robot hear your microphone |
 | `--controls` | Opens a web page to wake the robot up, change its posture, switch Autonomous Life on, touch its sensors and cover its cameras |
 
-With `--naoqi` alone the robot runs with no window, no camera and no microphone, speaking on your loudspeaker: nothing more than a plain install needs. A Pepper on 2.5 takes `--mic` and `--controls`; `--viewer` and `--webcam` are refused for now.
+With `--naoqi` alone the robot runs with no window, no camera and no microphone, speaking on your loudspeaker: nothing more than a plain install needs. A Pepper on 2.5 takes `--webcam`, `--mic` and `--controls`; `--viewer` is refused for now.
 
 While it runs, from another terminal:
 

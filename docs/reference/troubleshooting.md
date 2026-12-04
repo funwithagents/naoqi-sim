@@ -40,7 +40,7 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 | A port is in use | See "Ports" above |
 | The boot failed, with the end of a log | `naoqi-sim logs` has the whole log. A boot on a heavily loaded machine can miss its checks: run it again with less running |
 | `which NAOqi?` | Name the version: `--naoqi 2.1`, `--naoqi 2.5` or `--naoqi 2.8` |
-| A reason ending in `not on NAOqi 2.5 yet` | The Pepper on 2.5 does not have that yet (the window, a camera source, perception, speech recognition, Life at boot): drop the option or the field. [features.md](../features.md#a-pepper-on-naoqi-25) lists what it has |
+| A reason ending in `not on NAOqi 2.5 yet` | The Pepper on 2.5 does not have that yet (the window, the `"render"` camera source, speech recognition, Life at boot): drop the option or the field. [features.md](../features.md#a-pepper-on-naoqi-25) lists what it has |
 | A config key, then a reason (`robot.version: ...`) | The option or the config field named is wrong: [configuration.md](configuration.md) |
 
 ## Things that surprise

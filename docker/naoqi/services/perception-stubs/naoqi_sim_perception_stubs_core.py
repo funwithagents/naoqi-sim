@@ -11,6 +11,7 @@ and people modules build on: `Extractor`, the bookkeeping of a NAOqi extractor, 
 argspec, so with real argument lists) from a table of (name, arity, defaults, handler).
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -314,6 +315,12 @@ STUBS = [
     # since ALBasicAwareness needs their modularity processes to track. Their tables stay for a
     # version that would need them.
 ]
+
+
+def almodule_version():
+    """The NAOqi version an ALModule shell runs on: 2.5 in its image (NAOQI_SIM_NAOQI_VERSION, set
+    by the image), 2.1 otherwise. 2.5 loads our modules as 2.1 does, with 2.8's module set."""
+    return "2.5" if os.environ.get("NAOQI_SIM_NAOQI_VERSION", "").startswith("2.5.") else "2.1"
 
 
 def stubs(version):

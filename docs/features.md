@@ -69,14 +69,14 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is
 
 ## A Pepper on NAOqi 2.5
 
-NAOqi 2.5 (2.5.10.7) runs a Pepper. It is a first step: a Pepper without a window or cameras, which speaks, hears, moves and feels touch.
+NAOqi 2.5 (2.5.10.7) runs a Pepper. It is a first step: a Pepper without a window, which speaks, hears, moves, feels touch, and sees faces and people through your webcam.
 
 ```bash
 naoqi-sim fetch-and-build-images --naoqi 2.5    # about 1.3 GB of downloads, a 3.7 GB image
-naoqi-sim run --naoqi 2.5 --mic --controls
+naoqi-sim run --naoqi 2.5 --webcam --mic --controls
 ```
 
-`run` takes `--mic`, `--controls`, `--robot-name` and `--config` on 2.5. NAOqi answers on `127.0.0.1:9559` as for a NAO, and Choregraphe 2.5.10.7 connects to it. [examples/configs/2.5.json](../examples/configs/2.5.json) is the config of the command above.
+`run` takes `--webcam`, `--mic`, `--controls`, `--robot-name` and `--config` on 2.5. NAOqi answers on `127.0.0.1:9559` as for a NAO, and Choregraphe 2.5.10.7 connects to it. [examples/configs/2.5.json](../examples/configs/2.5.json) is the config of the command above.
 
 What it has today:
 
@@ -84,6 +84,8 @@ What it has today:
 |---|---|
 | **Speech** | `ALTextToSpeech`, and `ALAnimatedSpeech` with the 208 standing gestures of a Pepper's `animations` package |
 | **Sound** | `ALAudioPlayer`; `ALAudioDevice` fed from your microphone or from sounds a test plays |
+| **Cameras** | `ALVideoDevice`'s top and bottom cameras, with a Pepper's field of view (57.2° by 44.3°), fed from your webcam (`--webcam`, a camera's `source: "webcam"`). The depth camera gets no frames |
+| **Perception** | `ALFaceDetection`, `ALPeoplePerception` and `ALEngagementZones`, as on a NAO: with a webcam, the Pepper detects the faces and people in front of it. `ALGazeAnalysis`, `ALSittingPeopleDetection` and `ALWavingDetection` answer and report nothing |
 | **Motion** | A Pepper's 17 joints and 3 wheels; `ALMotion.moveTo` moves the base |
 | **Postures** | `Crouch`, `Stand`, `StandInit`, `StandZero`. A Pepper does not sit |
 | **Touch** | Its 8 sensors: the three on the head, the back of each hand, the three bumpers of the base, from the controls page or from Python |
@@ -96,8 +98,7 @@ What it does not have yet. A config that asks for one of these is refused when i
 | | |
 |---|---|
 | **The window** | `--viewer`, `viewer.headless: false`: there is no Pepper to draw yet |
-| **Cameras** | `--webcam`, a camera's `source`: the cameras receive no image |
-| **Perception** | Face detection and people perception. `perception.enabled` is `false` on 2.5 |
+| **The rendered scene** | A camera's `source: "render"`: there is no Pepper to render the cameras of, so faces placed in a scene (`sim.props`) are not seen either |
 | **Speech recognition** | So the dialog does not hear you either. `speech_recognition.enabled` is `false` on 2.5 |
 | **Autonomous Life at boot** | `setup.life_on`. A client can still call `ALAutonomousLife.setState`, but Life lacks what it needs on 2.5 for now |
 | **The gesture that stops an activity** | Not on the controls page; `sim.stop_activity_gesture()` raises `GestureUnavailableError` |
