@@ -96,19 +96,21 @@ def test_of_two_equally_cheap_routes_the_lower_ids_stay():
 
 def test_the_entry_naoqi_asks_for_by_its_id_stays():
     """NAOqi asks for the left side's first entry, 21007, at each sit-down: without it, 2.1's
-    naoqi-bin aborts. It stays, a side entry on no route, with its links to the kept ones."""
+    naoqi-bin aborts. It stays as in a NAO's library: a side entry hanging off a sitting one, on
+    no route, with its link to the kept one."""
     text = library(
-        (1, "Stand", "Standing", {2: 1, 21007: 1}),
+        (1, "Stand", "Standing", {2: 1}),
         (2, "", "Right", {3: 1}),
-        (3, "Sit", "Sitting", {2: 1, 21007: 1}),
-        (21007, "", "Left", {3: 1, 21008: 1}),
+        (3, "Sit", "Sitting", {2: 1, 4: 1}),
+        (4, "", "Sitting", {3: 1, 21007: 1}),
+        (21007, "", "Left", {4: 1, 21008: 1}),
         (21008, "", "Left", {21007: 1}),
     )
     assert core.to_erase(core.parse(text)) == [21008]
     written = core.parse(core.rewrite(text)[0])
-    assert sorted(written) == [1, 2, 3, 21007]
+    assert sorted(written) == [1, 2, 3, 4, 21007]
     assert written[21007].family == "Left"
-    assert written[21007].neighbours == [(3, 1.0)]  # its link to 21008, erased, is gone
+    assert written[21007].neighbours == [(4, 1.0)]  # its link to 21008, erased, is gone
 
 
 def test_a_route_is_followed_in_its_direction():
