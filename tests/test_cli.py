@@ -66,6 +66,12 @@ class StandIn:
         return "tcp://127.0.0.1:9559"
 
     @property
+    def tablet_url(self):
+        if not self.config.tablet.enabled:
+            return None
+        return f"http://127.0.0.1:{self.config.tablet.port}/"
+
+    @property
     def controls_url(self):
         controls = self.config.controls
         return f"http://127.0.0.1:{controls.port}/" if controls.enabled else None
@@ -96,6 +102,16 @@ def signals(request, monkeypatch):
 
         monkeypatch.setattr(type(loop), "add_signal_handler", unsupported)
     return request.param
+
+
+def test_run_says_where_a_peppers_tablet_is(stand_in, signals, capsys):
+    send_sigint_after(0.3)
+    assert cli.main(["run", "--naoqi", "2.5"]) == 0
+    out = capsys.readouterr().out
+    assert "NAOqi 2.5 (sim): tablet at http://127.0.0.1:9565/" in out
+    send_sigint_after(0.3)
+    assert cli.main(["run", "--naoqi", "2.5", "--no-tablet"]) == 0
+    assert "tablet at" not in capsys.readouterr().out
 
 
 def test_run_starts_until_ctrl_c_then_stops(signals, stand_in, tmp_path, capsys):

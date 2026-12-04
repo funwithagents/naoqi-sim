@@ -56,6 +56,8 @@ PERCEPTION_URL = "http://perception:8080"  # where the NAOqi services reach the 
 ASR_IMAGE = "naoqi-sim/asr:dev"
 ASR_CONTAINER = "naoqi-sim-asr"
 ASR_URL = "http://asr:8080"  # where ALSpeechRecognition reaches the engine
+TABLET_IMAGE = "naoqi-sim/tablet:dev"  # a Pepper's tablet (specs/services/tablet.md)
+TABLET_CONTAINER = "naoqi-sim-tablet"
 NAOQI_PORT = 9559
 READY_TIMEOUT = 240.0  # seconds for the NAOqi container to turn healthy
 TTS_TIMEOUT = (
@@ -65,6 +67,7 @@ PERCEPTION_TIMEOUT = 60.0  # seconds for the perception engine to load its model
 ASR_TIMEOUT = (
     60.0  # seconds for the speech recognition engine to load the image's models
 )
+TABLET_TIMEOUT = 60.0  # seconds for the tablet's Chromium to start
 POLL = 1.0
 
 
@@ -77,14 +80,26 @@ class Images:
     profile: (
         str  # its compose profile: every NAOqi service has one, so one runs at a time
     )
+    tablet: bool = False  # its robot has a tablet (a Pepper's, on 2.5)
 
     def compose(self) -> list[str]:
         return ["docker", "compose", "-f", str(COMPOSE), "--profile", self.profile]
 
     @property
+    def engines(self) -> tuple[str, ...]:
+        """The compose services built and verified with this version's NAOqi service."""
+        return ("tts", "perception", "asr", *(("tablet",) if self.tablet else ()))
+
+    @property
     def tags(self) -> tuple[str, ...]:
-        """Every image a start of this version needs, the engines' included."""
-        return (self.image, TTS_IMAGE, PERCEPTION_IMAGE, ASR_IMAGE)
+        """Every image a start of this version needs, the engines' and the tablet's included."""
+        return (
+            self.image,
+            TTS_IMAGE,
+            PERCEPTION_IMAGE,
+            ASR_IMAGE,
+            *((TABLET_IMAGE,) if self.tablet else ()),
+        )
 
 
 IMAGES = {
@@ -92,7 +107,12 @@ IMAGES = {
         "2.1", "naoqi-sim/naoqi:2.1.4.13", "naoqi21", "naoqi-sim-naoqi21", "2.1"
     ),
     "2.5": Images(
-        "2.5", "naoqi-sim/naoqi:2.5.10.7", "naoqi25", "naoqi-sim-naoqi25", "2.5"
+        "2.5",
+        "naoqi-sim/naoqi:2.5.10.7",
+        "naoqi25",
+        "naoqi-sim-naoqi25",
+        "2.5",
+        tablet=True,
     ),
     "2.8": Images(
         "2.8", "naoqi-sim/naoqi:2.8.7.4", "naoqi28", "naoqi-sim-naoqi28", "2.8"
@@ -384,6 +404,24 @@ def wait_perception(
     )
 
 
+def wait_tablet(
+    images: Images,
+    timeout: float | None = None,
+    abort: threading.Event | None = None,
+) -> None:
+    """Until the tablet's container is healthy: its Chromium up and its page loaded
+    (specs/services/tablet.md). `BootError` as `wait_tts`, default `TABLET_TIMEOUT`."""
+    timeout = TABLET_TIMEOUT if timeout is None else timeout
+    log.info("%s: waiting for the tablet", label(images.version))
+    _engine_wait(
+        "tablet",
+        TABLET_CONTAINER,
+        timeout,
+        abort,
+        f"{label(images.version)}: tablet ready",
+    )
+
+
 def wait_asr(
     images: Images,
     languages: Iterable[str],
@@ -410,20 +448,11 @@ def wait_asr(
 
 
 def _build(images: Images, env: dict[str, str]) -> None:
-    log.info(
-        "%s: building %s, %s, %s and %s",
-        label(images.version),
-        images.image,
-        TTS_IMAGE,
-        PERCEPTION_IMAGE,
-        ASR_IMAGE,
-    )
+    log.info("%s: building %s", label(images.version), ", ".join(images.tags))
     res = run(
         *images.compose(),
         "build",
-        "tts",
-        "perception",
-        "asr",
+        *images.engines,
         images.service,
         timeout=3600,
         env=env,
@@ -443,11 +472,10 @@ def _verify(images: Images, env: dict[str, str]) -> None:
             *images.compose(),
             "up",
             "-d",
-            "tts",
-            "perception",
-            "asr",
+            *images.engines,
             images.service,
-            env=env,
+            # a robot with a tablet boots with it: ALTabletService and its modules too
+            env={**env, "NAOQI_SIM_TABLET": "1" if images.tablet else "0"},
         )
         if res.returncode != 0:
             raise BootError(
@@ -461,6 +489,8 @@ def _verify(images: Images, env: dict[str, str]) -> None:
         wait_asr(
             images, SetupSettings().available_languages
         )  # the image has their models
+        if images.tablet:
+            wait_tablet(images)
     finally:
         run(*images.compose(), "down", timeout=300, env=env)
 

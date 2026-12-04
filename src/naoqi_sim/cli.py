@@ -328,6 +328,8 @@ async def _run(sim: NaoqiSim) -> int:
         )
         if sim.controls_url is not None:
             print(f"{label}: controls at {sim.controls_url}", flush=True)
+        if sim.tablet_url is not None:
+            print(f"{label}: tablet at {sim.tablet_url}", flush=True)
         await stop.wait()
         await sim.stop()
         return 0
