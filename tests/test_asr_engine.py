@@ -894,4 +894,5 @@ def test_compose_gives_the_engine_the_languages_and_the_shared_language_packs_vo
     # one volume for both NAOqi versions: no per-version name
     volumes = compose[compose.index("\nvolumes:") :]
     assert "  language-packs:\n" in volumes and "name:" not in volumes
-    assert compose.count("${NAOQI_SIM_ASR_URL-http://asr:8080}") == 2
+    # one per NAOqi service: 2.1, 2.5, 2.8
+    assert compose.count("${NAOQI_SIM_ASR_URL-http://asr:8080}") == 3

@@ -61,7 +61,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 - **`--naoqi` is required**: there is no default NAOqi version.
 - **With `--naoqi` alone** the robot runs with no window, no camera, no microphone and no controls page, speaking on your loudspeaker. It needs no extra.
 - **Which robots each NAOqi runs**: 2.1 a NAO V5 (the default) or V4; 2.5 a Pepper; 2.8 a NAO V6. Another pair is refused: `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`.
-- **A Pepper on NAOqi 2.5 is a first step**: `naoqi-sim run --naoqi 2.5 --webcam --mic --controls` is all of it. `--viewer` is refused (`viewer.headless: the window is not on NAOqi 2.5 yet`), and it runs without speech recognition. With `--webcam` it detects the faces and people in front of it. [features.md](../features.md#a-pepper-on-naoqi-25) lists what it has.
+- **A Pepper on NAOqi 2.5 is a first step**: `naoqi-sim run --naoqi 2.5 --webcam --mic --controls` is all of it. `--viewer` is refused (`viewer.headless: the window is not on NAOqi 2.5 yet`). With `--mic` it recognises speech, and its dialog hears you. With `--webcam` it detects the faces and people in front of it. [features.md](../features.md#a-pepper-on-naoqi-25) lists what it has.
 - **The options or a file, never both**: with `--config`, any other robot option is an error. A run from a file is described by that file alone.
 - **A webcam does not turn with the robot's head.** The robot detects you, but its awareness keeps turning the head while you stay off-centre in the image. To check head tracking, use `--viewer` without `--webcam`.
 - A missing extra, a missing image, Docker not running or a taken port stops the start before anything runs, with a message saying what to do.

@@ -50,13 +50,13 @@ The Pepper is a first step. Beyond what this page says of a NAO:
 
 - **No window.** There is no Pepper to draw yet: the robot runs headless.
 - **It sees through a webcam only.** With no Pepper to render, its top and bottom cameras are fed from a webcam or not at all, and faces placed in a scene are not seen. Face detection, people perception and engagement zones work as on a NAO. The depth camera gets no frames.
-- **It does not recognise speech**, so its dialog does not hear you. It speaks, plays sounds and hears the microphone through `ALAudioDevice`.
-- **Autonomous Life is not set up.** It cannot be on at boot. `ALAutonomousLife.setState` can still be called, but Life lacks what it needs on 2.5 for now.
+- **No bip and no LED animation when it starts and stops listening.** Speech recognition and the dialog work as on a NAO, but the robot gives no sign that it listens. What a real Pepper does there is not measured yet.
+- **Autonomous Life is not set up.** It cannot be on at boot. `ALAutonomousLife.setState` can still be called, but Life lacks what it needs on 2.5 for now, so Life's main dialog (a person walking in, the robot starting to talk) does not run. A topic loaded by hand does.
 - **No gesture to stop an activity.**
 - **No tablet.** `ALTabletService` does not exist in the desktop NAOqi.
 - **Its postures are `Crouch`, `Stand`, `StandInit` and `StandZero`**: a Pepper does not sit.
 
-A config that asks for the window, the `"render"` camera source, speech recognition or Life at boot is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
+A config that asks for the window, the `"render"` camera source or Life at boot is refused when it loads. What the Pepper does have is in [features.md](../features.md#a-pepper-on-naoqi-25).
 
 ## What you can rely on
 

@@ -100,7 +100,6 @@ _NO_CAMERAS = "no rendered cameras on NAOqi 2.5 yet: naoqi-viewer has no Pepper"
 _NO_LIFE = "Autonomous Life is not set up on NAOqi 2.5 yet"
 NOT_YET: dict[str, dict[str, str]] = {
     "2.5": {
-        "test_speech_recognition_live": "no speech recognition on NAOqi 2.5 yet",
         "test_video_input_live": _NO_CAMERAS,
         "test_life_live": _NO_LIFE,
         "test_life_scenario_live": _NO_LIFE,

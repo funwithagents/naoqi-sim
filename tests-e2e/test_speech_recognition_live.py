@@ -51,6 +51,27 @@ DIALOG_CALLS = {
         "_remoteConsumptionOk",
         "_getVersion",
     ],
+    # 2.5's: 2.1's compile, 2.8's contexts and context sets (measured Dec 4, 2026, a topic loaded
+    # by hand)
+    "2.5": [
+        "createContextSet",
+        "getAvailableLanguages",
+        "getAudioExpression",
+        "setAudioExpression",
+        "pause",
+        "getLanguage",
+        "compile",
+        "createContext",
+        "deactivateAllRules",
+        "activateRule",
+        "getContextSets",
+        "addContextSet",
+        "subscribe",
+        "unsubscribe",
+        "removeContextSet",
+        "removeContextFromSet",
+        "deleteContext",
+    ],
     "2.8": [
         "pause",
         "getAudioExpression",

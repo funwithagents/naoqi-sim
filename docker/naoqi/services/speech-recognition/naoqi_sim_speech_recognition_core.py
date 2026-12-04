@@ -951,7 +951,7 @@ ONLY_28 = [
 
 # What a NAO 2.1.4.13 answers (measured, not NAOqi's version); no 2.8 robot was measured, so 2.8
 # answers the same.
-VERSIONS = {"2.1": "4.5", "2.8": "4.5"}
+VERSIONS = {"2.1": "4.5", "2.5": "4.5", "2.8": "4.5"}
 
 
 def methods(version):
@@ -961,7 +961,7 @@ def methods(version):
         if name == "_getVersion":
             handler = _const(VERSIONS[version])
         table.append((name, arity, defaults, handler))
-    if version == "2.8":
+    if version != "2.1":  # 2.5's dialog calls 2.8's contexts too
         table += ONLY_28
     return table
 

@@ -514,6 +514,7 @@ ADDED_25 = [
     "_NaoqiSimAudioRelay",
     "_NaoqiSimTextToSpeech",
     "_NaoqiSimAudioPlayer",
+    "ALSpeechRecognition",
     "ALFaceDetection",
     *STUBS["2.8"],  # 2.8's module set, on 2.1's object model
     "_NaoqiSimPerceptionSources",
@@ -529,17 +530,18 @@ def test_sequence_on_2_5(fakes):
     ep.wait_for_ready()
     ep.stop()
 
-    # the trackers in 2D, the robot at rest, then ready: no recognition, dialog language or
-    # library yet
+    # the trackers in 2D, the dialog in the robot's language, the robot at rest, then ready:
+    # no posture library yet
     assert calls_only(fakes) == [
         *(f"call {m}._setDetectionMode 2D {URL_25}" for m in VISION_2D["2.8"]),
+        f"call ALSpeechRecognition.getAvailableLanguages {URL_25}",
+        f"call ALDialog.setLanguage English {URL_25}",
         f"call ALMotion.rest {URL_25}",
         f"call NaoqiSim.setReady {URL_25}",
     ]
     checked = [*REPLACED, *ADDED_25, *LAUNCHER_25, *KEPT_28]
-    after = (
-        len(VISION_2D["2.8"]) + 2
-    )  # the checks come before the trackers' mode and the state
+    # the checks come before the trackers' mode, the dialog's language and the state
+    after = len(VISION_2D["2.8"]) + 4
     assert fakes.calls()[-len(checked) - after : -after] == [
         f"info {name} {URL_25}" for name in checked
     ]
@@ -568,7 +570,7 @@ def test_sequence_on_2_5(fakes):
     assert fakes.naoqi_bin("modules") == (
         "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
         "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule "
-        "naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
+        "naoqi_sim_speech_recognition_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
         "naoqi_sim_engagement_zones_almodule naoqi_sim_perception_stubs_almodule"
     )
     # a Pepper, the one robot this NAOqi runs
@@ -589,7 +591,7 @@ def test_2_5_stands_a_pepper_when_the_config_asks(fakes):
     ep = Entrypoint(fakes, "2.5", robot_env(("stand", "on", "off")))
     ep.wait_for_ready()
     ep.stop()
-    assert calls_only(fakes)[len(VISION_2D["2.8"]) : -1] == [
+    assert calls_only(fakes)[len(VISION_2D["2.8"]) + 2 : -1] == [
         f"call ALMotion.wakeUp {URL_25}"
     ]
 

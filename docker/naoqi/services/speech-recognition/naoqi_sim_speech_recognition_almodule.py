@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ALSpeechRecognition for NAOqi 2.1, an ALModule on naoqi-bin's broker: the methods of the robot's
+"""ALSpeechRecognition for NAOqi 2.1 and 2.5, an ALModule on NAOqi's broker: the methods of the robot's
 module (the table in naoqi_sim_speech_recognition_core), the listening in its core, the audio
 taken in-process from our ALAudioDevice (specs/services/speech-recognition.md)."""
 import os
@@ -13,7 +13,8 @@ import naoqi_sim_perception_stubs_core as ext
 import naoqi_sim_speech_recognition_core as core
 
 LOG = ext.JsonLog("/home/nao/speech_recognition.jsonl", "naoqi_sim_speech_recognition_almodule")
-METHODS = core.methods("2.1")
+VERSION = ext.almodule_version()
+METHODS = core.methods(VERSION)
 # NAOqi's own log, a NAO's category: `qicli log-view`, Choregraphe's log viewer, `naoqi-sim logs`
 NAOQI_LOG = qi.Logger(core.LOG_CATEGORY)
 
@@ -76,7 +77,7 @@ class ALSpeechRecognitionModule(ALModule):
                 pass
         installed = [l for l in os.environ.get("NAOQI_SIM_LANGUAGES", "English,French").split(",") if l]
         self.state = core.Recognition(
-            "2.1",
+            VERSION,
             _Memory(memory),
             core.Engine(log=_log) if core.ENGINE_URL else None,
             lambda callback: _audio_device().listen(core.NAME, 16000, 3, callback),
