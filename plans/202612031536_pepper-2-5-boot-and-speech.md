@@ -42,11 +42,14 @@ Steps 1 and 6 start with a measurement that closes an open question of a spec.
 
 Steps 1 to 7 and 9 are built, and step 8's tests are written. Measured on the way: `AL_DISABLE_LIFE=1` keeps Life `disabled` at boot (step 1); every one of a Pepper's eight sensors raises its event from a write of its value key, the bumpers' keys being the platform's (step 6); a Pepper's `ALMotion` ignores `setStiffnesses` on its body, so the controls refuse that button on a Pepper.
 
-Checked so far: lint, types and the fast tier pass; the 2.5 image builds and boots to ready in about 30 s; the live tier on 2.5 alone passes but for the four tests that read the image's naoqi-sim version, the image having been built with `docker compose build` and not by `fetch-and-build-images`.
+Checked (Dec 4): lint, types and the fast tier pass; `naoqi-sim fetch-and-build-images --naoqi 2.5 2.1 2.8` from an empty `2.5/` folder fetches the pinned files, builds and verifies the three versions; the live tier on the three versions: 382 passed, 81 skipped, 27 xfailed. What failed, and why:
+
+- On 2.5, the status test expected the window's camera source; 2.5 has none yet (fixed).
+- On 2.1, with packages installed in the sim's package volume, Life goes interactive and the boot posture is not the config's; with the volume back to the image's packages, those tests pass. The tests assume no package installed.
+- On 2.1, `test_the_robot_sits_down_over_its_side_and_gets_up` aborts `naoqi-bin` (`free(): invalid size`, after "posture with id 21007 is not in the posture library"), two runs in three. This plan changes nothing on 2.1's posture library: it is the trimmed library's, to look at in its own change.
 
 Left before `Done`:
 
-- `naoqi-sim fetch-and-build-images --naoqi 2.5`, then the whole live tier on the three versions. Both rebuild the images every checkout on the machine shares, so they wait for the machine to be free.
 - By hand: a say heard on the loudspeaker, Choregraphe 2.5.10.7 connected.
 - A real Pepper's version name (step 5), then step 10's statuses.
 

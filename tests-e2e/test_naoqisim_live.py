@@ -26,7 +26,9 @@ def test_status_reads_the_naoqisim_service(nao):
     assert status.version == naoqi_sim_version()
     assert status.naoqi_version == nao.version.naoqi_version
     assert status.ready
-    assert (status.camera_source, status.audio_source) == ("render", "fake")
+    # 2.5 has no camera source yet: nothing feeds its cameras
+    camera = "none" if nao.version.name == "2.5" else "render"
+    assert (status.camera_source, status.audio_source) == (camera, "fake")
 
 
 def test_another_terminal_sees_the_running_robot(nao):
