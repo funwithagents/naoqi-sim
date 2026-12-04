@@ -54,7 +54,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, ha
 
 | | |
 |---|---|
-| **A 3D view of the robot** | [naoqi-viewer](https://github.com/funwithagents/naoqi-viewer) shows the robot moving as NAOqi moves it, in a scene, with Aldebaran's meshes if you installed them. A Pepper is drawn with simple shapes: its meshes are not published for the window yet |
+| **A 3D view of the robot** | [naoqi-viewer](https://github.com/funwithagents/naoqi-viewer) shows the robot moving as NAOqi moves it, in a scene, with Aldebaran's meshes if you installed them |
 | **What the robot sees and perceives** | The two camera images and the people NAOqi lists, drawn in the window |
 | **A scene to test in** | Faces and objects a test puts in front of the robot, which its cameras render and its perception detects |
 

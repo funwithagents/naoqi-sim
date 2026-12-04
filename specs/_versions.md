@@ -20,7 +20,7 @@ What is particular to each NAOqi version naoqi-sim runs, in one place: how its i
 | Gesture that stops an activity ([controls.md](host/controls.md), "The gesture") | three head sensors, 3 s | none yet | top camera covered, front sensor ([brightness-statistics.md](services/brightness-statistics.md)) |
 | Posture library ([posture-library.md](services/posture-library.md)) | trimmed: no lying entries | the suite's: a Pepper's five entries are upright | trimmed: no lying entries |
 | Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations` | `animations`, `altactilegesture`, `signs-and-feedback` |
-| Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper; placeholder shapes until its meshes are published | a NAO |
+| Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper | a NAO |
 
 ## The specs of each version's image
 

@@ -21,7 +21,7 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 | The Docker images | Docker's own storage: `docker images "naoqi-sim/*"` |
 | The packages you installed on the robot | Docker volumes `naoqi-sim_packages-2.1`, `naoqi-sim_packages-2.5` and `naoqi-sim_packages-2.8`, one per NAOqi version |
 | The voices and recognition models of the languages you added | Docker volume `naoqi-sim_language-packs` |
-| Aldebaran's NAO meshes | naoqi-viewer's own user data folder, shared by every project on the machine: `~/Library/Application Support/naoqi-viewer/meshes` on macOS, `~/.local/share/naoqi-viewer/meshes` on Linux, under `%LOCALAPPDATA%` on Windows; `naoqi-sim fetch-meshes --remove` deletes them |
+| Aldebaran's NAO and Pepper meshes | naoqi-viewer's own user data folder, shared by every project on the machine: `~/Library/Application Support/naoqi-viewer/meshes` on macOS, `~/.local/share/naoqi-viewer/meshes` on Linux, under `%LOCALAPPDATA%` on Windows; `naoqi-sim fetch-meshes --remove` deletes them |
 
 - `NAOQI_SIM_IMAGE_DATA=<folder>` points naoqi-sim at another download folder, so a checkout and an installed naoqi-sim can share one copy.
 - To reset the robot's installed packages: `docker volume rm naoqi-sim_packages-2.8` (or `-2.1`, `-2.5`) while nothing runs.

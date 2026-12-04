@@ -129,7 +129,7 @@ One block per head camera, `top` and `bottom`:
 |---|---|---|---|
 | `headless` | `true`, `false` | `true` | No window, or the window |
 | `scene` | A scene name, or the path of a MuJoCo `.xml` file | `"empty"` | What surrounds the robot: `"empty"`, `"table"`, or a scene of yours, relative to the config file |
-| `variant` | `"auto"`, `"placeholder"`, `"aldebaran"` | `"auto"` | How the robot is drawn: with Aldebaran's meshes when installed, with simple shapes, or with the meshes or fail. A Pepper's meshes are not published yet: `"aldebaran"` fails on NAOqi 2.5 |
+| `variant` | `"auto"`, `"placeholder"`, `"aldebaran"` | `"auto"` | How the robot is drawn: with Aldebaran's meshes when installed, with simple shapes, or with the meshes or fail |
 | `cameras_display` | `true`, `false` | `false` | The robot's two camera images in the window |
 | `people_display` | `true`, `false` | `false` | The people the robot perceives, as markers in the window |
 
@@ -156,7 +156,7 @@ Turning one off spares its container on a machine that does not use it.
 
 `{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
 
-The window and the `"render"` cameras show the Pepper, drawn with simple shapes until its meshes are published ([versions-and-robots.md](versions-and-robots.md) has what works on each version).
+The window and the `"render"` cameras show the Pepper, with its meshes once `naoqi-sim fetch-meshes` installed them ([versions-and-robots.md](versions-and-robots.md) has what works on each version).
 
 `setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
 
