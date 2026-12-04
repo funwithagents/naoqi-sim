@@ -24,7 +24,7 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | Command | Does |
 | --- | --- |
 | `naoqi-sim fetch-and-build-images --naoqi VERSION [VERSION]` | Runs `fetch_and_build_images` ([api.md](api.md), "Images"): fetches the image data, builds and verifies the images of the versions named. `--naoqi` is required, with one version or several, spelt as `run`'s: a version is gigabytes of downloads and images, so none is fetched without being asked for (until Nov 27, 2026 the versions were positional and no version meant both). The one slow step, run once before `run` and again after changing `docker/` |
-| `naoqi-sim run --naoqi VERSION [options]`, or `naoqi-sim run --config FILE` | Builds the config from the robot options or loads the file (see "The robot options"), runs `NaoqiSim.start()`, prints the NAOqi version (read from the `NaoqiSim` service) and `sim.url` once ready (`NAOqi 2.8 (sim): NAOqi 2.8.7.4 ready at tcp://127.0.0.1:9559 (Ctrl-C to stop)`) and, when the `controls` block is on, the controls' address (`NAOqi 2.8 (sim): controls at http://127.0.0.1:9564/`), then stays in the foreground until Ctrl-C (or `SIGTERM`), which runs `NaoqiSim.stop()` |
+| `naoqi-sim run --naoqi VERSION [options]`, or `naoqi-sim run --config FILE` | Builds the config from the robot options or loads the file (see "The robot options"), runs `NaoqiSim.start()`, prints the NAOqi version (read from the `NaoqiSim` service) and `sim.url` once ready (`NAOqi 2.8 (sim): NAOqi 2.8.7.4 ready at tcp://127.0.0.1:9559 (Ctrl-C to stop)`) and, when the `controls` block is on, the controls' address (`NAOqi 2.8 (sim): controls at http://127.0.0.1:9564/`), and with a tablet its viewer's (`NAOqi 2.5 (sim): tablet at http://127.0.0.1:9565/`), then stays in the foreground until Ctrl-C (or `SIGTERM`), which runs `NaoqiSim.stop()` |
 | `naoqi-sim config --naoqi VERSION [options]`, or `naoqi-sim config --config FILE` | Prints the config `run` would run with the same arguments, as JSON with every field, and starts nothing (see "The `config` command") |
 | `naoqi-sim fetch-meshes [--robot nao\|pepper] [--archive PATH] [--force] [--remove]` | Hands over to naoqi-viewer's own `fetch-meshes` with the same options, and returns its exit code: Aldebaran's meshes of each robot the sim window draws (every robot's without `--robot`; `--archive` is one robot's, so needs it), installed after its two license steps ([viewer.md](../host/viewer.md)). naoqi-viewer's pinned release (`r2`) has both robots'. naoqi-viewer owns the license, the download and the install, and the meshes never pass through naoqi-sim; the command exists so that every step of an install is a `naoqi-sim` command (a tool install exposes only naoqi-sim's own). Without the `viewer` extra it exits 1 naming it |
 | `naoqi-sim cleanup` | Removes what a run that died without stopping left behind (see "Foreground runs") |
@@ -54,6 +54,8 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | `--webcam` | The top camera on `webcam`. The bottom one stays as it is: `render` with `--viewer`, unfed without | The `webcam` extra |
 | `--mic` | `audio_input.source` `mic`: the robot hears the host microphone | |
 | `--controls` | The controls page served and opened in the browser (`controls.enabled` and `controls.open`) | |
+| `--tablet` | A Pepper's tablet opened in the browser (`tablet.enabled` and `tablet.open`); its tablet runs either way, so the option only opens it. On a NAO, the config's `tablet.enabled: a nao has no tablet` | A Pepper |
+| `--no-tablet` | A Pepper whose tablet is unplugged (`tablet.enabled` false): no `tablet` container, no `ALTabletService` | A Pepper |
 | `--config FILE` | The whole config, from a `NaoqiSimConfig` JSON file, instead of every option above | |
 
 - **`--naoqi` is required**: `naoqi-sim run` alone exits 2 with `which NAOqi? --naoqi 2.1 or --naoqi 2.5 or --naoqi 2.8 (or --config FILE for a config of your own)`. There is no default NAOqi version, on the command line as in the config ([config.md](config.md)).
@@ -70,7 +72,7 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 - **It is how a config file of one's own starts**: `naoqi-sim config --naoqi 2.8 --viewer --mic > my-nao.json`, change the fields, then `naoqi-sim run --config my-nao.json`. Saved and run, the output runs exactly what the options would.
 - **With `--config FILE`** it prints that file with every default filled in, which checks the file and shows the fields it left out; a `ConfigError` exits 2 with its key path, as for `run`.
 - A command of its own rather than a `run --print-config`: `run` always runs, and the command is listed in `naoqi-sim --help`.
-- `examples/configs/2.1.json` and `2.8.json` are its output with `--viewer --webcam --mic --controls` ([config.md](config.md), "Example files").
+- `examples/configs/2.1.json`, `2.5.json` and `2.8.json` are its output with `--viewer --webcam --mic --controls`, and `--tablet` on 2.5 ([config.md](config.md), "Example files").
 
 ### Foreground runs
 
