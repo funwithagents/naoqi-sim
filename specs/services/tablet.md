@@ -3,8 +3,12 @@ code:
   - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/entrypoint-2.5.sh
   - docker/compose.yaml
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_api.txt
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_core.py
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_almodule.py
   - src/naoqi_sim/suite.py
 tests:
+  - tests/test_tablet_core.py
   - tests/test_entrypoint.py
   - tests/test_suite.py
 ---
@@ -143,7 +147,10 @@ The API is as the tablet app 3.3.24 declares it, signatures included, with the 2
 | `_isTopApp` `b(s)`, `_isTopActivity` `b(ss)` | | Android's foreground |
 | `_restart`, `_powerOff`, `_wipeData`, `_crash`, `_cancelReset`, `_openSettings`, `_uninstallApps`, `_uninstallBrowser`, `_uninstallLauncher` | `v()` | The device's maintenance |
 | `_updateFirmware` `b(s)`, `_purgeInstallTabletUpdater` `b()`, `_setTimeZone` `v(s)`, `_getAutoDateTimeEnabled` `b()`, `_setAutoDateTimeEnabled` `v(b)`, `_setDebugEnabled`, `_setDebugCrossWalkViewEnable`, `_setAnimatedCrossWalkView`, `_setLifeDetectorEnabled` `v(b)`, `_setStackTraceDepth` `b(i)`, `resetToDefaultValue` `v()` | | Settings |
+| `_setPreventCommandScreenOff` `v(b)`, `_update` `b()` | | |
 | `_finishApk` | | Called by `_ALAutonomousTablet`; not in the app's API (open question 2) |
+
+The app also declares three signals that may be its own rather than the service's: `onEvent` `(m)`, `onRebootRequested` and `onShutdownRequested` `()`. The service declares them once a robot lists them (open question 2).
 
 ### How each part is stood in for
 
