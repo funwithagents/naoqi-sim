@@ -100,6 +100,17 @@ class RobotPackage:
 
 
 @dataclass(frozen=True)
+class RobotFile:
+    """A plain file of the robot image's root filesystem, taken whole: its path, its hash, and the
+    name it is saved under in the image data folder (2.5: the robot's web server and its Life
+    configuration; specs/services/tablet.md)."""
+
+    path: str
+    sha256: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Version:
     name: str
     suite: PinnedFile
@@ -114,7 +125,12 @@ class Version:
     # More of the robot's packages, installed at boot beside `animations` (2.8: its tactile
     # gestures and its signs and feedback; specs/container/container.md, "Robot packages in the image")
     packages: tuple[RobotPackage, ...] = ()
+    # Plain files of the robot's root filesystem (2.5: the QiMessaging bridge and the JavaScript
+    # SDK its web server serves, and a Pepper's Life configuration; specs/services/tablet.md)
+    robot_files: tuple[RobotFile, ...] = ()
 
+
+_WWW = "/opt/aldebaran/var/www/libs/"
 
 VERSIONS = {
     "2.1": Version(
@@ -162,6 +178,41 @@ VERSIONS = {
                 _25 + "NAOqi%20SDK/naoqi-sdk-2.5.7.1-linux64.tar.gz",
                 "9139f4c984d13ed6cac0e487ebc6da3fe356975896734a1e6971b38aed05178d",
                 size=352_879_579,
+            ),
+        ),
+        robot_files=(
+            # The head's QiMessaging bridge (Python 2, socket.io 0.9) and the JavaScript SDK it
+            # serves pages, three generations (qimessaging/2/qimessaging.js is a link to qi/2/qi.js)
+            RobotFile(
+                "/opt/aldebaran/bin/qimessaging-json",
+                "2641f027f7fef7c59a2352a117bcbd34650a6f9aa11f80596dad02e4369b0066",
+                "qimessaging-json",
+            ),
+            RobotFile(
+                _WWW + "qimessaging/1.0/qimessaging.js",
+                "5cabb62e97192d610bf998f9e864eed005607b24cd99958cea5eca9df6bcabd2",
+                "qimessaging-1.0.js",
+            ),
+            RobotFile(
+                _WWW + "qimessaging/1.0/socket.io.min.js",
+                "476fd32fc6636a58be974f64469413248d2b46fa160ccb941a044203614ffa13",
+                "socket.io.min.js",
+            ),
+            RobotFile(
+                _WWW + "qimessaging/1.0/jquery.min.js",
+                "fde30563d4156f59aa4d99d852925880e19c19a2c6938028ae9aeb3859ccd28e",
+                "jquery.min.js",
+            ),
+            RobotFile(
+                _WWW + "qi/2/qi.js",
+                "b516d652b6bbc5bbae2029e0394f53df9885b5159f8ddb3bfef7c9d51130f0ed",
+                "qi-2.js",
+            ),
+            # A Pepper's Life configuration: the suite's, plus the tablet's rules
+            RobotFile(
+                "/opt/aldebaran/etc/naoqi/autonomy.cfg",
+                "694b9ee95297ed7c6de659d8be0460a4d297c2a1629f85938b88c17075df8108",
+                LIFE_CONFIG,
             ),
         ),
     ),
@@ -514,7 +565,8 @@ def fetch(
     version: Version, image_data: Path = IMAGE_DATA, cat: Cat = docker_cat
 ) -> Path:
     """Make sure `<image-data>/<version>/` holds the suite, `animations.pkg`, the Life
-    configuration and the robot's other packages (2.8), and the build files. Returns the folder."""
+    configuration and the robot's other packages (2.8), the robot's plain files (2.5), and the
+    build files. Returns the folder."""
     folder = image_data / version.name
     _log(f"NAOqi {version.name}")
     fetch_file(version.suite, folder)
@@ -524,18 +576,37 @@ def fetch(
     life = version.life_config
     need_package = not _present(package, version.package_sha256)
     need_life = life is not None and not _present(folder / LIFE_CONFIG, life.sha256)
-    missing = [p for p in version.packages if not _present(folder / p.name, p.sha256)]
+    missing: list[RobotPackage | RobotFile] = [
+        p
+        for p in (*version.packages, *version.robot_files)
+        if not _present(folder / p.name, p.sha256)
+    ]
     if need_package or need_life or missing:
         opn = folder / version.image.filename
         users = opn.exists()  # a robot image the user put there is kept
+        rootfs_file = folder / "rootfs.ext3.part"
         try:
             fetch_file(version.image, folder)
+            extractions = int(need_package) + int(need_life) + len(missing)
+
+            def rootfs() -> Iterable[bytes]:
+                return (
+                    _read_chunks(rootfs_file)
+                    if rootfs_file.exists()
+                    else rootfs_chunks(opn)
+                )
+
+            if extractions > 1:
+                # decompressed once, read by every extraction (each streams it into Docker)
+                _log(f"decompressing {opn.name}'s root filesystem")
+                with open(rootfs_file, "wb") as out:
+                    out.writelines(rootfs_chunks(opn))
             if need_package:
                 _log(
                     f"extracting {version.package_path} from {opn.name} (needs Docker)"
                 )
                 _write(
-                    cat(rootfs_chunks(opn), version.package_path),
+                    cat(rootfs(), version.package_path),
                     package,
                     version.package_sha256,
                     f"{opn.name}:{version.package_path}",
@@ -543,9 +614,7 @@ def fetch(
             if life is not None and need_life:
                 source = f"{opn.name}:{life.package_path}"
                 _log(f"extracting {life.member} from {source} (needs Docker)")
-                config = _packaged(
-                    cat(rootfs_chunks(opn), life.package_path), life, source
-                )
+                config = _packaged(cat(rootfs(), life.package_path), life, source)
                 _write(
                     [config],
                     folder / LIFE_CONFIG,
@@ -555,12 +624,18 @@ def fetch(
             for p in missing:
                 _log(f"extracting {p.path} from {opn.name} (needs Docker)")
                 _write(
-                    cat(rootfs_chunks(opn), p.path),
+                    cat(rootfs(), p.path),
                     folder / p.name,
                     p.sha256,
                     f"{opn.name}:{p.path}",
                 )
         finally:
+            rootfs_file.unlink(missing_ok=True)
             if not users:
                 opn.unlink(missing_ok=True)
     return folder
+
+
+def _read_chunks(path: Path) -> Iterator[bytes]:
+    with open(path, "rb") as f:
+        yield from iter(lambda: f.read(CHUNK), b"")

@@ -54,6 +54,23 @@ RUN cd /tmp/native \
     done
 
 
+# The three Python packages the robot's QiMessaging bridge imports, at the robot's versions, from
+# PyPI, pinned by SHA-256 (specs/services/tablet.md, "The robot's web server"): their pure Python
+# folders only, as the robot's run them (simplejson's C speedups are optional).
+FROM alpine:3.20 AS web
+RUN apk add --no-cache -q curl unzip
+WORKDIR /tmp/web
+RUN set -e; \
+    get() { curl -fsSL -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; }; \
+    get tornado.tar.gz https://files.pythonhosted.org/packages/c9/52/90892c57793f1fb13eeb745adfa32a325ee59875eac46719c641e96f54ec/tornado-3.1.1.tar.gz 345904bfe4a0ce5d687203f783986a73cfd7dc3a9957ee3342cd43d4e310fdc6; \
+    get tornadio2.zip https://files.pythonhosted.org/packages/f8/5e/c64e1e3629f2a94c958593c3bee200ba46ab2f1dd787747e5bf6581379b3/TornadIO2-0.0.3.zip a1be5e4bdc8c87fbba7ba2422dcbfb324e03d571bb40d4b8a9c9d2c09a3665fc; \
+    get simplejson.tar.gz https://files.pythonhosted.org/packages/fc/7c/f9cec79ab9c8fc190821c69fdbcb15ecba438ff35f13b3f8d9675efcfd0d/simplejson-3.3.0.tar.gz 7a8a6bd82e111976aeb06138316ab10847adf612925072eaff8512228bcf9a1f; \
+    tar -xzf tornado.tar.gz && unzip -q tornadio2.zip && tar -xzf simplejson.tar.gz; \
+    mkdir -p site-packages; \
+    cp -r tornado-3.1.1/tornado TornadIO2-0.0.3/tornadio2 simplejson-3.3.0/simplejson site-packages/; \
+    rm -rf site-packages/tornado/test site-packages/simplejson/tests site-packages/simplejson/_speedups.c
+
+
 FROM suite
 # The naoqi-sim version the NaoqiSim service reports (compose passes ${NAOQI_SIM_VERSION:-dev}).
 ARG NAOQI_SIM_VERSION=dev
@@ -61,6 +78,8 @@ ARG NAOQI_SIM_VERSION=dev
 # Our override modules (Python 2.7, each service's core and shells), flat in one importable folder,
 # loaded into NAOqi by the entrypoint.
 COPY services/*/*.py /opt/naoqi/modules/
+# The tables our C++ fronts declare their members from (the tablet's: specs/services/tablet.md).
+COPY services/tablet/naoqi_sim_tablet_api.txt /opt/naoqi/modules/
 # Our C++ modules, beside the suite's: an autoload entry `foo` loads lib/naoqi/libfoo.so
 # (specs/container/service-replacement.md, "Replacing a built-in").
 COPY --from=native /tmp/native/*.so /opt/naoqi/lib/naoqi/
@@ -76,6 +95,26 @@ COPY healthcheck.sh /opt/naoqi/bin/naoqi-sim-healthcheck.sh
 # The robot's animations package (extracted from the robot image). PackageManager installs every
 # .pkg in share/naoqi/apps/ as a system package at boot, as a robot does with its factory packages.
 COPY --from=image-data animations.pkg /opt/naoqi/share/naoqi/apps/animations.pkg
+
+# A Pepper's web server (specs/services/tablet.md, "The robot's web server"): Ubuntu's nginx, allowed
+# to bind port 80 as nao; the robot's QiMessaging bridge and JavaScript SDK, taken from the robot
+# image by fetch-and-build-images; the bridge's Python packages; installed packages' pages through
+# /apps, a link to the package store's apps, as on the robot.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx-light libcap2-bin \
+ && rm -rf /var/lib/apt/lists/* \
+ && setcap cap_net_bind_service+ep /usr/sbin/nginx
+COPY web/nginx-2.5.conf /opt/naoqi/etc/naoqi-sim-nginx.conf
+COPY --from=image-data qimessaging-json /opt/naoqi/bin/qimessaging-json
+COPY --from=image-data qimessaging-1.0.js /opt/naoqi/var/www/libs/qimessaging/1.0/qimessaging.js
+COPY --from=image-data socket.io.min.js /opt/naoqi/var/www/libs/qimessaging/1.0/socket.io.min.js
+COPY --from=image-data jquery.min.js /opt/naoqi/var/www/libs/qimessaging/1.0/jquery.min.js
+COPY --from=image-data qi-2.js /opt/naoqi/var/www/libs/qi/2/qi.js
+COPY --from=web /tmp/web/site-packages/ /opt/naoqi/lib/python2.7/site-packages/
+RUN mkdir -p /opt/naoqi/var/www/libs/qimessaging/2 \
+ && ln -s ../../qi/2/qi.js /opt/naoqi/var/www/libs/qimessaging/2/qimessaging.js \
+ && ln -s /home/nao/.local/share/PackageManager/apps /opt/naoqi/var/www/apps \
+ && chmod 755 /opt/naoqi/bin/qimessaging-json
 
 # Robot software in the image (specs/container/container.md): the robot's /usr/bin/python2 and python,
 # the suite's own interpreter (which its qi bindings, in its site-packages, are built for), its
@@ -96,7 +135,8 @@ RUN sed -i 's/\(<service name="Naoqi" \)autorun="true"/\1autorun="false"/' /opt/
 # NAOqi refuses to run as root. The package store is created here so that the compose volume
 # mounted on it starts owned by nao.
 RUN useradd -m -u 1000 -s /bin/bash nao && chown -R nao:nao /opt/naoqi \
- && mkdir -p /home/nao/.local/share/PackageManager && chown -R nao:nao /home/nao/.local
+ && mkdir -p /home/nao/.local/share/PackageManager && chown -R nao:nao /home/nao/.local \
+ && chown -R nao:nao /var/log/nginx
 
 ENV NAOQI_HOME=/opt/naoqi \
     PATH=/opt/naoqi/bin:$PATH \

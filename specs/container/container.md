@@ -53,7 +53,7 @@ Each image is built from two Aldebaran files per version (2.1.4.13, 2.5.10.7, 2.
 | 2.5.10.7 (Pepper) | Aldebaran's download site, `https://community-static.aldebaran.com/resources/2.5.10/Choregraphe/`, `choregraphe-suite-2.5.10.7-linux64.tar.gz` (347 MB), SHA-256 `ebbd8c080ff3aad8458b3933e0046bcfba743385cb27e52c09623bb4a295414a` | Same site, `https://community-static.aldebaran.com/resources/2.5.10/Image%20System/pepper-x86-2.5.10.7_2018-04-23.opn` (578 MB), SHA-256 `66aa412e68a8cbd9c4cba1be72df4b11f8761da2df28aa950dd26a170536a32c`; package at `/opt/aldebaran/share/naoqi/apps/animations.pkg` | version 6.0.4, SHA-256 `30ed438cbe15c0637f40569f95357baab009ac555706da0a8246cd5179bd6e1f` |
 
 - All files are Git LFS: they are downloaded from `media.githubusercontent.com/media/aldebaran/<repo>/<branch>/<path>` (the raw URL returns a pointer). The pins (URL, file name, SHA-256, size, path inside the image) live in `src/naoqi_sim/suite.py`.
-- **2.5's files are plain downloads from Aldebaran's download site**; no repository holds them. 2.5.10.7 is the last public NAOqi 2.5, a Pepper's (NAOqi 2.9 is Android's, with no desktop NAOqi: out of scope). Its robot image reads as a NAO's: the same `.opn` layout, bzip2. Its `animations` package is behaviours and sounds only, as the NAOs', with 208 `Stand/Gestures` behaviours; it installs at boot as a system package and an animated say runs its gestures (measured Dec 3, 2026). The image also has a Pepper's own packages (`altactilegesture` 1.0.0, `signs-and-feedback` 0.1.6, `boot-config`, `sleep-reactions`, `animation-mode`, the tablet's): none is taken yet (open question 5).
+- **2.5's files are plain downloads from Aldebaran's download site**; no repository holds them. 2.5.10.7 is the last public NAOqi 2.5, a Pepper's (NAOqi 2.9 is Android's, with no desktop NAOqi: out of scope). Its robot image reads as a NAO's: the same `.opn` layout, bzip2. Its `animations` package is behaviours and sounds only, as the NAOs', with 208 `Stand/Gestures` behaviours; it installs at boot as a system package and an animated say runs its gestures (measured Dec 3, 2026). The image also has a Pepper's own packages (`altactilegesture` 1.0.0, `signs-and-feedback` 0.1.6, `boot-config`, `sleep-reactions`, `animation-mode`, the tablet's): none is taken yet (open question 5). 2.5 takes plain files of the robot image instead: its web server's QiMessaging bridge and JavaScript SDK, and a Pepper's Life configuration, each pinned by SHA-256 ([tablet.md](../services/tablet.md), "The robot's web server").
 - Nothing says Aldebaran keeps these files online: CI asks every day whether each URL still serves its file, by its size and, on GitHub, its hash ([ci.md](../testing/ci.md), "The daily image data check").
 - Use the Binaries tarball, not the 2.1 `.run` setup: it is a static self-extractor that crashes under Rosetta (`bss_size overflow`).
 - Neither suite has the `animations` package (the `animations/Stand/Gestures/*` behaviours that `ALAnimatedSpeech` runs): the robot image is its only public source. Both versions' packages are behaviours (`.xar`) and `.ogg` only, no native code, with the same 224 `Stand/Gestures` behaviours. The robot images have no sound set: that stays the user's to install (see "Package store").
@@ -203,7 +203,7 @@ Which robot a NAOqi is comes from one preference, `etc/naoqi/ALRobotModel.xml`, 
 
 ### Network layout
 
-Port 9559 is the only port, published on the host as `127.0.0.1:9559`.
+Port 9559 is the only qi port, published on the host as `127.0.0.1:9559`. 2.5 also publishes a Pepper's web server, its port 80, as `127.0.0.1:9566`: HTTP, which the single-port rule below does not concern ([tablet.md](../services/tablet.md), "The robot's web server").
 
 - **2.1**: `naoqi-bin -b 0.0.0.0 -p 9559`. The broker is the public endpoint; every in-process service is served on it.
 - **2.8**: `naoqi-bin` is only a launcher (ServiceDirectory, `ALServiceManager`, `PackageManager`). The services run in child processes (`naoqi-service`, one `qilaunch` per package service), each on its own random port, some on loopback only. The desktop suite's `core` package has a `qi-secure-gateway` that binds `0.0.0.0:9559` and relays every service, so a client outside the container, which reaches 9559 only, reaches them all. So `naoqi-bin` listens on `tcp://127.0.0.1:9558` (`--qi-listen-url`), leaving 9559 to the gateway; every service then advertises `tcp://<container>:9559` and `tcp://127.0.0.1:9559`.
@@ -235,7 +235,7 @@ Port 9559 is the only port, published on the host as `127.0.0.1:9559`.
 - `asr`: the speech recognition engine ([asr-engine.md](asr-engine.md)), native architecture, image `naoqi-sim/asr:dev`, a healthcheck on its `/health` (healthy once its models are loaded); started by `NaoqiSim` only when `speech_recognition.enabled`.
 - `naoqi21` (2.1, profile `2.1`).
 - `naoqi28` (2.8, profile `2.8`).
-- `naoqi25` (2.5, profile `2.5`), with no added capability.
+- `naoqi25` (2.5, profile `2.5`), with no added capability, publishing its web server on `127.0.0.1:9566` ([tablet.md](../services/tablet.md)).
 
 Each NAOqi service sits behind its version's profile, with symmetric names (`naoqi21`/`naoqi25`/`naoqi28`, containers `naoqi-sim-naoqi21`/`naoqi-sim-naoqi25`/`naoqi-sim-naoqi28`), so a version is always named: `docker compose --profile 2.1 up -d tts naoqi21`. A bare `docker compose up` starts only `tts`.
 
@@ -313,5 +313,5 @@ Result: **54 passed, 6 skipped** (the audio loopback, which has no virtual sound
    - ~~The dialog asks `ALSpeechRecognition.createContextSet`~~: built Dec 4, 2026, the recognition with 2.8's method table ([speech-recognition.md](../services/speech-recognition.md), "What it listens for").
    - The built-ins a Pepper autoloads (92 entries, the suite's 59) and the suite ships without loading: ~~`expressiveness`, `autonomousblinking`, `autonomousmoves`~~ (added Dec 4, 2026, Life needs them: [autonomous-life.md](autonomous-life.md)), and after `dialog` `autonomoustablet`, `poddetection`, `alrecharge`, `mood`, the `semantic` ones.
    - ~~The window and the rendered cameras~~: built Dec 4, 2026, with naoqi-viewer's Pepper ([viewer.md](../host/viewer.md), open question 3).
-   - The suite has no `ALTabletService`.
+   - The suite has no `ALTabletService`: designed in [tablet.md](../services/tablet.md) (Draft).
 5. **2.5: a Pepper's robot packages**: which of the robot image's the sim takes (`altactilegesture`, `signs-and-feedback` 0.1.6, `boot-config`, `sleep-reactions`).

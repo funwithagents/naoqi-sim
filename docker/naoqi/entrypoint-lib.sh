@@ -18,6 +18,7 @@ MOVE_TIMEOUT=${NAOQI_SIM_MOVE_TIMEOUT:-60}  # seconds a call that moves the robo
 HANGS=${NAOQI_SIM_QICLI_HANGS:-3}            # consecutive unanswered polls that fail the boot
 PROGRESS=10                                  # polls between two "still waiting" lines
 NAOQI_PID=
+HELPER_PIDS= # what runs beside NAOqi (2.5: its web server), stopped with it
 URL=
 
 log() { echo "[entrypoint] $*"; }
@@ -25,6 +26,7 @@ log() { echo "[entrypoint] $*"; }
 fail() {
   log "$1"
   [ -n "$NAOQI_PID" ] && kill -TERM "$NAOQI_PID" 2>/dev/null
+  [ -n "$HELPER_PIDS" ] && kill -TERM $HELPER_PIDS 2>/dev/null
   exit 1
 }
 
@@ -315,4 +317,5 @@ mark_ready() {
   call NaoqiSim.setReady >/dev/null 2>&1 || fail "NaoqiSim.setReady failed: the status module is not loaded"
   log "naoqi-sim ready"
   wait "$NAOQI_PID"
+  [ -n "$HELPER_PIDS" ] && kill -TERM $HELPER_PIDS 2>/dev/null  # what runs beside NAOqi stops with it
 }

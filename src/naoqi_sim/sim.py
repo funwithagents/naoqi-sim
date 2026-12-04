@@ -34,6 +34,8 @@ from naoqi_sim.stack import (
     HOST_LINK_PORT,
     NAOQI_PORT,
     URL,
+    WEB_PORT,
+    WEB_SERVER_VERSIONS,
     NaoqiSimStatus,
 )
 from naoqi_sim.touch_input import Touch, TouchInput
@@ -299,6 +301,8 @@ class NaoqiSim:
             docker_images.require_free(HOST_LINK_PORT)
         if config.controls.enabled:
             docker_images.require_free(config.controls.port)
+        if config.naoqi.version in WEB_SERVER_VERSIONS:
+            docker_images.require_free(WEB_PORT)
         return world_config
 
     def _webcams(self) -> dict[int, list[str]]:

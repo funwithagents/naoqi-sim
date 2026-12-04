@@ -1,0 +1,429 @@
+---
+code:
+  - docker/naoqi/Dockerfile.naoqi-2.5
+  - docker/naoqi/entrypoint-2.5.sh
+  - docker/compose.yaml
+  - docker/naoqi/entrypoint-lib.sh
+  - docker/naoqi/web/nginx-2.5.conf
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_api.txt
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_front.cpp
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_core.py
+  - docker/naoqi/services/tablet/naoqi_sim_tablet_almodule.py
+  - src/naoqi_sim/suite.py
+  - src/naoqi_sim/stack.py
+  - src/naoqi_sim/sim.py
+tests:
+  - tests/test_tablet_core.py
+  - tests/test_entrypoint.py
+  - tests/test_suite.py
+  - tests/test_sim.py
+---
+
+# Tablet: ALTabletService and a Pepper's screen
+
+**Status:** Stable
+
+## Purpose
+
+A Pepper has a tablet on its chest. Applications and scripts show their content on it and react to it:
+- web pages from an application's `html/` folder;
+- images, videos and input dialogs;
+- touches;
+- events raised by a page's JavaScript;
+- pages calling NAOqi through QiMessaging.
+
+NAOqi's own modules use it too: Life puts the tablet back to its idle screen when an activity starts and when Life changes state.
+
+The desktop NAOqi 2.5 has none of this. The suite has no `ALTabletService` and no web server. On the sim today, a Show App box logs "Couldn't find tablet service", and a page has nowhere to load from.
+
+This spec gives the 2.5 sim a Pepper's tablet, as close to a robot's as a container can be:
+- **The API**: `ALTabletService` with the robot's methods, signals, signatures and ALMemory events, hidden members included.
+- **The robot's web server**, serving applications' pages and QiMessaging to them, from the robot's own files.
+- **The robot's own tablet module**, `_ALAutonomousTablet`, driven by the robot's Life configuration.
+- **A screen** that runs the pages, which the user watches and touches in a browser and a test reads with Playwright.
+
+An application runs unchanged, and its content shows and behaves as on a robot. The cases it has to serve:
+- Choregraphe's Tablet boxes.
+- An application package with its own pages, whose page calls NAOqi and raises events its behaviour waits for.
+- A launcher of one's own (a robot package whose menu is a page started from the idle screen, which starts the other applications through Life).
+- A test that reads the page.
+
+**2.5, Pepper only.** A NAO has no tablet, and a config that asks for one on a NAO is refused.
+
+## Decided
+
+The design is settled (Stable, Dec 4, 2026). What is still to see on a real Pepper 2.5.10.7 (from Dec 7, 2026) is detail within it: timings, what the screens look like, the binding's extras. Those details are listed in the open questions, and the implementation adjusts to them.
+
+### What a Pepper has, and what the desktop suite lacks
+
+From the 2.5.10.7 robot image (the one the sim's 2.5 image data pins) and the 2.5 documentation the suite ships (`share/doc/`), read Dec 4, 2026:
+
+- **The tablet is a separate Android device**, wired to the head.
+  - On that link the head is `198.18.0.1` and the tablet `198.18.0.2`. `ALTabletService.robotIp()` gives the head's address as the tablet sees it.
+  - Applications build their URLs from that address (`http://198.18.0.1/apps/<package>/...`); the documentation's examples hard-code it.
+- **The tablet provides `ALTabletService` itself.**
+  - Its app is the robot package `j-tablet-browser` 3.3.24. Its manifest calls it an "Android application using QiMessaging Java bindings to provide a 'TabletManager' NAOqi module. Its main activity provides a web widget". It registers the service with NAOqi over qi; the robot image has no implementation of the service.
+  - The service exists while the tablet is connected, and callers are written for its absence: every Tablet box checks for it.
+- **The head serves the pages.** nginx 1.4.7 on port 80:
+
+  | Location | What it serves |
+  | --- | --- |
+  | `/apps/<package>/<path>` | `<path>` in the installed package's `html/` folder (`PackageManager`'s apps folder). `/apps/<package>/` is its `index.html` |
+  | `/libs/qimessaging/1.0/qimessaging.js`, `/libs/qimessaging/2/qimessaging.js`, `/libs/qi/2/qi.js` | The JavaScript SDK, three generations, each bundling the socket.io 0.9.11 client |
+  | `/libs/qimessaging/<version>/socket.io/` | Proxied to `qimessaging-json` on `127.0.0.1:8002`: a Python 2 service (tornado 3.1.1, TornadIO2 0.0.3, simplejson 3.3.0) that opens one qi session to `tcp://127.0.0.1:9559` per page. It relays calls, replies, signals and properties as socket.io events, in namespaces `1.0` and `2` |
+  | `/` | The robot's settings page; also `/advanced`, `/licenses`, `/version` |
+
+  The tablet's address gets the JavaScript SDK freely; any other client needs the robot's login for it.
+- **The screen** is 1280×800 and multi-touch.
+  - The web view lays pages out on 1707×1067 CSS pixels, a scale of 1.34 (`getOnTouchScaleFactor`, and `setOnTouchWebviewScaleFactor`, whose description on a robot says "the viewport is 1707 × 1067").
+  - The documentation advises `<meta name="viewport" content="width=1280, user-scalable=no">` to pin the page's width to 1280.
+- **The idle screen.** With nothing shown, the tablet shows its animated "bubbles" (`resetTablet` "gets back to the bubble views"). `_setOpenGLState(int)` chooses their state, which the tablet app's theme names:
+
+  | State | Name |
+  | --- | --- |
+  | -1 | `qidefault` |
+  | 0 | `disabled` |
+  | 1 | `asleep` |
+  | 2 | `stopApp` |
+  | 101 to 105 | `negative-excited`, `negative`, `neutral`, `positive`, `positive-excited` |
+  | 106 | `boot` |
+
+  The emotion states are set through `_ALAutonomousTablet.setEmotionState`, which nothing in the 2.5.10.7 suite calls.
+- **The web view gives pages `ALTabletBinding`.** `ALTabletBinding.raiseEvent(name)` becomes the `onJSEvent` signal, as in the documentation's `executeJS` example. The tablet app also names `getToken`, `closeWindow`, `exit` and an object `Naoqi` (open question 3).
+- **NAOqi's own modules drive it**, through `_ALAutonomousTablet`:
+  - A Pepper autoloads it after the dialog: `autonomoustablet._ALAutonomousTablet` is in the robot image's `autoload.ini`. The suite ships the module (`lib/libautonomoustablet.so`) and does not load it.
+  - Its API: `setEnabled`, `isEnabled`, `setMode`, `getMode`, `setEmotionState`, `setFocusedActivity`, `showBubblesView`, and the signal `mode`.
+  - Its modes: `DisplayApplications`, `DisplayLoadingScreen`, `DisplayAppScreen`, `StopAppFeedback`, `SleepFeedback`, `Sleep`, `Emotion`.
+  - It drives the tablet with `resetTablet`, `turnScreenOn`, `_setOpenGLState`, `_launchApk` (the Android launcher, `jp.softbank.rb.rald`) and `_finishApk`. It also calls `selectApp`, `defaultScreen` and `_isRunDialogInstalled`.
+- **Life calls `_ALAutonomousTablet` on its transitions**, from the robot image's Life configuration, `/opt/aldebaran/etc/naoqi/autonomy.cfg`. The suite's own configuration has no tablet lines:
+
+  | Rule | Call | When |
+  | --- | --- | --- |
+  | Initialize tablet for life | `setEnabled(1)` | Entering `solitary` or `interactive` from `safeguard` or `disabled`, or on a forced state |
+  | Prepare tablet for not interactive | `showBubblesView()` | When an activity is focused, or Life leaves `safeguard`, `disabled` or `interactive` for `solitary` (awake), `disabled` or `interactive`. Not while a system update is pending (`RobotsGate/pageEvent`). The configuration's comments: "`wakeUp()` implicitly includes a call to `resetTablet()`"; going to `disabled` from sleep resets the tablet "so that the tablet is usable for developers" |
+  | Stopping the running activity (the stop gesture) | `setMode("StopAppFeedback")`, then `setMode("Emotion")` ("get rid of the green bubbles") | When the stop gesture stops the running activity |
+  | Sleep | `setMode("SleepFeedback")`, then `setMode("Sleep")` ("Turn off tablet in sleep") | Going to sleep ("the tablet will also be turned off and previous apps images cleaned") |
+  | Stop AutonomousTablet for disabled | `setEnabled(0)` | `disabled` |
+
+  So on a Pepper the tablet goes back to its bubbles when an activity starts and when Life changes state: an application's page does not outlive it.
+
+  The robot's configuration otherwise matches the suite's, with three exceptions:
+  - it subscribes to `ALMood` on a 1.91 GHz head only (`RobotConfig/Head/Device/Processor/Frequency`);
+  - it leaves `ChestLeds` out of a sleep LED group (a Pepper has none);
+  - it forces one state change.
+- **Life resets the tablet's language** ("Resetting tablet language"). It calls `setTabletLanguage` with the preference `com.aldebaran.robotwebpage/ChosenLanguage`. That preference holds names such as `French`, whereas `setTabletLanguage` documents codes (`fr, fr_FR, en, us, it, ja ...`).
+
+### The contract: a Pepper's `ALTabletService`
+
+The API is as the tablet app 3.3.24 declares it, signatures included, with the 2.5 documentation's descriptions.
+
+**Documented members.** By area:
+- **Web view**: `loadApplication`, `loadUrl`, `showWebview` with and without a URL, `hideWebview`, `reloadPage`, `cleanWebview`, `executeJS`, `setOnTouchWebviewScaleFactor`, `getOnTouchScaleFactor`.
+- **Video**: `playVideo`, `pauseVideo`, `resumeVideo`, `stopVideo`, `getVideoPosition`, `getVideoLength`, `getLastVideoErrorLog`.
+- **Images**: `showImage`, `showImageNoCache`, `preLoadImage`, `hideImage`, `pauseGif`, `resumeGif`, `setBackgroundColor`.
+- **Dialogs**: `showInputDialog`, `showInputTextDialog` (each with a pre-filled overload), `showAlertView`, `hideDialog`.
+- **Wi-Fi**: `configureWifi`, `connectWifi`, `disconnectWifi`, `enableWifi`, `disableWifi`, `forgetWifi`, `getWifiStatus`, `getWifiMacAddress`.
+- **System**: `hide`, `robotIp`, `version`, `getBrightness`, `setBrightness`, `setVolume`, `setKeyboard`, `getAvailableKeyboards`, `setTabletLanguage`, `turnScreenOn`, `goToSleep`, `wakeUp`, `resetTablet`, `getCurrentLifeActivity`, `enableWebviewTouch`, `disableWebviewTouch`, and four deprecated methods.
+- **Signals**:
+  - `onTouchDown`, `onTouchMove`, `onTouchUp` and the deprecated `onTouch`, each `(ff)`;
+  - `onTouchDownRatio` `(ffs)`, with the view touched: `BrowserActivity`, `ImageActivity`, `VideoActivity`, `GifActivity`, `AlertActivity`, `OpenGLActivity` or `BootActivity`;
+  - `onPageStarted`, `onPageFinished`, `onLoadPageError` `(iss)`, `onJSEvent`, `onConsoleMessage`;
+  - `videoStarted`, `videoFinished`, `onImageLoaded`, `onInputText` `(is)`, `onWifiStatusChange`.
+- **ALMemory events**: `ALTabletService/error`, `ALTabletService/message`, `ALTabletService/onInputText`.
+
+**Return types.** The app returns a bool where the documentation says `void` for `showWebview`, `hideWebview`, `loadUrl`, `loadApplication`, `playVideo`, `pauseVideo`, `resumeVideo`, `stopVideo`, `showImage`, `showImageNoCache`, `preLoadImage`, `setBackgroundColor`, `setBrightness`, `setVolume`, `setKeyboard` and `setTabletLanguage`. `getVideoPosition` and `getVideoLength` are ints, and `getAvailableKeyboards` is a list of strings.
+
+**Members the documentation does not list:**
+
+| Members | Signatures | What they are |
+| --- | --- | --- |
+| `_launchApk`, `_installApk`, `_installSystemApk`, `_isApkExist` | `b(s)` | Android packages on the tablet |
+| `_getApkVersion`, `_getApkVersionCode` | `s(s)` | |
+| `_removeApk`, `_stopApk` | `v(s)` | `_stopApk` also `v()` |
+| `_listApks` | `s()` | |
+| `onApkInstalled`, `onSystemApkInstalled` | signals `(s)` | |
+| `onSystemApkInstallError` | signal `(i)` | |
+| `_getTabletModelName`, `_getTabletSerialno` | `s()` | The device |
+| `_startExtendedTabletService` | `b()` | A second service of the tablet's (open question 2) |
+| `_setOpenGLState` | `v(i)` | The idle screen's state |
+| `_enableResetTablet` | `v(b)` | |
+| `_clearWebviewCache` | `v(b)` | |
+| `_setBlackScreenMode` `v(b)`, `_startAnimation` `b(s)`, `_stopAnimation` `v()`, `_displayToast` `v(si)` and `v(sii)` | | The screen |
+| `_ping`, `_firmwareVersion`, `_launcherVersion`, `_test` | `s()` | The device |
+| `_isTopApp` `b(s)`, `_isTopActivity` `b(ss)` | | Android's foreground |
+| `_restart`, `_powerOff`, `_wipeData`, `_crash`, `_cancelReset`, `_openSettings`, `_uninstallApps`, `_uninstallBrowser`, `_uninstallLauncher` | `v()` | The device's maintenance |
+| `_updateFirmware` `b(s)`, `_purgeInstallTabletUpdater` `b()`, `_setTimeZone` `v(s)`, `_getAutoDateTimeEnabled` `b()`, `_setAutoDateTimeEnabled` `v(b)`, `_setDebugEnabled`, `_setDebugCrossWalkViewEnable`, `_setAnimatedCrossWalkView`, `_setLifeDetectorEnabled` `v(b)`, `_setStackTraceDepth` `b(i)`, `resetToDefaultValue` `v()` | | Settings |
+| `_setPreventCommandScreenOff` `v(b)`, `_update` `b()` | | |
+| `_finishApk` | | Called by `_ALAutonomousTablet`; not in the app's API (open question 2) |
+
+The app also declares three signals that may be its own rather than the service's: `onEvent` `(m)`, `onRebootRequested` and `onShutdownRequested` `()`. The service declares them once a robot lists them (open question 2).
+
+### How each part is stood in for
+
+Each part of a Pepper's tablet is either the robot's own (taken from the robot image or the suite), or ours where the robot's cannot run in a container:
+
+| On a Pepper | On the sim | How close |
+| --- | --- | --- |
+| The tablet app's `ALTabletService` (Java, on Android) | `ALTabletService`, a C++ front in the 2.5 container's `naoqi-service` over a Python 2.7 core, with the app's whole API | Same members, signatures and return types; plus the `ALModule` generics every NAOqi module has |
+| The tablet's web view (Crosswalk, a 2015 Chromium) | A headless current Chromium in a `tablet` container, laying pages out on the same 1707×1067 viewport | Same pages, same URLs, same binding; a newer engine (see "Known differences") |
+| `ALTabletBinding` | Defined in every page before its own scripts | `raiseEvent`, plus whatever open question 3 finds |
+| The bubbles, the dialogs, the alert, the image and video views | Our own drawing of each, with no Aldebaran artwork, one look per `_setOpenGLState` state | Same states and transitions; another look |
+| Android, its packages and its settings | Answered as a tablet with nothing installed (below) | What a caller can observe |
+| The head's nginx | nginx in the 2.5 image, configured with the robot's locations | Same paths |
+| `qimessaging-json` and the JavaScript SDK | The robot's own files, from the robot image | The robot's code |
+| `_ALAutonomousTablet` | The suite's own module, loaded as on a Pepper | The robot's code |
+| Life's tablet rules | The robot image's `autonomy.cfg` | The robot's file |
+| The link between head and tablet | A Docker network with the robot's addresses | Same addresses, so the same URLs work |
+| The user's finger on the glass | Touches from a viewer in the browser, from `sim.tablet` or from a test's Playwright | Touch events in the page and the robot's touch signals |
+
+### The robot's web server, in the 2.5 image
+
+- **nginx from Ubuntu 14.04** (1.4.6; the robot's is 1.4.7), configured with the robot's locations above. There is no login, since the sim has no robot password.
+- **The QiMessaging bridge on 8002.**
+  - The bridge is the robot's `qimessaging-json`, with its JavaScript libraries (`/opt/aldebaran/var/www/libs/`). They are taken from the robot image at fetch time and pinned by SHA-256, as 2.8 takes `altactilegesture` ([container.md](../container/container.md), "Robot packages in the image"), and never committed. Reusing the robot image's files was agreed Dec 4, 2026.
+  - Its three Python dependencies are installed from PyPI at the robot's versions.
+  - Using the robot's exact code means pages see exactly the robot's JavaScript API and its quirks.
+  - If the 2014-era dependencies do not install on the image's Python, a small bridge of our own replaces it, speaking the same socket.io 0.9 protocol (one handshake and four events).
+- **Measured** (Dec 4, 2026, the 2.5 image, Ubuntu's `nginx-light` 1.4.6, which lacks the uwsgi and scgi modules): a page installed under the package store's `apps/<package>/html/` opens at `http://127.0.0.1:9566/apps/<package>/`; in Chromium its `QiSession` (`/libs/qimessaging/2/qimessaging.js`) calls `ALTabletService.robotIp()` and `ALMemory.getData` within 0.2 s, and receives `onJSEvent` when the tablet reports a page's event. The three dependencies run as pure Python.
+- **Published on the host as `127.0.0.1:9566`**, as a robot's port 80 is on its network.
+  - A developer opens `http://127.0.0.1:9566/apps/<package>/` in a desktop browser, as they would open a robot's, and the page's `QiSession` reaches the sim.
+  - It is HTTP, not qi, so the single-port rule of the network layout (libqi's advertised endpoints) does not apply to it.
+  - Absolute links to `198.18.0.1` do not work from the host, just as they do not from a laptop next to a robot.
+
+### The tablet's link
+
+- **A compose network with the robot's addresses.**
+  - The 2.5 container is `198.18.0.1` on it and the `tablet` container `198.18.0.2`, as on a Pepper.
+  - The network's gateway moves to `198.18.0.254`; otherwise Docker gives the network's first address to its gateway.
+  - The tablet loads `http://198.18.0.1/apps/...` as is, with no rewriting, and nginx's rule for the tablet's address applies unchanged. `robotIp()` answers `198.18.0.1`.
+- **A second network of the 2.5 service.** The 2.5 service keeps its default network, on which it reaches the engines by name (`tts`, `perception`, `asr`: [container.md](../container/container.md), "Network layout"). The `tablet` container is on the tablet's network only.
+- **If the range is taken.** `198.18.0.0/15` is reserved for network benchmarks, so it is normally free, but some VPN and proxy tools use it for their own addresses (open question 8). Where the network cannot be created, the tablet maps `198.18.0.1` to the 2.5 container itself (Playwright's routing), with the same result for pages.
+- **The tablet connects to the head**, as a Pepper's tablet does.
+  - It connects to the hidden `_NaoqiSimTablet` service, on a port of the 2.5 container on that network, with the host link's framing ([devices.md](../host/devices.md), "The host link"). It retries every second until the head answers.
+  - On each connection the head sends the tablet's whole state, and the newest connection wins.
+  - The link is not qi: the tablet needs no libqi (whose Linux wheels are x86_64 only), so its container runs on the machine's own architecture.
+
+### `ALTabletService` and `_NaoqiSimTablet`, added on 2.5
+
+- **A C++ front over a Python core**, as `ALTextToSpeech`'s ([service-replacement.md](../container/service-replacement.md), "Task ids, `wait` and `stop(id)`: a C++ front"). A Python `ALModule`, what 2.5 loads our Python modules as, cannot declare qi signals, and a Python module's own `qi.Session` would serve the service on a port of its own, which a host reaching only published ports cannot use ([container.md](../container/container.md), "Network layout"). A C++ `ALModule` in `naoqi-service` is served on 9559 with the built-ins and can declare signals: the speech front's `languageTTS` and `_started` are served so on 2.5.
+  - **The front, `ALTabletService`** (`naoqi_sim_tablet_front`, in the autoload with the other fronts), declares its members from one table, the tablet app's signatures (`naoqi_sim_tablet_api.txt`, beside the modules): each method, overloads included, with its exact parameter and return signature through the module's `qi::DynamicObjectBuilder` (`xAdvertiseMethod`), each signal likewise (`xAdvertiseSignal`). Each method is passed to the core as its name and arguments, and its answer converted to the declared return type. A signal is fired on the module's own object (`asObject().metaPost`) when the core asks, through one hidden method of the front.
+  - **The core, `_NaoqiSimTablet`**, a hidden Python `ALModule` loaded by the loader as our other modules: the tablet's state, the answers, the link to the tablet, the ALMemory events.
+  - **As measured** (Dec 4, 2026, the 2.5 image with `NAOQI_SIM_TABLET=1`, a fake tablet on the link): from the host over 9559, the service lists the table's 121 members with their signatures (`showWebview` `b()` and `b(s)`, `onTouchDownRatio` `(ffs)`, `getAvailableKeyboards` `[s]()`); calls are answered by the core, a call the tablet answers comes back in under 10 ms, and `onTouchDown`, `onTouchDownRatio`, `onJSEvent`, `onInputText` and `onPageFinished` reach a host client with their arguments. Two things the front and the shell do for it: a dynamic method gets the object ahead of the caller's arguments, and the core's text goes to the front as UTF-8 bytes (a Python 2.7 `unicode` from the link's JSON does not pass `ALProxy` as a string).
+- **The table is the contract.** The same file drives the front's declarations and the core's coverage test: a member missing from the core fails the fast tier.
+- **The whole contract above**:
+  - every member with the robot's signatures and return types;
+  - the deprecated members answering as a robot's do;
+  - the ALMemory events raised where the robot raises them.
+- **It holds the tablet's state** and the tablet draws it:
+  - the view shown: idle in its `_setOpenGLState` state, the web view, an image, a video, an input dialog or an alert over them, or the screen off or asleep;
+  - the web view's URL and whether it is shown;
+  - the image and its background colour, and the video;
+  - brightness, volume, language and keyboard;
+  - Wi-Fi: connected, to a network named after the sim;
+  - the touch scale factor.
+- **Its calls go to the tablet, and its signals come from it.**
+  - A call that changes the screen is sent to the tablet.
+  - Where a robot's answer depends on the content, the answer is the tablet's: `loadUrl`, `showWebview(url)`, `showImage`, `preLoadImage`, `playVideo`, `getVideoPosition`. Whether and how long they wait is open question 1.
+  - What happens on the tablet comes back as the robot's signals and ALMemory events: a page started, finished or failed, a touch, an event raised by a page, a console message, a video started or finished, the text typed in a dialog.
+- **A tablet without Android.**
+  - `_launchApk`, `_installApk`, `_installSystemApk` and `_isApkExist` answer `False`, `_listApks` and the versions answer an empty string, `_removeApk`, `_stopApk` and `_finishApk` do nothing, and the install signals are never raised. A Pepper whose Android packages are missing behaves the same.
+  - `_startExtendedTabletService` answers `False`, and no extended service registers.
+  - The maintenance members (`_restart`, `_wipeData`, `_updateFirmware` and the others) answer without effect.
+  - The device's getters answer a fixed tablet: a model the app is built for (`LPT_200AR`), with a real one's values read on the robot (open question 2).
+- **The idle screen and the language.**
+  - `_setOpenGLState` and `resetTablet` change the idle screen.
+  - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does.
+- **The core holds the tablet's side**, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
+- **With no tablet connected** (its container not started yet, or restarting), `ALTabletService` answers from its state. The calls that need the tablet answer as a robot's tablet that does not respond (open question 1).
+
+### `_ALAutonomousTablet` and Life's transitions
+
+- **The suite's own `_ALAutonomousTablet` is loaded** on a Pepper with its tablet, after the dialog as on a Pepper, against the sim's `ALTabletService`. It is the robot's module, so the tablet changes with Life as a robot's does: a page is cleared when an activity starts.
+- **Life on 2.5 reads the robot image's configuration**, which calls the module, instead of the suite's, which does not.
+  - The file is taken from the robot image at fetch time (`/opt/aldebaran/etc/naoqi/autonomy.cfg`, SHA-256 `694b9ee95297ed7c6de659d8be0460a4d297c2a1629f85938b88c17075df8108`) and installed at `~/.config/naoqi/autonomy.cfg`, as 2.8 does with a NAO's ([autonomous-life.md](../container/autonomous-life.md), "2.8: a NAO's Life configuration").
+  - Its other differences are harmless on the sim: the `ALMood` subscription is conditioned on a real head's processor, and `mood` is not loaded on 2.5.
+- **Its calls are logged** by the sim's `ALTabletService` (debug log), per mode and per transition. That record of what each Life transition does to the tablet is checked against a `qicli trace` on a Pepper (open question 2).
+- **Life is `disabled` at boot**, the 2.5 sim's default ([autonomous-life.md](../container/autonomous-life.md)). The module is then not enabled, and the idle screen stays as the tablet booted. With `setup.life_on` the module is enabled as on a robot. Which state a Pepper's idle screen shows with Life disabled is open question 12.
+- **With the tablet unplugged** (`enabled: false`), the module is not loaded, as its calls would fail.
+
+### The screen, a `tablet` container
+
+The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a container of its own (Debian, Python 3.12, the machine's own architecture), like the speech, recognition and perception engines. It is the tablet: it runs from the sim's start to its stop, whether or not anyone watches. This was decided Dec 4, 2026, over a first draft in which the user's browser was the tablet: there, a page ran only while someone had it open, and two tabs were two tablets.
+
+- **Chromium is started by the tablet with a DevTools port.**
+  - The tablet's driver is one client of that port; a test's Playwright is another.
+  - Site isolation is off (`--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process`). With it, the web view's frame (another origin than the tablet's page) runs in its own process, and a client that connects later does not see it. The tablet's 2015 engine had no site isolation.
+- **The screen is 1280×800**, with the tablet's layers in one page of ours:
+  - the idle screen, with one look per `_setOpenGLState` state, the screen off and asleep, and a reaction to a touch;
+  - the web view, a frame laying pages out on 1707×1067 CSS pixels at a scale of 0.75;
+  - the image, letterboxed on the background colour, with GIFs animated;
+  - the video player;
+  - the input dialog and the alert, over the rest.
+- **Pages get what the tablet's web view gives them**, through Playwright, in any page including the internet's:
+  - `ALTabletBinding`, defined before the page's own scripts (an init script);
+  - `executeJS`, run in the page;
+  - the console relayed (`onConsoleMessage`);
+  - the page's start, end and failure seen;
+  - a site's refusal to be framed lifted (its response headers dropped), since the tablet's web view is no frame.
+- **Touches** come from the viewers, from `sim.tablet` and from a test's own Playwright, in the tablet's 1280×800 pixels.
+  - The page receives them as touch events: a mouse in a viewer is a finger on the tablet.
+  - They are seen in the tablet's own page, by listeners ahead of the page's, not where they are sent from. So whatever touches the tablet, the head gets `onTouchDown`, `onTouchMove` and `onTouchUp` in the view's coordinates (the web view's scaled by the scale factor), `onTouchDownRatio` with the view's name, and the deprecated `onTouch`.
+  - Keys typed in a viewer go to the page or to the input dialog.
+- **Videos play in the tablet** in H.264 and AAC, as the tablet's documentation asks for. That takes Debian's Chromium, built with those codecs, rather than Playwright's own, built without. Their sound is not played at first: a Pepper's video sound comes from the tablet's speakers, not the robot's (open question 6).
+- **Built, verified and waited for** with the other engines, by `fetch-and-build-images` and `NaoqiSim.start()`. A healthcheck says Chromium is up. The container is started only for a Pepper with its tablet.
+
+### The viewer
+
+- **A page the tablet serves**, published on the host as `127.0.0.1:<tablet.port>` (9565 by default).
+  - It shows the tablet's screen in a bezel, scaled to the window, from Chromium's screencast: a JPEG frame each time the screen changes.
+  - The tablet keeps the last frame for a viewer that connects while nothing changes.
+  - The mouse, touches and keys are sent back.
+  - It is fine for pages, images and dialogs; a video is less smooth than in a desktop player.
+- **Any number of viewers, one tablet.** Each sees the same screen and any can touch it; a page runs once, in the tablet. Closing every viewer changes nothing for the robot.
+- **On `127.0.0.1` only**, with the controls' guards against other sites' requests ([controls.md](../host/controls.md), "Local only"). A viewer on another machine, or on a real touch tablet on the network, is a later option, opted into, since it has no login (open question 9).
+
+### In the sim window
+
+naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: its camera display already draws each head camera's images in the window ([viewer.md](../host/viewer.md), "The camera display").
+
+- **A tablet display.** The tablet's frames are on its HTTP API, so naoqi-viewer can show them the same way, beside the camera display, from a source it polls as it polls the cameras. A click in it can come back as a touch, as the window's touches on the robot's sensors do.
+- **On the robot's own tablet.** naoqi-viewer draws a Pepper since its commit `727e136`, naoqi-sim's pin. Its model has the tablet's screen as a part of its own (`tablet_screen`, a plain dark material today). The frame would become that part's texture, uploaded as it changes, so the window and the rendered cameras show what the tablet shows.
+- **On a real robot**, NAOqi offers no picture of the tablet's screen. The head reaches the tablet with `adb`, and `adb shell screencap` would give a picture, through a login on the head (open question 5).
+
+### On the host
+
+- **Config**: a `tablet` block, `{ "enabled": true, "port": 9565, "open": false }`.
+  - `enabled` defaults to true on a Pepper, whose tablet is part of the robot, and false elsewhere; true on a NAO is a `ConfigError`.
+  - `enabled: false` on a Pepper is a Pepper whose tablet is unplugged: no `tablet` container, no `ALTabletService` and no `_ALAutonomousTablet`, as on a robot whose tablet is disconnected, the case every Tablet box handles. The head's web server still serves `/apps/`.
+  - `port` is the viewer's.
+  - `open` opens the viewer in the default browser once the robot is ready, as the controls' `open` does ([controls.md](../host/controls.md)). `naoqi-sim run --tablet` sets it.
+- **`NaoqiSim`**:
+  - Step 1 checks that the viewer's port and the web server's 9566 are free, along with the others.
+  - `tablet_url` is the viewer's address (`None` without a tablet). It is logged at start and printed by `naoqi-sim run`, and the controls page links to it.
+- **`sim.tablet`**, for Python and the tests, works over the tablet's HTTP API on the viewer's port, with no browser and no Playwright on the host:
+  - `state()`, what the tablet shows;
+  - `screenshot()`, an RGB array, 1280×800;
+  - `touch(x, y)`, a tap, and a drag;
+  - typing text;
+  - waiting until something is shown.
+- **A test's own Playwright**, for what `sim.tablet` does not do: locators, `expect`, reading and clicking the page's elements.
+  - The tablet's Chromium serves the DevTools protocol, published on `127.0.0.1:9567` only (it is the browser's whole control). `sim.tablet.cdp_url` gives its address.
+  - A test connects with `chromium.connect_over_cdp(sim.tablet.cdp_url)`, takes the tablet's page, and works in the web view's frame (`page.frame_locator(...)`, or `sim.tablet.web_frame(browser)` to get it).
+  - It needs only the `playwright` Python package on the host, with no browser download, since it drives the tablet's. The package is in the dev dependencies for the live tier and in an extra for other projects' tests.
+  - A click from it is a touch like any other, and the head gets its signals.
+  - Its `tap()` is refused: touch is an option of the tablet's own context, which another client does not know. Tests click, or call `sim.tablet.touch`.
+
+### Known differences from a Pepper
+
+- **A current Chromium, not the tablet's 2015 Crosswalk on a slow processor.** A page that relies on that engine's quirks, or is too heavy for the tablet, is not caught by the sim.
+- **No Android.** Android packages, the Android launcher (`_launchApk("jp.softbank.rb.rald")`) and the tablet's own settings do not exist. The members that use them answer as for a tablet with nothing installed.
+- **The idle screen is our own drawing**, in the robot's states.
+- **The tablet's language** is kept and not applied to pages (open question 11).
+- **No video sound** (open question 6).
+
+### Options set aside
+
+| Option | Why not |
+| --- | --- |
+| The user's browser as the tablet (a page that is a QiMessaging client of the head) | A page runs only while someone has it open: an application waiting on its page (a page raising an event as it loads, a video's end) stalls with no viewer, in CI and in a headless script alike. And two tabs are two tablets, each running the page. First draft, replaced Dec 4, 2026 |
+| Running the robot's own tablet app in an Android emulator | Its web view is Crosswalk for 32-bit ARM only, built for Android 5.1. An ARM emulator for it does not run inside Docker on macOS, and it would need the tablet's launcher app and system around it. The fidelity it would buy (the old engine) is not worth a second virtual machine |
+| Registering `ALTabletService` from the tablet, over qi, as a Pepper's tablet does | Clients in the 2.5 container's other processes (package services, the QiMessaging bridge itself) cannot reach a service registered from outside it ([service-replacement.md](../container/service-replacement.md), "Calling services registered on the host"), and the tablet would need libqi |
+| A host-registered Python service opening the user's browser on each `loadApplication` (as a 2015 open-source emulator for NAOqi 2.4 did) | No screen state, no touches, no binding, no signals; and each call opens a new tab |
+| Chromium in the 2.5 image | Ubuntu 14.04 is too old for a current Chromium, and the image is x86_64 where the tablet can run native |
+
+### Steps
+
+1. **The web server**: nginx, the bridge and the JavaScript libraries in the 2.5 image, published on 9566. Exit: an installed package's page opens in a desktop browser from the sim, and its `QiSession` calls `ALTextToSpeech.say`.
+2. **`ALTabletService` and `_NaoqiSimTablet`**, against a fake tablet in the fast tier. Exit: every call answered and every signal raised as specified, with the fake tablet's reports.
+3. **The tablet and its viewer**: the `tablet` container, the tablet's network, the viewer, the idle screen's states, the config block, `--tablet` and `sim.tablet`; `_ALAutonomousTablet` loaded, and Life on the robot image's configuration. Exit:
+   - a Choregraphe application with Show App, Show Image, Play Video and Tablet Touch runs on the sim as on a Pepper, its page shown in a viewer and a touch received;
+   - with Life running, starting an activity clears the page as on a Pepper.
+4. **The live tier**, in order:
+   - First, the package services on 2.5 (the live tier checks them on 2.1 and 2.8 only).
+   - Then a tablet application among the test packages (`tests-e2e/packages/`): its page raises an event the application waits for, and it is touched through `sim.tablet`.
+   - Then a package with a menu page started from the idle screen: the page lists the packages through its `QiSession` in the robot's language and starts one with `ALAutonomousLife.switchFocus`. The tablet is cleared as the activity starts, and a package without the robot's language is refused.
+5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the video's sound, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window.
+
+### Tests
+
+- **Fast tier**:
+  - `ALTabletService`'s answers and signals against a fake tablet speaking the link's protocol: each method with its signature and return type, each report, a reconnect resending the state, no tablet connected;
+  - the link's framing, Python 2.7 against Python 3;
+  - the tablet's driver against a fake page where Playwright is not needed;
+  - the viewer page loading nothing external;
+  - the config's refusals and defaults, and the ports checked.
+- **Live tier, 2.5**, with `playwright` connected over the DevTools protocol where a test reads the page:
+  - a page served at `/apps/<package>/` whose `QiSession` calls NAOqi;
+  - a test application's page loaded (`onPageFinished`), its `ALTabletBinding.raiseEvent` received as `onJSEvent`, `executeJS` run, a touch received as `onTouchDown` in the robot's coordinates, and a screenshot showing the page;
+  - an image and a video shown;
+  - an activity started with a page shown, after which the idle screen is back.
+- **What is absent**: `ALTabletService` leaves the absent list of `tests-e2e/test_absent_live.py` for a Pepper with its tablet, and stays on it on 2.1, 2.8 and a Pepper whose tablet is unplugged.
+
+### As measured
+
+A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 driven over the DevTools protocol by Playwright 1.49.1. The head was an nginx with the robot's `/apps` locations.
+
+**Network and page**:
+- The `198.18.0.0/24` network works with the gateway moved to `.254`.
+- A page in the web view sees `innerWidth` 1707 and `innerHeight` 1067.
+- `ALTabletBinding` is defined before the page's scripts, and `raiseEvent` reaches the driver.
+
+**Video**: `canPlayType` says `probably` for H.264 with AAC, and a 720p MP4 plays, with `playing` and `ended` firing.
+
+**Screencast**:
+- 30 frames a second while a video plays, none while nothing changes.
+- A touch from a viewer shows on it about 20 ms later (median 21 ms, from 13 to 41).
+
+**A test's Playwright**:
+- It connects in under 0.1 s.
+- The frame's locators, `click`, `expect` and `evaluate` work.
+- A click is reported as a touch, and disconnecting leaves the tablet running.
+
+**Cost**: idle, 0.6% of a core and 360 MB; 35% while a 720p video plays. The image is about 1.6 GB.
+
+## Specs this changes when it is built
+
+- [autonomous-life.md](../container/autonomous-life.md): the robot's Life configuration on 2.5, and `ALTabletService` no longer failing.
+- [container.md](../container/container.md): the web server and robot files in the 2.5 image, the tablet's network, `_ALAutonomousTablet` in the autoload, and open question 4.
+- [config.md](../runtime/config.md): the `tablet` block.
+- [api.md](../runtime/api.md): `tablet_url`, `sim.tablet` and the ports.
+- [cli.md](../runtime/cli.md): `--tablet`.
+- [controls.md](../host/controls.md): the link to the viewer.
+- [status-service.md](../container/status-service.md): `NaoqiSim/Tablet`.
+- [service-replacement.md](../container/service-replacement.md): the added modules.
+- [testing.md](../testing/testing.md) and [ci.md](../testing/ci.md): the `tablet` image and Playwright.
+- [_versions.md](../_versions.md) and the matrix in `docs/reference/versions-and-robots.md`.
+
+## Open questions
+
+Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10.7 (from Dec 7, 2026) or to decide when its step comes, not a change to the design:
+
+1. **The answers and their timing**:
+   - whether `loadUrl`, `showWebview(url)`, `showImage` and `playVideo` wait for the content, and how long for a URL that does not answer;
+   - the order of `onPageStarted`, `onPageFinished` and the call's return;
+   - `onLoadPageError`'s codes;
+   - the values of `version()` and `getWifiStatus()`, and brightness and volume at boot;
+   - what `hideWebview`, `hide` and `resetTablet` show.
+2. **The whole object and its callers**:
+   - `ALTabletService`'s members as a robot lists them (`qicli info --show-doc --hidden ALTabletService`), with the device getters' values;
+   - which NAOqi modules call which members (`qicli trace` of `ALTabletService`, `_ALAutonomousTablet` and `ALRALManagerModule`, the 2.5 launcher's service), while Life changes state, an application starts and stops, the stop gesture runs, the robot sleeps and the tablet is touched;
+   - what `_finishApk` is, since `_ALAutonomousTablet` calls it and the app does not declare it;
+   - whether `ExtendedTabletService` is registered, before and after `_startExtendedTabletService`.
+3. **The page's geometry and binding**:
+   - the web view's `window.innerWidth` and `innerHeight`, `devicePixelRatio` and user agent, with and without the documentation's viewport line;
+   - the coordinates `onTouchDown` gives on the web view, an image and the idle screen;
+   - what `ALTabletBinding` holds besides `raiseEvent` (`Object.keys`), whether a page sees `Naoqi`, what `getToken` returns and what `closeWindow` does.
+4. **The tablet's user agent**: whether the tablet's Chromium should say it is the robot's browser, since some pages may test for it.
+5. **The tablet in naoqi-viewer**:
+   - a tablet display beside the camera display, or painted on the model's `tablet_screen`;
+   - on a real robot, `adb shell screencap` through the head (the login it needs, the rate it gives), or nothing.
+6. **The video's sound**: played through the audio output as a `tablet` stream (the host's loudspeakers, but not the robot's), or left silent.
+7. **Unplugging the tablet while the sim runs** (`sim.tablet.unplug()` and back), as a real tablet drops and restarts. `enabled: false` covers the tablet unplugged from the start.
+8. **The tablet's network on the user's machine**: whether `198.18.0.0/24` collides with a VPN or proxy in practice (some use `198.18.0.0/15` for their own addresses), and so whether the routing fallback should be the default.
+9. **A viewer elsewhere**: the viewer on the network (another machine, a real touch tablet), opted into, and what guards it then needs.
+10. **The robot's settings page** (`/`, the robot image's `robotsgate`): taken from the robot image as the bridge is, once it is known what it needs of the head to work.
+11. **The tablet's language**: after the language is changed in the robot's settings page, the tablet's locale (`persist.sys.locale` and `persist.sys.language` through `adb`) and the web view's `navigator.language` and `Accept-Language`. That says whether the sim's tablet should follow `setTabletLanguage` or the robot's language.
+12. **The idle screen in each state**:
+    - filmed on a Pepper in each of Life's states (`disabled`, `solitary`, `interactive`, `safeguard`), during the stop gesture and sleep, and touched;
+    - which state a Pepper shows with Life disabled.
+13. **Touch from the web view**: whether `onTouchDown`, `onTouchMove` and `onTouchUp` come from a page without `enableWebviewTouch` (deprecated), and which view `onTouchDownRatio` names on the idle screen.
