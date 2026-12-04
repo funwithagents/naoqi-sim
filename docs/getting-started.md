@@ -92,11 +92,11 @@ naoqi-sim fetch-and-build-images --naoqi 2.5
 naoqi-sim run --naoqi 2.5 --webcam --mic --controls
 ```
 
-The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, recognises speech, moves its joints and its base, feels touch, and detects your face through the webcam. With Life on (`setup.life_on`, or the Life switch of the controls page), it follows your face, but does not start talking by itself yet. [features.md](features.md#a-pepper-on-naoqi-25) has the list.
+The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, recognises speech, moves its joints and its base, feels touch, and detects your face through the webcam. With Life on (`setup.life_on`, or the Life switch of the controls page), it follows your face, but does not start talking by itself yet. [reference/versions-and-robots.md](reference/versions-and-robots.md) has the list, against a NAO.
 
 ## Next
 
 - Other options of `run`, and the other commands: [reference/cli.md](reference/cli.md).
 - More languages, Life on at boot, another scene: a config file, [reference/configuration.md](reference/configuration.md).
-- What the robot can and cannot do: [features.md](features.md), [reference/differences-from-a-nao.md](reference/differences-from-a-nao.md).
+- What the robot can and cannot do: [features.md](features.md), [reference/differences-from-a-real-robot.md](reference/differences-from-a-real-robot.md).
 - Starting the robot from your own program or your tests: [guides/python.md](guides/python.md).

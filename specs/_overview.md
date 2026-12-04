@@ -95,14 +95,9 @@ The code is Apache-2.0. Nothing from Aldebaran is in the repository, a package o
 
 ## NAOqi 2.1, 2.5 and 2.8
 
-2.1 and 2.8 are a NAO's; 2.5 is a Pepper's (added Dec 3-4, 2026). All are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint defaults. Each image matches a real robot **on its own version**, not the other images: the versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but a NAO on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
+2.1 and 2.8 are a NAO's; 2.5 is a Pepper's (added Dec 3-4, 2026). All are supported with one host code base; only the override modules are Python 2.7, and each version has its own image and entrypoint. Each image matches a real robot **on its own version**, not the other images: the versions' module sets differ on real robots too (2.8's expressivity and dialog packages, 2.1's removed modules). What the desktop suite leaves out of a version but the robot on it runs is added back where the suite ships it ([naoqi-fidelity.md](container/naoqi-fidelity.md), "Matching a real NAOqi robot's modules").
 
-| | 2.1.4.13 | 2.5.10.7 | 2.8.7.4 |
-| --- | --- | --- | --- |
-| Image | Ubuntu 14.04, boot about 5 s | Ubuntu 14.04, Pepper model, boot about 6 s | Ubuntu 16.04, NAO V6 model, boot about 15 s |
-| Public port | `naoqi-bin` broker on 9559 | `naoqi-service` alone, as the service directory, on 9559 | Suite's gateway on 9559, `naoqi-bin` on loopback 9558 |
-| Override object model | `naoqi.ALModule`, registered on the broker | As 2.1 | `qi.Session` service, `@qi.multiThreaded()` |
-| Replacing a built-in | Its autoload entry left out, ours loaded in its place in NAOqi's boot | As 2.1, in `naoqi-service`'s autoload | Same, in `naoqi-service`'s autoload |
+How each version's image is laid out (its port, its object model, how a built-in is replaced, Life at boot, the stop gesture), the specs that govern it and what is not built on it yet: [_versions.md](_versions.md).
 
 Details and measurements: [container.md](container/container.md) and [service-replacement.md](container/service-replacement.md). The desktop `naoqi-bin` has no `ALSystem`, no version key in ALMemory, no `ALAudioDevice`, no face engine and a stub `ALAudioPlayer`. naoqi-sim fills the identity, audio input and sound-file gaps below, and the face engine's ([Perception](#perception)).
 

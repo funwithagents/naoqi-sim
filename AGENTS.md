@@ -2,7 +2,7 @@
 
 Start at [specs/_index.md](specs/_index.md) for an overview of the specs and their status before making design decisions or writing code — it lists each spec and whether it's still open ("Draft"/"Not started"), design-validated ("Stable"), or built ("Implemented"). For what's been (or is being) built, see [plans/_index.md](plans/_index.md), which lists each implementation plan and its status ("Todo"/"In progress"/"Done").
 
-The overview of naoqi-sim (architecture, licensing rules, NAOqi 2.1/2.5/2.8 differences, the state of every concept, milestones) is [specs/_overview.md](specs/_overview.md). Concept specs are carved out of it as work starts on them; until a concept has its own spec, the overview is the reference.
+The overview of naoqi-sim (architecture, licensing rules, NAOqi 2.1/2.5/2.8 differences, the state of every concept, milestones) is [specs/_overview.md](specs/_overview.md). Concept specs are carved out of it as work starts on them; until a concept has its own spec, the overview is the reference. What is particular to each NAOqi version (its image's layout, the specs that govern it, what is not built on it yet) is indexed in [specs/_versions.md](specs/_versions.md); the user's view of it, the matrix of what works where, is [docs/reference/versions-and-robots.md](docs/reference/versions-and-robots.md). When a version gains or loses a feature, update both in the same change: `tests/test_versions_matrix.py` checks them against `config.py`.
 
 **Never commit Aldebaran assets**: Choregraphe suite tarballs, robot images (`.opn`) and packages (`docker/image-data/`, gitignored), NAO meshes or textures, robot packages, or anything derived from them. Images built from the suite are local only and never pushed.
 
@@ -77,6 +77,8 @@ tests:
 ```
 
 This is the **spec → code/tests** mapping — the inverse of the module → spec column in the Project map above. Its job is to give the **spec-drift checks** an explicit, version-controlled scope: the exact files to diff a spec against, so a checker never has to guess which code implements a given spec. `code:` names the implementation the spec specifies; `tests:` names the tests that pin its behavior (may be empty/absent).
+
+A spec that governs what runs in a NAOqi version's image lists that version's entrypoint (`docker/naoqi/entrypoint-<version>.sh`) or Dockerfile in its `code:`; [specs/_versions.md](specs/_versions.md) lists those specs per version, and `tests/test_versions_matrix.py` holds the two together.
 
 The mapping is **many-to-many**: a file can be governed by several specs, so the same path legitimately appears in more than one spec's frontmatter.
 
