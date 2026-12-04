@@ -206,20 +206,22 @@ def test_a_face_prop_is_a_person_where_the_prop_is(nao, face, people):
         0.0,
     ] in people.getSubscribersInfo()  # kept; life's awareness may be there too
     people.pause(False)
-    # gone: the person leaves after TimeBeforePersonDisappears
+    # gone, their place in view and empty: out of view at the next detection, forgotten after
+    # TimeBeforeVisiblePersonDisappears (2 s), as on a NAO
     nao.sim.props.despawn(face.name)
-    # gone: invisible after the built-in's 2 s, forgotten after its 10 s
+    gone = time.monotonic()
     wait_until(
         lambda: memory.getData("PeoplePerception/VisiblePeopleList") == [],
-        4.0,
+        1.5,
         "the person invisible",
     )
     assert memory.getData("PeoplePerception/NonVisiblePeopleList") == [pid]
     wait_until(
         lambda: memory.getData("PeoplePerception/PeopleList") == [],
-        13.0,
+        5.0,
         "the person leaving",
     )
+    assert time.monotonic() - gone > 1.0  # not before the delay
     assert events.of("PeoplePerception/JustLeft") == [pid]
 
 
@@ -449,10 +451,10 @@ def test_a_face_walking_in_is_sorted_into_the_zones(nao, standing):
         assert events.of("EngagementZones/PersonEnteredZone1") == [pid]
         assert memory.getData("EngagementZones/PeopleInZone2") == []
         nao.sim.props.despawn(state.name)
-        # forgotten after the people module's delay (10 s), the lists emptied
+        # forgotten after the people module's delay (2 s, their place in view), the lists emptied
         wait_until(
             lambda: memory.getData("EngagementZones/PeopleInZone1") == [],
-            15.0,
+            6.0,
             "the lists emptied",
         )
     finally:

@@ -35,6 +35,8 @@ MIN_PERIOD_MS = 100  # 10 Hz: the floor of the schedule
 IDLE_TICK_S = 0.5  # how often a consumer that wants no detections gets on_idle (its timers)
 DEFAULT_PERIOD_MS = 500  # a subscribe(name) with no period (the documentation's figure)
 CAMERA_NAMES = {0: "CameraTop", 1: "CameraBottom"}
+# A NAO's camera field of view (60.97 by 47.64 degrees), for a detection made without ALVideoDevice's own
+DEFAULT_FOV = (math.radians(60.97), math.radians(47.64))
 FRAME_TORSO, FRAME_WORLD, FRAME_ROBOT = 0, 1, 2
 EVENTS = ["FaceDetected"]
 EVENTS_21 = ["FaceDetected", "FaceDetection/FaceDetected"]  # the robot declares both on 2.1
@@ -87,7 +89,8 @@ class Face(object):
 class Detection(object):
     """What one processed frame gave: the faces, when, which camera, where the camera was."""
 
-    def __init__(self, faces, stamp, camera, pose_torso, pose_robot, transforms, width=WIDTH, height=HEIGHT):
+    def __init__(self, faces, stamp, camera, pose_torso, pose_robot, transforms, width=WIDTH, height=HEIGHT,
+                 fov=DEFAULT_FOV):
         self.faces = faces
         self.stamp = stamp  # [seconds, microseconds]
         self.camera = camera  # 0 or 1
@@ -96,6 +99,7 @@ class Detection(object):
         self.transforms = transforms  # {frame: 16 floats, ALMotion.getTransform(camera, frame)}
         self.width = width
         self.height = height
+        self.fov = fov  # the camera's field of view, (horizontal, vertical) in radians
 
 
 class AngleMap(object):
@@ -306,7 +310,8 @@ class Detector(object):
         transforms = {}
         for frame in (FRAME_TORSO, FRAME_WORLD, FRAME_ROBOT):
             transforms[frame] = [float(v) for v in self.motion.getTransform(cam_name, frame, True)]
-        return Detection(faces, stamp, camera, pose_torso, pose_robot, transforms, width, height)
+        return Detection(faces, stamp, camera, pose_torso, pose_robot, transforms, width, height,
+                         (amap.fov_x, amap.fov_y))
 
 
 # --- FaceDetected -----------------------------------------------------------------------
