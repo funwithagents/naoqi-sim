@@ -23,7 +23,10 @@
 #include <boost/thread/mutex.hpp>
 #include <boost/thread/thread.hpp>
 #include "naoqi_sim_front_core.h"
-#ifdef NAOQISIM_NAOQI_28
+#if defined(NAOQISIM_NAOQI_28) && !defined(NAOQISIM_QI_SIGNALS)
+#define NAOQISIM_QI_SIGNALS
+#endif
+#ifdef NAOQISIM_QI_SIGNALS
 #include <qi/anyobject.hpp>
 #include <qi/anyvalue.hpp>
 #include <qi/future.hpp>
@@ -108,15 +111,18 @@ class NaoqiSimTextToSpeech : public AL::ALModule {
     functionName("whoami", getName(), "Identifies this implementation");
     BIND_METHOD(NaoqiSimTextToSpeech::whoami);
 
-#ifdef NAOQISIM_NAOQI_28
+#ifdef NAOQISIM_QI_SIGNALS
+    // 2.5 and 2.8: the hidden signals and methods Life and ALAnimatedSpeech look for
     getBuilder().advertiseSignal("_started", &started_);
     getBuilder().advertiseSignal("synchroTTS", &synchro_);  // declared, never fired, as before
     getBuilder().advertiseSignal("languageTTS", &language_);
+#ifdef NAOQISIM_NAOQI_28
     functionName("_sayWithLocale", getName(), "ALAnimatedSpeech's say: text, locale, call uuid");
     addParam("stringToSay", "the text, with NAOqi's tags");
     addParam("locale", "{language, region}");
     addParam("uuid", "the caller's id for this call");
     BIND_METHOD(NaoqiSimTextToSpeech::_sayWithLocale);
+#endif
     functionName("_pause", getName(), "Pauses (ignored)");
     BIND_METHOD(NaoqiSimTextToSpeech::_pause);
     functionName("_resume", getName(), "Resumes (ignored)");
@@ -197,6 +203,8 @@ class NaoqiSimTextToSpeech : public AL::ALModule {
     }).detach();
     return promise.future();
   }
+#endif
+#ifdef NAOQISIM_QI_SIGNALS
   void _pause() { core_.callVoid("pause"); }
   void _resume() { core_.callVoid("resume"); }
   void reset() { core_.callVoid("reset"); }
@@ -227,7 +235,7 @@ class NaoqiSimTextToSpeech : public AL::ALModule {
   }
 
   Core core_;
-#ifdef NAOQISIM_NAOQI_28
+#ifdef NAOQISIM_QI_SIGNALS
   qi::Signal<std::string> started_;
   qi::Signal<qi::uint64_t> synchro_;
   qi::Signal<std::string> language_;

@@ -199,8 +199,8 @@ def run():
 
 
 def test_set_language_emits_language_tts(nao):
-    if nao.version.name != "2.8":
-        pytest.skip("languageTTS is a 2.8 signal")
+    if nao.version.name == "2.1":
+        pytest.skip("languageTTS is a 2.5 and 2.8 signal")
     tts = nao.service("ALTextToSpeech")
     got: list[str] = []
     link = tts.languageTTS.connect(got.append)

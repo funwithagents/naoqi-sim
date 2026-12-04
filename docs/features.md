@@ -39,7 +39,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, is
 
 | | |
 |---|---|
-| **`ALAutonomousLife`** | NAOqi's own, on 2.1 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people |
+| **`ALAutonomousLife`** | NAOqi's own, on 2.1, 2.5 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people |
 | **`ALDialog`** | NAOqi's own, listening through the speech recognition and speaking through the voice |
 | **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8 |
 
@@ -91,16 +91,18 @@ What it has today:
 | **Motion** | A Pepper's 17 joints and 3 wheels; `ALMotion.moveTo` moves the base |
 | **Postures** | `Crouch`, `Stand`, `StandInit`, `StandZero`. A Pepper does not sit |
 | **Touch** | Its 8 sensors: the three on the head, the back of each hand, the three bumpers of the base, from the controls page or from Python |
+| **Autonomous Life** | `solitary` and `disabled`, at boot (`setup.life_on`) or from a client's `ALAutonomousLife.setState`. In `solitary`, basic awareness follows a face the webcam sees, the person counts in the engagement zones, and Life opens a user session on them (`ALUserSession`) |
 | **The controls page** | Draws a Pepper's sensors; wake up, rest, stiffness and posture as for a NAO |
 | **The rest of NAOqi** | `ALMemory`, behaviors, installing packages, and the `NaoqiSim` service |
-| **Its state at start** | As a NAO's: Autonomous Life off, at rest in its `Crouch`. A config can start it standing |
+| **Its state at start** | As a NAO's: Autonomous Life off, at rest in its `Crouch`. A config can start it standing, or with Life on |
 
-What it does not have yet. A config that asks for one of these is refused when it loads, with a message ending in `not on NAOqi 2.5 yet`:
+What it does not have yet. A config that asks for the window or the rendered scene is refused when it loads, with a message ending in `not on NAOqi 2.5 yet`:
 
 | | |
 |---|---|
 | **The window** | `--viewer`, `viewer.headless: false`: there is no Pepper to draw yet |
 | **The rendered scene** | A camera's `source: "render"`: there is no Pepper to render the cameras of, so faces placed in a scene (`sim.props`) are not seen either |
-| **Autonomous Life at boot** | `setup.life_on`. A client can still call `ALAutonomousLife.setState`, but Life lacks what it needs on 2.5 for now, so Life's main dialog (a person walking in, the robot starting to talk) does not run |
+| **Life's main dialog** | Life does not go `interactive` by itself and does not start its dialog when someone walks up: on a real Pepper an application from its robot packages does that, and which one is not measured yet. A topic loaded by hand works with the dialog |
 | **The gesture that stops an activity** | Not on the controls page; `sim.stop_activity_gesture()` raises `GestureUnavailableError` |
 | **The tablet** | `ALTabletService` does not exist in the desktop NAOqi |
+| **A Pepper's robot packages** | Such as signs-and-feedback: none are installed. Life logs a few harmless errors for them and for the tablet |

@@ -532,10 +532,6 @@ def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
             {"video_input": {"bottom": {"source": "render"}}},
             "video_input.bottom.source",
         ),
-        (
-            {"setup": {"posture": "stand", "stiffness_on": True, "life_on": True}},
-            "setup.life_on",
-        ),
     ):
         with pytest.raises(ConfigError) as info:
             NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}, **data})
@@ -549,7 +545,7 @@ def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
             "audio_input": {"source": "mic"},
             "video_input": {"top": {"source": "webcam"}},
             "controls": {"enabled": True},
-            "setup": {"posture": "stand", "stiffness_on": True},
+            "setup": {"posture": "stand", "stiffness_on": True, "life_on": True},
             "perception": {"enabled": True},
         }
     )

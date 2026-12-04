@@ -44,7 +44,7 @@ COPY services/*.h services/*/*.cpp /tmp/native/
 RUN cd /tmp/native \
  && for src in *.cpp; do \
       m=${src%.cpp}; \
-      g++ -std=gnu++11 -O2 -fPIC -shared -DBOOST_SIGNALS_NO_DEPRECATION_WARNING -w \
+      g++ -std=gnu++11 -O2 -fPIC -shared -DBOOST_SIGNALS_NO_DEPRECATION_WARNING -DNAOQISIM_QI_SIGNALS -w \
         -I/tmp/sdk/include $src -o lib$m.so \
         -L/opt/naoqi/lib -lalcommon -lalvalue -lalerror -lqi \
         -lboost_thread -lboost_system \

@@ -73,7 +73,7 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.5 a
 | `language` | One of them | `"English"` | The robot's language when it is ready |
 | `posture` | `"crouch"`, `"stand"`, `"sit"` | `"crouch"` | Its posture when it is ready. A Pepper does not sit: `"sit"` is refused on 2.5 |
 | `stiffness_on` | `true`, `false` | `false` | Its motors on, as after `wakeUp()`, or off, as after `rest()` |
-| `life_on` | `true`, `false` | `false` | Autonomous Life running, or off. Not on NAOqi 2.5 yet |
+| `life_on` | `true`, `false` | `false` | Autonomous Life running, or off |
 | `engagement_zones` | A block, below | A NAO's | The zones `ALEngagementZones` sorts people into |
 
 - **The languages**: English, French, German, Dutch, Swedish, Spanish, Brazilian, Czech, Italian, Polish, Portuguese, Russian, Turkish. English and French are in the images; another one is downloaded the first time a robot starts with it, so that start takes longer.
@@ -162,7 +162,6 @@ A Pepper on 2.5 is a first step ([features.md](../features.md#a-pepper-on-naoqi-
 |---|---|
 | `viewer.headless` | `false` |
 | `video_input.top.source`, `video_input.bottom.source` | `"render"` |
-| `setup.life_on` | `true` |
 
 `setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
 
