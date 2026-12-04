@@ -5,6 +5,7 @@ code:
   - docker/naoqi/services/people-perception/naoqi_sim_people_perception_qiservice.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
 tests:
   - tests/test_people_perception_core.py
   - tests/test_entrypoint.py
@@ -49,10 +50,12 @@ Leaving `peopleperception` out of the autoload copy removes, on both versions, t
 
 ### Object model, boot, diagnostics
 
-- An `ALModule` on 2.1, a `@qi.multiThreaded()` qi service on 2.8 with the four signals, both shells over `naoqi_sim_people_perception_core.py`, which the fast tier tests with fake detections, a fake `ALMotion` and a fake memory. Loaded by the loader after the face module (it imports the face core to register with its detector); the entrypoints leave `peopleperception` out (`LEFT_OUT`) and check the name answers (`REPLACED`), as for the speech library ([container.md](../container/container.md), "Entrypoint").
+- An `ALModule` on 2.1 and 2.5, a `@qi.multiThreaded()` qi service on 2.8 with the four signals, both shells over `naoqi_sim_people_perception_core.py`, which the fast tier tests with fake detections, a fake `ALMotion` and a fake memory. Loaded by the loader after the face module (it imports the face core to register with its detector); the entrypoints leave `peopleperception` out (`LEFT_OUT`) and check the name answers (`REPLACED`), as for the speech library ([container.md](../container/container.md), "Entrypoint").
 - Calls and population changes are logged as JSON lines, `/home/nao/people_perception.jsonl`.
 
 ### In the live tier
+
+On 2.5, whose cameras are not rendered yet, the props' tests skip; a portrait put into the top camera with `putImage`, as a webcam's frames are, becomes one visible person with `JustArrived`, at the portrait's yaw, and goes out of view when the frame is emptied.
 
 With a face prop spawned in the robot's frame ([props.md](../host/props.md)): the population has one person within a second, `PositionInWorldFrame` within 0.25 m of the world position `spawn` returned, `JustArrived` once; the viewer's people display puts a marker on the portrait with no client; `despawn` makes the person invisible after 2 s and gives `JustLeft` after `TimeBeforePersonDisappears`; and awareness, started on either version, turns the head toward a face spawned at a yaw and ends with it near the top camera's axis: the closed loop the project was missing. On 2.8, Autonomous Life in `solitary` opens a user session on the tracked person.
 

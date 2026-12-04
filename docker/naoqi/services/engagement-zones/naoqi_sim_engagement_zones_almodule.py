@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ALEngagementZones for NAOqi 2.1, an ALModule on naoqi-bin's broker in place of the built-in (left
+"""ALEngagementZones for NAOqi 2.1 and 2.5, an ALModule on naoqi-bin's broker in place of the built-in (left
 out with the people-perception library): the generated methods of the table in
 naoqi_sim_engagement_zones_core, the zones computed from the population of
 naoqi_sim_people_perception_almodule."""
@@ -24,7 +24,7 @@ class ALEngagementZonesModule(ALModule):
         ALModule.__init__(self, name)
         memory = ALProxy("ALMemory")
         self.module = core.Zones(people.ALPeoplePerception.module, memory.insertData, memory.removeData,
-                                 memory.raiseEvent, version="2.1", log=LOG)
+                                 memory.raiseEvent, version=ext.almodule_version(), log=LOG)
         ext.bind(self, name, core.METHODS)  # subscribe(name), computeEngagementZone(x, y, z), the hidden methods
 
     def _call(self, method, args):

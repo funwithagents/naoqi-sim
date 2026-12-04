@@ -62,10 +62,12 @@ ROBOT_POSTURES: dict[str, tuple[str, ...]] = {
     "pepper": ("crouch", "stand"),
 }
 
-# The NAOqi versions whose sim has no perception, speech recognition, Life at boot, window or
-# cameras yet: a config that asks for one is refused, and `perception.enabled` and
-# `speech_recognition.enabled`, left out, are off there (specs/runtime/config.md, "The robot").
-WITHOUT_YET = ("2.5",)
+# What a NAOqi version's sim does not have yet: a config that asks for it is refused, and an engine's
+# `enabled`, left out, is off there (specs/runtime/config.md, "The robot"). `render` is the
+# viewer's camera source, which needs the robot's model in naoqi-viewer, as the window does.
+WITHOUT_YET: dict[str, tuple[str, ...]] = {
+    "2.5": ("speech_recognition", "life", "window", "render"),
+}
 
 
 def _robot_names(naoqi_version: str) -> str:
@@ -767,10 +769,11 @@ class NaoqiSimConfig(_Loaders):
             raise e.within("robot") from None
         object.__setattr__(self, "robot", robot)
         version = self.naoqi.version
-        has = version not in WITHOUT_YET
+        without = WITHOUT_YET.get(version, ())
         not_yet = f"is not on NAOqi {version} yet"
         for name in ("perception", "speech_recognition"):
             block = getattr(self, name)
+            has = name not in without
             if block.enabled is None:
                 object.__setattr__(self, name, replace(block, enabled=has))
             elif block.enabled and not has:
@@ -782,16 +785,15 @@ class NaoqiSimConfig(_Loaders):
                 + ", ".join(map(repr, postures)),
                 key="setup.posture",
             )
-        if has:
-            return
-        if self.setup.life_on:
+        if "life" in without and self.setup.life_on:
             raise ConfigError(f"Autonomous Life {not_yet}", key="setup.life_on")
-        if not self.viewer.headless:
+        if "window" in without and not self.viewer.headless:
             raise ConfigError(f"the window {not_yet}", key="viewer.headless")
         for camera, source in self.video_input.sources.items():
-            if source != "none":
+            if source in without:
                 raise ConfigError(
-                    f"a camera's source {not_yet}", key=f"video_input.{camera}.source"
+                    f"the {source!r} source {not_yet}: the webcam is",
+                    key=f"video_input.{camera}.source",
                 )
 
     @classmethod

@@ -243,7 +243,7 @@ def test_the_example_files_are_what_everything_turned_on_prints(version, capsys)
     # every field written out, to read and to copy. 2.5's with what a 2.5 config takes today.
     everything = ["--viewer", "--webcam", "--mic", "--controls"]
     if version == "2.5":
-        everything = ["--mic", "--controls"]
+        everything = ["--webcam", "--mic", "--controls"]
     assert cli.main(["config", "--naoqi", version, *everything]) == 0
     assert capsys.readouterr().out == (EXAMPLES / f"{version}.json").read_text()
     assert sorted(p.name for p in EXAMPLES.iterdir()) == [
@@ -260,13 +260,14 @@ def test_naoqi_2_5_is_a_pepper_and_refuses_what_it_does_not_have_yet(capsys):
     assert printed["robot"]["type"] == "pepper" and printed["robot"]["version"] == "1.8"
     assert cli.main(["config", "--naoqi", "2.5", "--robot", "pepper"]) == 0
     capsys.readouterr()
-    for option, key in (
-        ("--viewer", "viewer.headless"),
-        ("--webcam", "video_input.top.source"),
-    ):
-        assert cli.main(["config", "--naoqi", "2.5", option]) == 2
-        err = capsys.readouterr().err
-        assert key in err and "not on NAOqi 2.5 yet" in err
+    assert cli.main(["config", "--naoqi", "2.5", "--viewer"]) == 2
+    err = capsys.readouterr().err
+    assert "viewer.headless" in err and "not on NAOqi 2.5 yet" in err
+    # the webcam feeds a Pepper's top camera, for its perception
+    assert cli.main(["config", "--naoqi", "2.5", "--webcam"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["video_input"]["top"]["source"] == "webcam"
+    assert printed["perception"]["enabled"] is True
 
 
 def test_config_prints_a_file_with_its_defaults_filled_in(tmp_path, capsys):

@@ -5,6 +5,7 @@ code:
   - docker/naoqi/services/face-detection/naoqi_sim_face_detection_qiservice.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
 tests:
   - tests/test_face_detection_core.py
   - tests/test_entrypoint.py
@@ -48,12 +49,16 @@ The module replaces nothing: no built-in holds the name on either version, so it
 
 ### Object model, boot, diagnostics
 
-- An `ALModule` on 2.1 (`naoqi_sim_face_detection_almodule.py`), a `@qi.multiThreaded()` qi service on 2.8 (`naoqi_sim_face_detection_qiservice.py`), both thin shells over `naoqi_sim_face_detection_core.py`, which the fast tier tests on the host with a fake `ALVideoDevice`, a fake engine and a fake memory, as the other cores ([service-replacement.md](../container/service-replacement.md), "Object model per version"). Loaded by the loader after the status module; `ADDED` names it, so the entrypoint checks it answers ([container.md](../container/container.md), "Entrypoint").
+- An `ALModule` on 2.1 and 2.5 (`naoqi_sim_face_detection_almodule.py`; on 2.5 with 2.8's event list, which has no `FaceDetection/FaceDetected`), a `@qi.multiThreaded()` qi service on 2.8 (`naoqi_sim_face_detection_qiservice.py`), both thin shells over `naoqi_sim_face_detection_core.py`, which the fast tier tests on the host with a fake `ALVideoDevice`, a fake engine and a fake memory, as the other cores ([service-replacement.md](../container/service-replacement.md), "Object model per version"). Loaded by the loader after the status module; `ADDED` names it, so the entrypoint checks it answers ([container.md](../container/container.md), "Entrypoint").
 - Calls and detections are logged as JSON lines, `/home/nao/face_detection.jsonl`, as the speech module's are.
 
 ### As measured
 
 Oct 29, 2026, same setup as [people-perception.md](people-perception.md) ("As measured"): a face prop gives `FaceDetected` with `alpha` and `beta` within 0.05 rad of what the top camera's pose predicts and `sizeY` within 25 % of the face's angular height, on both versions (the live tier's check); a prop at the camera's height straight ahead reads `beta` 0.00, one below it a positive `beta`, NAOqi's convention. The engine answers a VGA frame in about 20 ms (33 ms with the round trip, native on the host's architecture), well inside awareness's 200 ms.
+
+### On a Pepper (2.5)
+
+Dec 4, 2026: the module loads on 2.5 as on 2.1. A Pepper's top and bottom cameras (indices 0 and 1 of four, the depth camera 2 refusing `putImage`) answer NAOqi's angles for a Pepper's optics, 57.2° by 44.3° (half-angles 0.4992 and 0.3866 rad), so `alpha` and `beta` keep NAOqi's own conversions. A portrait put into the top camera 120 pixels left of centre gives `alpha` within 0.05 rad of what `getAngularPositionFromImagePosition` answers for its centre (the live tier's check on 2.5, whose cameras are not rendered yet).
 
 ## Open questions
 

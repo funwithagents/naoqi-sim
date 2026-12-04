@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ALPeoplePerception for NAOqi 2.1, an ALModule on naoqi-bin's broker in place of the built-in:
+"""ALPeoplePerception for NAOqi 2.1 and 2.5, an ALModule on naoqi-bin's broker in place of the built-in:
 the generated methods of the table in naoqi_sim_people_perception_core, the population built on
 the face detector of naoqi_sim_face_detection_almodule."""
 import sys
@@ -23,7 +23,7 @@ class ALPeoplePerceptionModule(ALModule):
         ALModule.__init__(self, name)
         memory = ALProxy("ALMemory")
         self.module = core.Population(face.ALFaceDetection.detector, memory.insertData, memory.removeData,
-                                      memory.raiseEvent, version="2.1", log=LOG)
+                                      memory.raiseEvent, version=ext.almodule_version(), log=LOG)
         ext.bind(self, name, core.METHODS)  # subscribe(name), the hidden methods
 
     def _call(self, method, args):

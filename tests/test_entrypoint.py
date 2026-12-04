@@ -514,6 +514,9 @@ ADDED_25 = [
     "_NaoqiSimAudioRelay",
     "_NaoqiSimTextToSpeech",
     "_NaoqiSimAudioPlayer",
+    "ALFaceDetection",
+    *STUBS["2.8"],  # 2.8's module set, on 2.1's object model
+    "_NaoqiSimPerceptionSources",
 ]
 LAUNCHER_25 = ["LogManager", "PackageManager", "ALServiceManager"]
 URL_25 = "--qi-url tcp://127.0.0.1:9559"
@@ -526,13 +529,18 @@ def test_sequence_on_2_5(fakes):
     ep.wait_for_ready()
     ep.stop()
 
-    # the robot at rest, then ready: no perception, recognition, dialog language or library yet
+    # the trackers in 2D, the robot at rest, then ready: no recognition, dialog language or
+    # library yet
     assert calls_only(fakes) == [
+        *(f"call {m}._setDetectionMode 2D {URL_25}" for m in VISION_2D["2.8"]),
         f"call ALMotion.rest {URL_25}",
         f"call NaoqiSim.setReady {URL_25}",
     ]
-    checked = ["ALTextToSpeech", "ALAudioPlayer", *ADDED_25, *LAUNCHER_25]
-    assert fakes.calls()[-len(checked) - 2 : -2] == [
+    checked = [*REPLACED, *ADDED_25, *LAUNCHER_25, *KEPT_28]
+    after = (
+        len(VISION_2D["2.8"]) + 2
+    )  # the checks come before the trackers' mode and the state
+    assert fakes.calls()[-len(checked) - after : -after] == [
         f"info {name} {URL_25}" for name in checked
     ]
     # naoqi-service alone, as its own service directory on the public port, from the suite's folder
@@ -545,19 +553,23 @@ def test_sequence_on_2_5(fakes):
     assert fakes.naoqi_bin("disable-life") == "1"
     assert fakes.naoqi_bin("loopback") == "naoqi"
     # The copy it reads: the launcher's three services after `launcher`, audioout (both
-    # built-ins) left out, ours right after pythonbridge; the people perception stays.
+    # built-ins) and the people perception with its four dependents left out, ours right after
+    # pythonbridge, the segmentation settings' loader right after modularityperception.
     copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
     assert copy == (
         "[core]\nlauncher\nlogmanager.LogManager\npackagemanager.PackageManager\n"
         "servicemanager.ALServiceManager\n[extra]\nbehaviormanager\n#replaced audioout\n"
         f"audioplayer\nttsinterface\npythonbridge\n{OURS}animatedspeech\n"
-        "modularityperception\npeopleperception\nsittingpeopledetection\nengagementzones\n"
-        "gazeanalysis\nwavingdetection\nfastpersontracking\nfindpersonhead\n"
+        "modularityperception\nnaoqi_sim_perception_sources\n#replaced peopleperception\n"
+        "#replaced sittingpeopledetection\n#replaced engagementzones\n"
+        "#replaced gazeanalysis\n#replaced wavingdetection\nfastpersontracking\nfindpersonhead\n"
         "alpanoramacompass\nautonomouslife\ndialog\n"
     )
     assert fakes.naoqi_bin("modules") == (
         "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
-        "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule"
+        "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule "
+        "naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
+        "naoqi_sim_engagement_zones_almodule naoqi_sim_perception_stubs_almodule"
     )
     # a Pepper, the one robot this NAOqi runs
     assert fakes.naoqi_bin("model-file") == str(fakes.models / "JULIETTEY20B2C.xml")
@@ -577,7 +589,9 @@ def test_2_5_stands_a_pepper_when_the_config_asks(fakes):
     ep = Entrypoint(fakes, "2.5", robot_env(("stand", "on", "off")))
     ep.wait_for_ready()
     ep.stop()
-    assert calls_only(fakes)[:-1] == [f"call ALMotion.wakeUp {URL_25}"]
+    assert calls_only(fakes)[len(VISION_2D["2.8"]) : -1] == [
+        f"call ALMotion.wakeUp {URL_25}"
+    ]
 
 
 def test_a_nao_is_not_a_robot_naoqi_2_5_boots_by_default(tmp_path):

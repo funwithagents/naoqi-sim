@@ -5,11 +5,16 @@ where the prop is, the built-in awareness turns the head to it, the stubs answer
 list is a normal boot's plus ALFaceDetection."""
 
 import math
+import os
+import threading
 import time
 from collections.abc import Iterator
+from typing import Self
 
+import naoqi_viewer
+import numpy as np
 import pytest
-from support import wait_until
+from support import needs_render, wait_until
 
 WORLD = 1  # ALMotion's FRAME_WORLD
 TOP_CAMERA = "CameraTop"
@@ -31,6 +36,7 @@ STUBS = {
         "_UserIdentification",
     ],
 }
+STUBS["2.5"] = STUBS["2.8"]  # 2.8's module set (perception-stubs.md)
 
 
 class Events:
@@ -52,6 +58,12 @@ class Events:
 
 
 @pytest.fixture
+def scene(nao) -> None:
+    """The face props of naoqi-viewer's scene, seen through the rendered cameras."""
+    needs_render(nao, "the face props")
+
+
+@pytest.fixture
 def standing(nao) -> Iterator[None]:
     """The robot standing, its head straight, as a NAO looking at a visitor; resting after."""
     motion = nao.service("ALMotion")
@@ -66,7 +78,7 @@ def standing(nao) -> Iterator[None]:
 
 
 @pytest.fixture
-def face(nao, standing):
+def face(nao, scene, standing):
     """A face prop in front of the robot, looking at it (its picture back along the robot's axis);
     its state, with the prop's centre in the world frame."""
     state = nao.sim.props.spawn("face", FACE_AHEAD, frame="robot")
@@ -217,7 +229,7 @@ def test_a_face_prop_is_a_person_where_the_prop_is(nao, face, people):
     assert events.of("PeoplePerception/JustLeft") == [pid]
 
 
-def test_awareness_turns_the_head_toward_a_face(nao, standing):
+def test_awareness_turns_the_head_toward_a_face(nao, scene, standing):
     """The closed loop: the built-in ALBasicAwareness, fed by our people perception, turns the
     head to a face spawned to the left, and the face ends up near the camera's axis."""
     yaw = 0.4
@@ -252,7 +264,7 @@ def test_awareness_turns_the_head_toward_a_face(nao, standing):
         nao.sim.props.despawn(state.name)
 
 
-def test_awareness_follows_a_face_that_moves(nao, standing):
+def test_awareness_follows_a_face_that_moves(nao, scene, standing):
     """After its first look, awareness keeps the head on the person as they move. That runs
     through the fast person tracking process, which the entrypoint puts in 2D as on a real NAO:
     in the desktop's default 3D mode it looked in a depth camera nothing feeds, lost the person at
@@ -287,7 +299,7 @@ def test_awareness_follows_a_face_that_moves(nao, standing):
         nao.sim.props.despawn(state.name)
 
 
-def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, standing):
+def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, scene, standing):
     """A face above the camera, as a visitor's face is above a NAO's: awareness raises the head
     until the face is on the camera's axis. Measured from the floor, the angles sent the head far
     past the face (or out of its reach for a face close by: the head never moved with a webcam);
@@ -316,7 +328,7 @@ def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, standing):
         nao.sim.props.despawn(state.name)
 
 
-def test_the_last_subscriber_leaving_clears_the_population(nao, standing):
+def test_the_last_subscriber_leaving_clears_the_population(nao, scene, standing):
     """As a NAO does (a NAO 2.1, Oct 29, 2026): cleared at once, with PopulationReset."""
     nao.service(
         "ALBasicAwareness"
@@ -403,7 +415,7 @@ def test_the_engagement_zones_follow_a_naos_rule_and_settings(nao):
         zones.setFirstLimitDistance(1.5)
 
 
-def test_a_face_walking_in_is_sorted_into_the_zones(nao, standing):
+def test_a_face_walking_in_is_sorted_into_the_zones(nao, scene, standing):
     """A face prop at 2 m is in zone 2; brought to 1 m it approaches and enters zone 1; taken
     away, the population empties and so do the lists (engagement-zones.md)."""
     memory = nao.service("ALMemory")
@@ -464,6 +476,14 @@ def test_the_service_list_is_a_naos_plus_face_detection(nao):
     if nao.version.name == "2.1":
         assert "ALWavingDetection" not in names  # a real NAO 2.1 has none
         assert {"ALFastPersonTracking", "ALFindPersonHead"} <= names  # the suite's own
+    elif nao.version.name == "2.5":
+        # the user sessions and the trackers they follow a person with, the suite's own
+        assert {
+            "ALUserSession",
+            "_UserSessionManager",
+            "_ALFastPersonTracking",
+            "_ALFindPersonHead",
+        } <= names
     else:
         assert {
             "ALUserSession",
@@ -473,7 +493,7 @@ def test_the_service_list_is_a_naos_plus_face_detection(nao):
         } <= names
 
 
-def test_life_opens_a_user_session_on_a_tracked_face(nao, standing):
+def test_life_opens_a_user_session_on_a_tracked_face(nao, scene, standing):
     """Autonomous Life in solitary opens a user session on the tracked person, on both versions
     (2.1's setState allowed by the entrypoint); 2.8 identifies them through the typed
     _UserIdentification stub."""
@@ -495,3 +515,100 @@ def test_life_opens_a_user_session_on_a_tracked_face(nao, standing):
     finally:
         life.setState("disabled")
         nao.sim.props.despawn(state.name)
+
+
+# --- A portrait put into the top camera, where the cameras are not rendered ---------------------
+
+PORTRAIT = os.path.join(
+    os.path.dirname(naoqi_viewer.__file__), "portraits", "armstrong.png"
+)
+
+
+class Feed:
+    """Puts one VGA RGB frame into the top camera ten times a second, as the video input would."""
+
+    def __init__(self, nao, frame: np.ndarray):
+        self.video = nao.service("ALVideoDevice")
+        self.frame = frame
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def run(self) -> None:
+        while not self.done.is_set():
+            data = self.frame.tobytes()
+            self.video.putImage(0, 640, 480, data)
+            self.done.wait(0.1)
+
+    def __enter__(self) -> Self:
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.done.set()
+        self.thread.join()
+
+
+def portrait_frame(centre_x: int, height: int) -> np.ndarray:
+    """A grey VGA frame with naoqi-viewer's portrait, `height` pixels tall, centred at
+    (`centre_x`, 240)."""
+    import cv2
+
+    read = cv2.imread(PORTRAIT)
+    assert read is not None, PORTRAIT
+    picture = cv2.cvtColor(read, cv2.COLOR_BGR2RGB)
+    width = picture.shape[1] * height // picture.shape[0]
+    picture = cv2.resize(picture, (width, height), interpolation=cv2.INTER_AREA)
+    frame = np.full((480, 640, 3), 90, np.uint8)
+    top, left = 240 - height // 2, centre_x - width // 2
+    frame[top : top + height, left : left + width] = picture
+    return frame
+
+
+@pytest.fixture
+def unfed(nao) -> None:
+    """The top camera fed by nothing else, so the test's frames are the ones served."""
+    status = nao.runner.run(nao.sim.status())
+    if status.camera_source != "none":
+        pytest.skip(
+            f"the top camera is fed ({status.camera_source}): the props test this"
+        )
+
+
+def test_a_portrait_in_the_top_camera_is_a_face_and_a_person(nao, unfed, faces, people):
+    """What a webcam does, a picture of a face put into the top camera: FaceDetected at the
+    picture's angle, a person in the population, gone from view once the face is (a Pepper's
+    perception on 2.5, whose cameras are not rendered yet)."""
+    memory = nao.service("ALMemory")
+    video = nao.service("ALVideoDevice")
+    events = Events(nao, "PeoplePerception/JustArrived")
+    # a quarter of the frame to the robot's left of the image's centre... the image's left is
+    # the robot's left: NAOqi's yaw is positive there
+    centre_x = 200
+    expected_yaw = video.getAngularPositionFromImagePosition(0, [centre_x / 640, 0.5])[
+        0
+    ]
+    with Feed(nao, portrait_frame(centre_x, 320)) as feed:
+        wait_until(lambda: bool(face_detected(nao)), 8.0, "a face detected")
+        detected = face_detected(nao)
+        assert detected
+        shape = detected[1][0][0]
+        assert shape[1] == pytest.approx(expected_yaw, abs=0.05)
+        assert shape[1] > 0.1  # to the left, NAOqi's sign
+        wait_until(
+            lambda: len(memory.getData("PeoplePerception/VisiblePeopleList")) == 1,
+            5.0,
+            "one visible person",
+        )
+        (pid,) = memory.getData("PeoplePerception/VisiblePeopleList")
+        assert events.of("PeoplePerception/JustArrived") == [pid]
+        yaw, _pitch = memory.getData(f"PeoplePerception/Person/{pid}/AnglesYawPitch")
+        assert yaw == pytest.approx(expected_yaw, abs=0.05)
+        distance = memory.getData(f"PeoplePerception/Person/{pid}/Distance")
+        assert 0.3 < distance < 2.0
+        feed.frame = np.full((480, 640, 3), 90, np.uint8)  # the face gone
+        wait_until(lambda: face_detected(nao) == [], 5.0, "no face any more")
+        wait_until(
+            lambda: memory.getData("PeoplePerception/NonVisiblePeopleList") == [pid],
+            6.0,
+            "the person out of view",
+        )

@@ -75,7 +75,7 @@ take = sim.fake_audio.play(
 take.wait(5)  # until it has finished playing
 ```
 
-**What the robot sees** (not on NAOqi 2.5 yet). With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
+**What the robot sees** (not on NAOqi 2.5 yet: a Pepper has no `"render"` source, only a webcam). With a camera on `"render"`, put faces and objects in front of it. Positions are in metres, in the scene's frame or the robot's (`frame="robot"`: x ahead, y to its left, z up):
 
 ```python
 face = sim.props.spawn("face", (1.0, 0.0, 0.5), frame="robot")  # a face one metre ahead
@@ -98,7 +98,7 @@ await (
 )  # this NAOqi version's gesture to stop the running activity
 ```
 
-On NAOqi 2.5 the cameras are not fed, so `cover_camera` raises `CameraNotFedError`, as for any camera with no source, and `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
+On NAOqi 2.5, `cover_camera` works on a camera the webcam feeds, as on a NAO, and raises `CameraNotFedError` on a camera with no source; `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
 
 **Your microphone and loudspeakers.** With the `mic` source, muting switches your microphone off and the robot hears silence; with the `play` mode, muting silences your loudspeakers while the robot speaks on, its timing and events unchanged. Both end with the run:
 

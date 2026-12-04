@@ -85,14 +85,14 @@ session.service("ALRobotPosture").goToPosture("Stand", 0.8)
 
 ## A Pepper instead
 
-NAOqi 2.5 runs a Pepper. For now it has no window and no cameras, so skip step 4 and leave `--viewer` and `--webcam` out:
+NAOqi 2.5 runs a Pepper. For now it has no window, so skip step 4 and leave `--viewer` out:
 
 ```bash
 naoqi-sim fetch-and-build-images --naoqi 2.5
-naoqi-sim run --naoqi 2.5 --mic --controls
+naoqi-sim run --naoqi 2.5 --webcam --mic --controls
 ```
 
-The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, moves its joints and its base and feels touch; it does not see, recognise speech or run Autonomous Life yet. [features.md](features.md#a-pepper-on-naoqi-25) has the list.
+The controls page shows a Pepper's sensors. Click **Wake up**, then **Stand**, and connect Choregraphe 2.5 or a script as in step 6. The robot speaks, plays sounds, hears your microphone, moves its joints and its base, feels touch, and detects your face through the webcam; it does not recognise speech or run Autonomous Life yet. [features.md](features.md#a-pepper-on-naoqi-25) has the list.
 
 ## Next
 

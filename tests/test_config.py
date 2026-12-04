@@ -517,19 +517,18 @@ def test_the_limits_are_included_as_on_a_nao():
 
 
 def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
-    """Left out, perception and recognition are off on 2.5 and on elsewhere; asked for, each is
-    refused on its key until it is built (config.md, "The robot")."""
+    """Left out, recognition is off on 2.5 and on elsewhere, perception on everywhere; asked for,
+    what 2.5 lacks is refused on its key until it is built (config.md, "The robot")."""
     pepper = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}})
-    assert pepper.perception.enabled is False
+    assert pepper.perception.enabled is True
     assert pepper.speech_recognition.enabled is False
     assert NaoqiSimConfig.from_dict(pepper.to_dict()) == pepper
     nao = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.8"}})
     assert nao.perception.enabled is True and nao.speech_recognition.enabled is True
     for data, key in (
-        ({"perception": {"enabled": True}}, "perception.enabled"),
         ({"speech_recognition": {"enabled": True}}, "speech_recognition.enabled"),
         ({"viewer": {"headless": False}}, "viewer.headless"),
-        ({"video_input": {"top": {"source": "webcam"}}}, "video_input.top.source"),
+        ({"video_input": {"top": {"source": "render"}}}, "video_input.top.source"),
         (
             {"video_input": {"bottom": {"source": "render"}}},
             "video_input.bottom.source",
@@ -543,16 +542,19 @@ def test_a_pepper_on_2_5_runs_without_what_that_naoqi_does_not_have_yet():
             NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5"}, **data})
         assert info.value.key == key
         assert "not on NAOqi 2.5 yet" in str(info.value)
-    # and what a Pepper does take: the microphone, the controls, standing
-    NaoqiSimConfig.from_dict(
+    # and what a Pepper does take: the microphone, a webcam on a camera, perception, the
+    # controls, standing
+    webcam = NaoqiSimConfig.from_dict(
         {
             "naoqi": {"version": "2.5"},
             "audio_input": {"source": "mic"},
+            "video_input": {"top": {"source": "webcam"}},
             "controls": {"enabled": True},
             "setup": {"posture": "stand", "stiffness_on": True},
-            "perception": {"enabled": False},
+            "perception": {"enabled": True},
         }
     )
+    assert webcam.video_input.sources["top"] == "webcam"
 
 
 def test_a_pepper_does_not_sit():

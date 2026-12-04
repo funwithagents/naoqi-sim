@@ -35,7 +35,7 @@
   },
   "video_input": {
     "top": {
-      "source": "none",
+      "source": "webcam",
       "fps": 15,
       "device": 0
     },
@@ -53,7 +53,7 @@
     "people_display": false
   },
   "perception": {
-    "enabled": false
+    "enabled": true
   },
   "speech_recognition": {
     "enabled": false

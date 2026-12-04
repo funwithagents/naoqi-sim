@@ -6,6 +6,7 @@ code:
   - docker/naoqi/services/people-perception/naoqi_sim_people_perception_core.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.8.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-lib.sh
   - src/naoqi_sim/config.py
   - src/naoqi_sim/stack.py
@@ -89,7 +90,7 @@ Both limits are inclusive (1.5 m ahead is zone 1, 2.5 m zone 2). The origin is z
 
 ### Mechanism
 
-- A service of its own, `docker/naoqi/services/engagement-zones/`: a core tested on the host (the rule, the settings, the lists and events against a fake memory) under an `ALModule` shell on 2.1 and a qi service shell on 2.8 ([service-replacement.md](../container/service-replacement.md), "Object model per version").
+- A service of its own, `docker/naoqi/services/engagement-zones/`: a core tested on the host (the rule, the settings, the lists and events against a fake memory) under an `ALModule` shell on 2.1 and 2.5 and a qi service shell on 2.8 ([service-replacement.md](../container/service-replacement.md), "Object model per version").
 - `ALEngagementZones` leaves the stubs' table and the `NaoqiSim/Perception/Stubs` list ([perception-stubs.md](perception-stubs.md), [status-service.md](../container/status-service.md)). The entrypoints keep leaving the built-in library out and keep checking the name answers.
 - Loaded after the people module, before Autonomous Life.
 

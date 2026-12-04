@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ALFaceDetection for NAOqi 2.1, an ALModule on naoqi-bin's broker: the generated methods of the
+"""ALFaceDetection for NAOqi 2.1 and 2.5, an ALModule on naoqi-bin's broker: the generated methods of the
 table in naoqi_sim_face_detection_core, the camera, the engine and FaceDetected in its core."""
 import sys
 
@@ -21,7 +21,7 @@ class ALFaceDetectionModule(ALModule):
         ALModule.__init__(self, name)
         memory = ALProxy("ALMemory")
         self.detector = core.Detector(lambda: ALProxy("ALVideoDevice"), lambda: ALProxy("ALMotion"), core.Engine(), log=LOG)
-        self.module = core.FaceModule(self.detector, memory.insertData, memory.raiseEvent, "2.1", LOG)
+        self.module = core.FaceModule(self.detector, memory.insertData, memory.raiseEvent, ext.almodule_version(), LOG)
         ext.bind(self, name, core.METHODS)  # subscribe(name), the hidden methods
         core.write_source_key(memory.insertData)
         self.detector.start()
