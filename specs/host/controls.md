@@ -100,7 +100,7 @@ Every `POST` answers the state as `GET /api/state` does, after the change.
 - **2.1**: the three head sensors pressed together, held 3.5 s (past the 3 s threshold, [touch-input.md](touch-input.md)), released.
 - **2.8**: the top camera covered, 0.5 s for the covered frames to reach [brightness-statistics.md](../services/brightness-statistics.md), the front sensor held 2 s (inside Life's 1 to 2.9 s window) and released, 0.5 s more so the release is seen while dark, as a hand leaves the head before the forehead, then the camera uncovered, unless it was covered before the gesture. `CameraNotFedError` (409 over HTTP) without a fed top camera.
 
-- **2.5**: none yet. How a person stops an activity on a Pepper is to read on a real one, and Life is not set up on 2.5 ([container.md](../container/container.md), open question 4): `GestureUnavailableError` (409 over HTTP), saying so and naming `ALAutonomousLife.stopFocus()`; nothing is pressed.
+- **2.5**: none yet. How a person stops an activity on a Pepper is to read on a real one ([autonomous-life.md](../container/autonomous-life.md), open question 6): `GestureUnavailableError` (409 over HTTP), saying so and naming `ALAutonomousLife.stopFocus()`; nothing is pressed.
 
 Life stops the activity a few seconds after the release on both versions (2.6 s on the 2.1 sim, 0 to 3 s on 2.8); the gesture does not wait for it.
 

@@ -5,9 +5,11 @@ code:
   - docker/naoqi/services/status-service/naoqi_sim_status_qiservice.py
   - docker/naoqi/healthcheck.sh
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-2.8.sh
   - docker/naoqi/entrypoint-lib.sh
   - docker/naoqi/Dockerfile.naoqi-2.1
+  - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/Dockerfile.naoqi-2.8
   - docker/compose.yaml
 tests:

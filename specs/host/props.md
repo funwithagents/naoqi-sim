@@ -42,7 +42,7 @@ sim.props.clear()
 ```
 
 - **naoqi-viewer's five calls** (`list`, `spawn`, `place`, `despawn`, `clear`), with its arguments plus `frame` (below), kinds (`face`, `object`), shapes, sizes, colours, durations, pool and errors: `PropState` and `PropError` are naoqi-viewer's, re-exported by `naoqi_sim` for callers that want to catch or type them. naoqi-sim adds no prop of its own and keeps no state: `list()` is what the viewer answers.
-- **Not running, or no viewer**: `sim.props` raises `NotRunningError` before `start()` and after `stop()`, and `NaoqiSimError` when the config runs no viewer (`viewer.headless` with no camera on `render`), saying what to change. A window closed by the user makes the next call raise naoqi-viewer's `ViewerClosed`, as the video input sees it ([viewer.md](viewer.md), "Window closed").
+- **Not running, or no viewer**: `sim.props` raises `NotRunningError` before `start()` and after `stop()`, and `NaoqiSimError` when the config runs no viewer (`viewer.headless` with no camera on `render`), saying what to change. On NAOqi 2.5 no config runs one (a Pepper has no window and no rendered cameras yet, [viewer.md](viewer.md), open question 3), so a Pepper has no props. A window closed by the user makes the next call raise naoqi-viewer's `ViewerClosed`, as the video input sees it ([viewer.md](viewer.md), "Window closed").
 - **Calls are synchronous**, as naoqi-viewer's API is; a test calls them from its thread, and an `asyncio` caller wraps them in `asyncio.to_thread` as `NaoqiSim` does for the viewer.
 
 ### Frames

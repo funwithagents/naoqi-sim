@@ -5,6 +5,7 @@ code:
   - docker/naoqi/services/audio-device/naoqi_sim_audio_device_qiservice.py
   - docker/naoqi/services/audio-device/naoqi_sim_audio_device_relay.cpp
   - docker/naoqi/entrypoint-2.1.sh
+  - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-2.8.sh
   - docker/compose.yaml
 tests:
@@ -28,7 +29,7 @@ The module routes audio; it does no signal processing. The host produces every f
 ### Modules
 
 - `docker/naoqi/services/audio-device/naoqi_sim_audio_device_core.py`: the subscribers, their preferences, the formats they need, the host link client and the delivery threads. Python 2.7, importable under Python 3 so the fast tier tests it on the host, as the speech and status cores are.
-- `naoqi_sim_audio_device_almodule.py` (2.1, an `ALModule` named `ALAudioDevice`) and `naoqi_sim_audio_device_qiservice.py` (2.8, a qi service, `@qi.multiThreaded()`): thin shells per object model.
+- `naoqi_sim_audio_device_almodule.py` (2.1 and 2.5, an `ALModule` named `ALAudioDevice`) and `naoqi_sim_audio_device_qiservice.py` (2.8, a qi service, `@qi.multiThreaded()`): thin shells per object model. 2.5 loads the 2.1 shell, in `naoqi-service` ([service-replacement.md](../container/service-replacement.md), "Object model per version").
 - `docker/naoqi/services/audio-device/naoqi_sim_audio_device_relay.cpp`: the native relay, one C++ source for both versions ([service-replacement.md](../container/service-replacement.md), "Binary arguments: the native relay").
 - Each entrypoint loads the relay, then the module with the other modules, and its readiness check covers both names ([container.md](../container/container.md), "Entrypoint").
 

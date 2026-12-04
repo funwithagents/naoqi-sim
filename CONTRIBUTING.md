@@ -19,7 +19,7 @@ The project is developed by one person, as a spec-driven project, and is not tak
 - **Specs first.** Each concept has one spec under [specs/](specs/_index.md), the design with its reasons, its measurements and its open questions; [specs/_overview.md](specs/_overview.md) is the architecture. Each spec names the code and tests it governs, and a test keeps that map and the statuses honest.
 - **Plans.** A settled spec becomes an implementation plan under [plans/](plans/_index.md), then code.
 - **Two test tiers.** `tests/` is fast and deterministic, with no Docker: the host code, and the code that runs inside the containers against fakes. `tests-e2e/` starts the real containers, once per NAOqi version, and checks the simulated robot over qi as any client would.
-- **CI on every change**: lint, format and types, the fast tier, and the live tier on both NAOqi versions ([specs/testing/ci.md](specs/testing/ci.md)).
+- **CI on every change**: lint, format and types, the fast tier, and the live tier on each NAOqi version, 2.1, 2.5 and 2.8 ([specs/testing/ci.md](specs/testing/ci.md)).
 - **[AGENTS.md](AGENTS.md) is the operating manual** for anyone, or any coding agent, working in the repository: the project map, the verification gate, how specs and plans are kept in step with the code.
 
 ## Working in a checkout
