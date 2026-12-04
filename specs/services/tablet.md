@@ -395,6 +395,13 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 
 **Cost**: idle, 0.6% of a core and 360 MB; 35% while a 720p video plays. The image is about 1.6 GB.
 
+**The built tablet**, Dec 4, 2026: the 2.5 image and the `tablet` container (Chromium 156) on the robot's link, driven from the host over qi and `sim.tablet`:
+- the tablet connects to the head while NAOqi is still booting, and the head sees it (`NaoqiSim/Tablet`);
+- `showWebview` of an installed package's page shows it; the test's own Playwright, over `cdp_url`, finds the page in the web view's frame and reads it;
+- a touch from `sim.tablet` on a page arrives as `onTouchDown` in the page's CSS pixels (857.6, 804 for the screen's 640, 600), with `onTouchDownRatio` naming `BrowserActivity`;
+- `showImage` answers `True` and raises `onImageLoaded`; the screenshot shows the image;
+- Life, from `disabled` to `solitary`, turns `_ALAutonomousTablet` on and brings the idle screen back over the page; back to `disabled`, it turns the module off and the idle screen takes its `disabled` state (0).
+
 ## Specs this changes when it is built
 
 - [autonomous-life.md](../container/autonomous-life.md): the robot's Life configuration on 2.5, and `ALTabletService` no longer failing.
