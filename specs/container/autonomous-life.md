@@ -106,7 +106,7 @@ Measured Dec 4, 2026 on the 2.5 sim. Life runs as the desktop suite ships it: `s
 - **`_ALExpressiveness`, `ALAutonomousBlinking`, `ALAutonomousMoves`**: built-ins a Pepper autoloads that the suite ships without loading; the entrypoint adds them, as 2.1's does a NAO's ([container.md](container.md), "Entrypoint"). On 2.5 blinking is a qi module with a public name.
 - **The launchpad's people keys**: 2.5's launchpad, as the others', writes none, so naoqi-sim's module writes them ([launchpad-people.md](../services/launchpad-people.md)).
 
-With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 6. Left failing, harmlessly: `ALSignsAndFeedback` and `ALTabletService` (a Pepper's robot packages and tablet, [container.md](container.md), open questions 4 and 5), the sound set, `SoundDetection`.
+With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 9. Left failing, harmlessly: `ALSignsAndFeedback` and `ALTabletService` (a Pepper's robot packages and tablet, [container.md](container.md), open questions 4 and 5), the sound set, `SoundDetection`.
 
 ### 2.8: a NAO's Life configuration
 
@@ -130,7 +130,7 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
   - `naoqi_sim_test_app`: an interactive application of one box, which raises `NaoqiSimTest/AppStarted` and ends;
   - `naoqi_sim_test_launcher`, for 2.1: an interactive activity with the robot launcher's condition (`('Launchpad/ZoneOfTrackedHuman' == 1) && ('UserSession/FocusedUser' >= 0)`), one Python box calling `_preloadMain()` and `_runMain()`, which stops the main dialog and ends when `UserSession/ShouldExitInteractiveActivity` is raised or the activity is stopped.
 - **An application launched by voice through its manifest's trigger sentences is not tested.** On a robot those sentences reach the recognition through the dialog's application launcher, a dialog package of the robot's (`dialog_applauncher`); the scenario starts our application from a rule of our own topic instead (open question 8). The robot's way was measured by hand with a NAO 6's packages, Nov 25, 2026 ("Open questions").
-- **Live tier, 2.1 and 2.8, one scenario** (2.5 skips it: a Pepper's Life does not go `interactive` by itself, open question 6), the viewer headless, perception and speech recognition on, the sentences played into the fake room:
+- **Live tier, 2.1 and 2.8, one scenario** (2.5 skips it: a Pepper's Life does not go `interactive` by itself, open question 9), the viewer headless, perception and speech recognition on, the sentences played into the fake room:
 
 | Step | Expected |
 |---|---|
@@ -171,4 +171,4 @@ Deferred:
 6. A NAO 6's behaviour is judged from its public image: none at hand.
 7. What a NAO does at boot with Life off (posture, stiffness): never watched, it takes a reboot of the real robot.
 8. **An application launched by its manifest's trigger sentences in the live tier**: needs a launcher topic of our own that gives the dialog the installed applications' trigger sentences. The scenario starts our application from a rule of its topic.
-6. **A Pepper going to a person (2.5).** Which package's activity takes a real Pepper on 2.5.10.7 to `interactive` and starts its main dialog, with what launch condition, and which launchpad keys its plugins write: to read on a real Pepper, then to install or document as for 2.1's launcher.
+9. **A Pepper going to a person (2.5).** Which package's activity takes a real Pepper on 2.5.10.7 to `interactive` and starts its main dialog, with what launch condition, and which launchpad keys its plugins write: to read on a real Pepper, then to install or document as for 2.1's launcher.

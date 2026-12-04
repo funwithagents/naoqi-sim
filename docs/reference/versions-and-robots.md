@@ -1,0 +1,63 @@
+# Versions and robots
+
+What runs on each NAOqi version, side by side. Where the simulated robot differs from a real one, on every version, is in [differences-from-a-real-robot.md](differences-from-a-real-robot.md).
+
+## The versions
+
+| NAOqi | Robot | Choregraphe to connect with | Disk (downloads, image) |
+|---|---|---|---|
+| 2.1.4.13 | NAO V5 (the default) or NAO V4 | 2.1.4.13 | about 7 GB |
+| 2.5.10.7 | Pepper 1.8 | 2.5.10.7 | about 7 GB |
+| 2.8.7.4 | NAO V6 | 2.8.7.4 | about 11 GB |
+
+The three engines (voice, faces, speech recognition) are shared by every version: 1.5 GB more, once. Each NAOqi version runs the robots that ran it, and no other: `--naoqi` picks the version, and `--robot-version` (or `robot.version`) the robot among that version's.
+
+## What works where
+
+✓: as on that robot. *not yet*: refused or missing on that version for now. –: that robot does not have it.
+
+<!-- matrix -->
+| | 2.1 · NAO V5, V4 | 2.5 · Pepper | 2.8 · NAO V6 |
+|---|---|---|---|
+| Voice (`ALTextToSpeech`, `ALAnimatedSpeech`), thirteen languages | ✓ | ✓ | ✓ |
+| Sound files (`ALAudioPlayer`) | ✓ | ✓ | ✓ |
+| Microphones (`ALAudioDevice`): your microphone, or sounds a test plays | ✓ | ✓ | ✓ |
+| Speech recognition and the dialog | ✓ | ✓, no bip or LEDs when listening | ✓ |
+| Cameras from your webcam (`--webcam`) | ✓ | ✓, top and bottom; the depth camera gets no frames | ✓ |
+| Cameras from the 3D scene (`"render"`) | ✓ | *not yet* | ✓ |
+| Faces and objects placed in the scene (`sim.props`) | ✓ | *not yet* | ✓ |
+| The 3D window (`--viewer`) | ✓ | *not yet* | ✓ |
+| Face detection, people perception, engagement zones | ✓ | ✓ | ✓ |
+| Autonomous Life `solitary`: follows a face, opens a user session | ✓ | ✓ | ✓ |
+| Life goes `interactive` when a person walks up | ✓, with an activity you install | *not yet* | ✓, with an activity you install |
+| Gesture that stops an activity | ✓, three head sensors held 3 s | *not yet* | ✓, a hand over the top camera and the front head sensor |
+| Touch sensors | 13 | 8 | 13 |
+| Motion | ✓ | ✓, 17 joints and 3 wheels: `moveTo` moves the base | ✓ |
+| Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |
+| Robot packages installed | `animations` | `animations` | `animations`, tactile gestures, signs and feedback |
+| Tablet (`ALTabletService`) | – | *not yet*: not in the desktop NAOqi | – |
+<!-- /matrix -->
+
+What is built and measured on each version, with the reasons, is in [specs/_versions.md](../../specs/_versions.md).
+
+## Refused when a config loads
+
+A config that asks a version for what it does not have yet is refused when it loads, naming the field, with a reason ending in `not on NAOqi <version> yet`:
+
+<!-- refused -->
+| NAOqi | Field | Refused value |
+|---|---|---|
+| 2.5 | `viewer.headless` | `false` |
+| 2.5 | `video_input.top.source`, `video_input.bottom.source` | `"render"` |
+<!-- /refused -->
+
+A posture the robot does not have is refused too: `setup.posture: a pepper has no 'sit' posture; it has: 'crouch', 'stand'`. So is a robot the version does not run: `robot.version: NAOqi 2.8 does not run a nao v5; it runs: nao v6`.
+
+## Each robot
+
+| | NAO V4, V5 (2.1) | NAO V6 (2.8) | Pepper 1.8 (2.5) |
+|---|---|---|---|
+| Touch sensors | `Head/Touch/Front`, `Middle`, `Rear`; each hand's `Back`, `Left`, `Right`; each foot's `Bumper/Left`, `Bumper/Right` | as the V5 | `Head/Touch/Front`, `Middle`, `Rear`; `LHand/Touch/Back`, `RHand/Touch/Back`; `Bumper/Back`, `Bumper/FrontLeft`, `Bumper/FrontRight` |
+| NAOqi's postures | Stand, StandInit, StandZero, Crouch, Sit, SitRelax | as the V5 | Crouch, Stand, StandInit, StandZero |
+| Head cameras' field of view | 60.97° × 47.64° | as the V5 | 57.2° × 44.3° |
+| Colours (`robot.color`, the first is the default) | V4: orange, light-blue; V5: red, blue, orange | grey | white |

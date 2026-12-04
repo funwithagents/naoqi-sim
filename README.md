@@ -1,11 +1,11 @@
 # naoqi-sim
 
-naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper is a first step: it speaks, hears, recognises speech, moves, feels touch and sees faces and people through your webcam, with Autonomous Life but no window yet ([what it has today](docs/features.md#a-pepper-on-naoqi-25)).
+naoqi-sim is a simulated NAOqi robot on your computer: a NAO on NAOqi 2.1 or 2.8, or a Pepper on NAOqi 2.5. It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. The Pepper is a first step: it speaks, hears, recognises speech, moves, feels touch and sees faces and people through your webcam, with Autonomous Life but no window yet ([what works on each version](docs/reference/versions-and-robots.md)).
 
 > [!IMPORTANT]
 > **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, Pepper, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.
 
-[docs/features.md](docs/features.md) lists what is simulated, and [docs/reference/differences-from-a-nao.md](docs/reference/differences-from-a-nao.md) what is not.
+[docs/features.md](docs/features.md) lists what is simulated, and [docs/reference/differences-from-a-real-robot.md](docs/reference/differences-from-a-real-robot.md) what is not.
 
 ## Quick start
 
@@ -143,21 +143,22 @@ A `NaoqiSim` takes a NAOqi version or a full config (`NaoqiSim.from_json_file("m
 | naoqi-sim | NAOqi | Robots | Python | `qi` |
 |---|---|---|---|---|
 | 0.1 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12, 3.13 | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
-| | 2.5.10.7 | Pepper 1.8, headless ([what it has today](docs/features.md#a-pepper-on-naoqi-25)) | | |
+| | 2.5.10.7 | Pepper 1.8, headless | | |
 | | 2.8.7.4 | NAO V6 | | |
 
-naoqi-viewer comes pinned to the commit naoqi-sim is tested with.
+What works on each version, side by side: [docs/reference/versions-and-robots.md](docs/reference/versions-and-robots.md). naoqi-viewer comes pinned to the commit naoqi-sim is tested with.
 
 ## Documentation
 
 | | |
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | The first session: install, build, run, connect Choregraphe or a script, stop |
-| [docs/features.md](docs/features.md) | What is simulated, service by service, and what a Pepper on 2.5 has today |
+| [docs/features.md](docs/features.md) | What is simulated, service by service |
+| [docs/reference/versions-and-robots.md](docs/reference/versions-and-robots.md) | What works on each NAOqi version and robot, side by side |
 | [docs/guides/python.md](docs/guides/python.md) | `NaoqiSim` in a program, in tests and in CI |
 | [docs/reference/cli.md](docs/reference/cli.md) | Every command and option |
 | [docs/reference/configuration.md](docs/reference/configuration.md) | Every config field and its default |
-| [docs/reference/differences-from-a-nao.md](docs/reference/differences-from-a-nao.md) | Where the simulated robot differs from a real one |
+| [docs/reference/differences-from-a-real-robot.md](docs/reference/differences-from-a-real-robot.md) | Where the simulated robot differs from a real one |
 | [docs/reference/troubleshooting.md](docs/reference/troubleshooting.md) | Ports, files on disk, common errors |
 
 [docs/index.md](docs/index.md) lists them by task. The design behind each page is in [specs/](specs/_index.md); working on naoqi-sim itself is in [CONTRIBUTING.md](CONTRIBUTING.md).

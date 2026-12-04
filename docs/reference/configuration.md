@@ -156,12 +156,7 @@ Turning one off spares its container on a machine that does not use it.
 
 `{"naoqi": {"version": "2.5"}}` is a Pepper: `robot` is filled in as `{"type": "pepper", "version": "1.8", "color": "white"}`. [examples/configs/2.5.json](../../examples/configs/2.5.json) is the whole file.
 
-A Pepper on 2.5 is a first step ([features.md](../features.md#a-pepper-on-naoqi-25)). These fields are refused when the file loads, with the key named and a reason ending in `not on NAOqi 2.5 yet`:
-
-| Field | Refused value |
-|---|---|
-| `viewer.headless` | `false` |
-| `video_input.top.source`, `video_input.bottom.source` | `"render"` |
+A Pepper on 2.5 is a first step: the window and the `"render"` camera source are refused when the file loads, with the key named and a reason ending in `not on NAOqi 2.5 yet` ([versions-and-robots.md](versions-and-robots.md#refused-when-a-config-loads) lists them, with what works on each version).
 
 `setup.posture` takes `"crouch"` or `"stand"`: `"sit"` is refused, since a Pepper has no such posture. Every other field works as on a NAO.
 
