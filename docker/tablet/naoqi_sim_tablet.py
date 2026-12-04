@@ -1,0 +1,591 @@
+"""naoqi-sim's tablet: a Pepper's tablet as a headless Chromium (specs/services/tablet.md, "The
+screen, a `tablet` container").
+
+The driver starts Chromium with a DevTools port, drives it with Playwright, and connects to the
+head's link (`ALTabletService`'s core in the 2.5 container, at 198.18.0.1:9568 on the tablet's
+network) with the host link's framing. The head sends the tablet's state and its requests; the
+driver draws the state in its shell page (the idle screen, the web view, the image, the video,
+the dialogs), answers the requests, and reports what happens on the screen. It also serves, on
+9565, the viewer (the screen as a screencast, touched and typed into from the user's browser) and
+the HTTP API `sim.tablet` uses.
+
+What needs no browser (the framing, the link, the reports) is plain Python here, tested in the
+host's fast tier; aiohttp and Playwright are imported where the browser runs.
+"""
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import socket
+import struct
+import subprocess
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger("naoqi_sim_tablet")
+
+APP = Path(__file__).resolve().parent
+HEAD = os.environ.get("NAOQI_SIM_TABLET_HEAD", "198.18.0.1:9568")
+HTTP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_HTTP_PORT", "9565"))
+CDP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_CDP_PORT", "9567"))
+CHROMIUM = os.environ.get("NAOQI_SIM_TABLET_CHROMIUM", "/usr/bin/chromium")
+SHELL_URL = f"http://127.0.0.1:{HTTP_PORT}/shell"
+WIDTH, HEIGHT = 1280, 800
+WEB_SCALE = 0.75  # the web view's 1707 x 1067 CSS pixels on the 1280 x 800 screen
+LOAD_TIMEOUT_S = 4.5  # under the head's 5 s for an answer
+RETRY_S = 1.0
+
+# Chromium's net errors as Android's WebViewClient codes, which onLoadPageError gives on a robot
+ERROR_CODES = {
+    "ERR_NAME_NOT_RESOLVED": -2,  # ERROR_HOST_LOOKUP
+    "ERR_NAME_RESOLUTION_FAILED": -2,
+    "ERR_CONNECTION_REFUSED": -6,  # ERROR_CONNECT
+    "ERR_CONNECTION_RESET": -6,
+    "ERR_ADDRESS_UNREACHABLE": -6,
+    "ERR_CONNECTION_TIMED_OUT": -8,  # ERROR_TIMEOUT
+    "ERR_TIMED_OUT": -8,
+    "ERR_FILE_NOT_FOUND": -14,  # ERROR_FILE_NOT_FOUND
+    "ERR_INVALID_URL": -12,  # ERROR_BAD_URL
+    "ERR_UNKNOWN_URL_SCHEME": -10,  # ERROR_UNSUPPORTED_SCHEME
+}
+
+# --- the host link's framing (specs/host/devices.md, "The host link") ---------------------------
+
+_LENGTHS = struct.Struct(">II")
+
+
+def encode(header: dict, payload: bytes = b"") -> bytes:
+    head = json.dumps(header, separators=(",", ":")).encode()
+    return _LENGTHS.pack(len(head), len(payload)) + head + payload
+
+
+async def read_message(reader: asyncio.StreamReader) -> dict:
+    """The next header from the head; IncompleteReadError when the link ends."""
+    head_len, payload_len = _LENGTHS.unpack(await reader.readexactly(_LENGTHS.size))
+    header = json.loads(await reader.readexactly(head_len))
+    if payload_len:
+        await reader.readexactly(payload_len)
+    return header
+
+
+def error_code(message: str) -> tuple[int, str]:
+    """Android's code and a description for a navigation's error message from Chromium."""
+    for name, code in ERROR_CODES.items():
+        if name in message:
+            return code, f"net::{name}"
+    return -1, message.splitlines()[0] if message else "unknown error"  # ERROR_UNKNOWN
+
+
+def touch_report(phase: str, x: float, y: float, frame: str) -> dict[str, Any]:
+    """A touch seen in the shell (`frame` "shell": the screen's pixels) or in the web view
+    (`frame` "web": the page's CSS pixels), as the head wants it: the screen's pixels and the
+    view. The shell tells its view in `frame` ("idle", "image", "video", "dialog")."""
+    if frame == "web":
+        x, y = x * WEB_SCALE, y * WEB_SCALE
+    return {
+        "type": "touch",
+        "phase": phase,
+        "x": round(x, 1),
+        "y": round(y, 1),
+        "view": frame,
+    }
+
+
+class Link:
+    """The tablet's connection to the head: retried every second, the head's messages handed to
+    `on_message`, `on_connect` called each time (the head then sends the whole state)."""
+
+    def __init__(
+        self,
+        address: str,
+        on_message: Callable[[dict], Awaitable[None]],
+        on_connect: Callable[[bool], Awaitable[None]] | None = None,
+        retry_s: float = RETRY_S,
+    ):
+        host, port = address.rsplit(":", 1)
+        self.host, self.port = host, int(port)
+        self.on_message = on_message
+        self.on_connect = on_connect
+        self.retry_s = retry_s
+        self.writer: asyncio.StreamWriter | None = None
+        self.connected = asyncio.Event()
+
+    async def send(self, header: dict) -> bool:
+        writer = self.writer
+        if writer is None:
+            return False
+        try:
+            writer.write(encode(header))
+            await writer.drain()
+            return True
+        except (ConnectionError, OSError):
+            return False
+
+    async def run(self) -> None:
+        first = True
+        while True:
+            try:
+                reader, writer = await asyncio.open_connection(self.host, self.port)
+            except OSError as e:
+                if first:
+                    log.info(
+                        "the head is not there yet (%s): retrying every %.0f s",
+                        e,
+                        self.retry_s,
+                    )
+                    first = False
+                await asyncio.sleep(self.retry_s)
+                continue
+            sock = writer.get_extra_info("socket")
+            if sock is not None:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.writer = writer
+            self.connected.set()
+            log.info("connected to the head at %s:%d", self.host, self.port)
+            if self.on_connect:
+                await self.on_connect(True)
+            try:
+                while True:
+                    await self.on_message(await read_message(reader))
+            except (asyncio.IncompleteReadError, ConnectionError, OSError):
+                pass
+            self.writer = None
+            self.connected.clear()
+            writer.close()
+            log.info("the head is gone: reconnecting")
+            if self.on_connect:
+                await self.on_connect(False)
+            first = True
+            await asyncio.sleep(self.retry_s)
+
+
+# --- the browser ---------------------------------------------------------------------------------
+
+# In every frame, before the page's own scripts: what the tablet's web view gives pages, and the
+# touch listeners, ahead of the page's (capture), whatever touches the screen.
+INIT_SCRIPT = r"""
+(() => {
+  if (window.__naoqiSimTablet) return;
+  window.__naoqiSimTablet = true;
+  const report = (kind, data) => { try { window.__naoqiSimReport(kind, data); } catch (e) {} };
+  const shell = location.href.startsWith('__SHELL__');
+  if (!shell) {
+    window.ALTabletBinding = {
+      raiseEvent: (name) => report('js_event', {name: String(name)}),
+    };
+  }
+  const phases = {pointerdown: 'down', pointermove: 'move', pointerup: 'up'};
+  for (const type of Object.keys(phases)) {
+    window.addEventListener(type, (e) => {
+      if (type === 'pointermove' && e.buttons === 0) return;
+      // in the shell, a touch on the web view's frame is the frame's to report
+      if (shell && e.target && e.target.id === 'webview') return;
+      const frame = shell ? (window.shell ? window.shell.touchedView() : 'idle') : 'web';
+      report('touch', {phase: phases[type], x: e.clientX, y: e.clientY, frame});
+    }, true);
+  }
+})();
+""".replace("__SHELL__", SHELL_URL)
+
+
+class Tablet:
+    """The browser, its shell page and the head's link."""
+
+    def __init__(self) -> None:
+        self.state: dict[str, Any] = {"view": "idle", "gl_state": -1, "screen_on": True}
+        self.connected = False
+        self.last_frame: bytes | None = None
+        self.viewers: set[Any] = set()
+        self.link = Link(HEAD, self.on_head, self.on_connect)
+        self.page: Any = None
+        self.cdp: Any = None
+        self.ready = asyncio.Event()
+        self.loading = False
+
+    # --- what the head sends ---
+
+    async def on_connect(self, connected: bool) -> None:
+        self.connected = connected
+
+    async def report(self, header: dict) -> None:
+        await self.link.send(header)
+
+    async def reply(self, message: dict, value: Any) -> None:
+        await self.link.send({"type": "reply", "id": message["id"], "value": value})
+
+    async def on_head(self, m: dict) -> None:
+        await self.ready.wait()
+        kind = m.get("type")
+        try:
+            if kind == "state":
+                await self.apply(m["state"])
+            elif kind == "load":
+                ok = await self.load(m["url"])
+                if "id" in m:
+                    await self.reply(m, ok)
+            elif kind == "reload":
+                await self.load(self.state.get("url") or "about:blank")
+            elif kind == "js":
+                await self.execute_js(m.get("script", ""))
+            elif kind == "image":
+                await self.reply(
+                    m, await self.shell("image", m["url"], bool(m.get("no_cache")))
+                )
+            elif kind == "preload":
+                await self.reply(m, await self.shell("preload", m["url"]))
+            elif kind == "video":
+                await self.reply(m, await self.shell("video", m["url"]))
+            elif kind == "video_time":
+                await self.reply(
+                    m, await self.shell("videoTime", m.get("what", "position"))
+                )
+            elif kind == "clear_cache":
+                if self.cdp is not None:
+                    await self.cdp.send("Network.clearBrowserCache")
+            else:
+                log.warning("unknown message from the head: %r", kind)
+        except Exception as e:  # noqa: BLE001  (one bad request never stops the tablet)
+            log.warning("%s failed: %s", kind, e)
+            if "id" in m:
+                await self.reply(m, False)
+
+    async def apply(self, state: dict) -> None:
+        self.state = state
+        await self.page.evaluate("(s) => window.shell.apply(s)", state)
+        # a page the state names and the web view does not have (a tablet that reconnects)
+        url = state.get("url") or ""
+        frame = self.webview()
+        if (
+            url
+            and frame is not None
+            and frame.url in ("", "about:blank")
+            and not self.loading
+        ):
+            asyncio.ensure_future(self.load(url))
+
+    async def shell(self, method: str, *args: Any) -> Any:
+        """One of the shell page's methods, awaited, with a time limit under the head's."""
+        call = self.page.evaluate(f"(a) => window.shell.{method}(...a)", list(args))
+        return await asyncio.wait_for(call, LOAD_TIMEOUT_S)
+
+    def webview(self) -> Any:
+        return next(
+            (f for f in self.page.frames if f.parent_frame == self.page.main_frame),
+            None,
+        )
+
+    async def load(self, url: str) -> bool:
+        """The web view navigates to `url`: True once it has loaded, False on an error (reported
+        as onLoadPageError) or after LOAD_TIMEOUT_S."""
+        frame = self.webview()
+        self.loading = True
+        await self.report({"type": "page", "event": "started"})
+        try:
+            await asyncio.wait_for(frame.goto(url, wait_until="load"), LOAD_TIMEOUT_S)
+        except TimeoutError:
+            return False  # too slow for the head's answer
+        except Exception as e:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
+            code, description = error_code(str(e))
+            await self.report(
+                {
+                    "type": "page",
+                    "event": "error",
+                    "code": code,
+                    "description": description,
+                    "url": url,
+                }
+            )
+            return False
+        finally:
+            self.loading = False
+        await self.report({"type": "page", "event": "finished"})
+        return True
+
+    async def execute_js(self, script: str) -> None:
+        frame = self.webview()
+        try:
+            await frame.evaluate(f"() => {{ {script}\n }}")
+        except Exception as e:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
+            await self.report(
+                {"type": "console", "text": f"Uncaught {str(e).splitlines()[0]}"}
+            )
+
+    # --- what the screen reports ---
+
+    async def on_binding(self, source: dict, kind: str, data: dict | None) -> None:
+        data = data or {}
+        if kind == "touch":
+            await self.report(
+                touch_report(data["phase"], data["x"], data["y"], data["frame"])
+            )
+        elif kind == "js_event":
+            await self.report({"type": "js_event", "name": data.get("name", "")})
+        elif kind in ("page", "video", "image", "input", "message"):
+            await self.report({"type": kind, **data})
+
+    # --- the screen for viewers and the API ---
+
+    async def on_frame(self, params: dict) -> None:
+        await self.cdp.send(
+            "Page.screencastFrameAck", {"sessionId": params["sessionId"]}
+        )
+        self.last_frame = base64.b64decode(params["data"])
+        for ws in list(self.viewers):
+            try:
+                await ws.send_bytes(self.last_frame)
+            except Exception:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
+                self.viewers.discard(ws)
+
+    async def touch(self, phase: str, x: float, y: float) -> None:
+        kind = {"down": "touchStart", "move": "touchMove", "up": "touchEnd"}[phase]
+        points = [] if phase == "up" else [{"x": x, "y": y}]
+        await self.cdp.send(
+            "Input.dispatchTouchEvent", {"type": kind, "touchPoints": points}
+        )
+
+    async def tap(self, x: float, y: float) -> None:
+        await self.touch("down", x, y)
+        await self.touch("up", x, y)
+
+
+def start_chromium() -> subprocess.Popen:
+    """Chromium, headless, with its DevTools port on 127.0.0.1, relayed to the container's own
+    address (so the published port and the DevTools URLs it gives are the same)."""
+    chromium = subprocess.Popen(
+        [
+            CHROMIUM,
+            "--headless=new",
+            "--no-sandbox",
+            f"--remote-debugging-port={CDP_PORT}",
+            "--remote-allow-origins=*",
+            "--user-data-dir=/tmp/naoqi-sim-tablet",
+            "--autoplay-policy=no-user-gesture-required",
+            # a test's own Playwright, connecting later, sees the web view's frame
+            "--disable-site-isolation-trials",
+            "--disable-features=IsolateOrigins,site-per-process",
+            f"--window-size={WIDTH},{HEIGHT}",
+            "--hide-scrollbars",
+            "about:blank",
+        ]
+    )
+    address = socket.gethostbyname(socket.gethostname())
+    subprocess.Popen(
+        [
+            "socat",
+            f"TCP-LISTEN:{CDP_PORT},bind={address},fork,reuseaddr",
+            f"TCP:127.0.0.1:{CDP_PORT}",
+        ]
+    )
+    return chromium
+
+
+async def main() -> None:  # pragma: no cover - the container's, tested in the live tier
+    from aiohttp import WSMsgType, web
+    from playwright.async_api import async_playwright
+
+    tablet = Tablet()
+    chromium = start_chromium()
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", CDP_PORT), 0.2).close()
+            break
+        except OSError:
+            await asyncio.sleep(0.1)
+
+    # the viewer, the shell and the API, up before the browser loads the shell
+    async def health(_: Any) -> Any:
+        ok = tablet.ready.is_set()
+        return web.json_response(
+            {"ready": ok, "head": tablet.connected}, status=200 if ok else 503
+        )
+
+    async def state(_: Any) -> Any:
+        url = (
+            tablet.webview().url if tablet.page is not None and tablet.webview() else ""
+        )
+        return web.json_response(
+            {
+                "head": tablet.connected,
+                "state": tablet.state,
+                "web_url": url,
+                "cdp_port": CDP_PORT,
+            }
+        )
+
+    async def screenshot(request: Any) -> Any:
+        png = await tablet.page.screenshot(type="png")
+        if request.query.get("format") == "png":
+            return web.Response(body=png, content_type="image/png")
+        rgb = await tablet.page.evaluate(
+            """async (b64) => {
+                 const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+                 const c = new OffscreenCanvas(img.width, img.height); const g = c.getContext('2d');
+                 g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, img.width, img.height).data;
+                 let s = ''; const rgb = new Uint8Array(img.width * img.height * 3);
+                 for (let i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i+1]; rgb[j++] = d[i+2]; }
+                 for (let i = 0; i < rgb.length; i += 0x8000) s += String.fromCharCode.apply(null, rgb.subarray(i, i + 0x8000));
+                 return [img.width, img.height, btoa(s)];
+               }""",
+            base64.b64encode(png).decode(),
+        )
+        w, h, data = rgb
+        return web.Response(
+            body=base64.b64decode(data),
+            content_type="application/octet-stream",
+            headers={"X-Width": str(w), "X-Height": str(h)},
+        )
+
+    async def touch(request: Any) -> Any:
+        body = await request.json()
+        points = body.get("points") or [[body["x"], body["y"]]]
+        await tablet.touch("down", *points[0])
+        for p in points[1:]:
+            await asyncio.sleep(0.016)
+            await tablet.touch("move", *p)
+        await tablet.touch("up", *points[-1])
+        return web.json_response({"ok": True})
+
+    async def type_text(request: Any) -> Any:
+        await tablet.page.keyboard.type((await request.json())["text"])
+        return web.json_response({"ok": True})
+
+    async def viewer_ws(request: Any) -> Any:
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        tablet.viewers.add(ws)
+        if tablet.last_frame is not None:
+            await ws.send_bytes(tablet.last_frame)  # nothing may change for a while
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                m = json.loads(msg.data)
+                if m.get("type") == "touch":
+                    await tablet.touch(m["phase"], float(m["x"]), float(m["y"]))
+                elif m.get("type") == "key":
+                    await tablet.page.keyboard.press(m["key"])
+                elif m.get("type") == "text":
+                    await tablet.page.keyboard.type(m["text"])
+            except Exception as e:  # noqa: BLE001  (a key the browser does not know, a bad message)
+                log.debug("viewer message ignored: %s", e)
+        tablet.viewers.discard(ws)
+        return ws
+
+    app = web.Application()
+    app.add_routes(
+        [
+            web.get("/", lambda _: web.FileResponse(APP / "viewer.html")),
+            web.get("/shell", lambda _: web.FileResponse(APP / "shell.html")),
+            web.get("/ws", viewer_ws),
+            web.get("/health", health),
+            web.get("/api/state", state),
+            web.get("/api/screenshot", screenshot),
+            web.post("/api/touch", touch),
+            web.post("/api/type", type_text),
+        ]
+    )
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", HTTP_PORT).start()
+
+    pw = await async_playwright().start()
+    browser = await pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP_PORT}")
+    log.info("Chromium %s", browser.version)
+    context = await browser.new_context(
+        viewport={"width": WIDTH, "height": HEIGHT}, has_touch=True
+    )
+    await context.expose_binding(
+        "__naoqiSimReport",
+        lambda source, kind, data: tablet.on_binding(source, kind, data),
+    )
+    await context.add_init_script(INIT_SCRIPT)
+
+    async def framable(route: Any) -> None:
+        """A page in the web view loads as in the tablet's, which is no frame: a site's
+        refusal to be framed is dropped."""
+        request = route.request
+        if request.is_navigation_request() and request.frame.parent_frame is not None:
+            try:
+                response = await route.fetch()
+            except Exception:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
+                await route.continue_()
+                return
+            headers = {
+                k: v
+                for k, v in response.headers.items()
+                if k.lower() not in ("x-frame-options", "content-security-policy")
+            }
+            await route.fulfill(response=response, headers=headers)
+        else:
+            await route.continue_()
+
+    await context.route("**/*", framable)
+    page = await context.new_page()
+    tablet.page = page
+
+    def console(message: Any) -> None:
+        # the pages' messages, not the shell's own
+        frame = message.location.get("url", "")
+        if frame and not frame.startswith(SHELL_URL):
+            asyncio.ensure_future(
+                tablet.report({"type": "console", "text": message.text})
+            )
+
+    page.on("console", console)
+
+    def navigated(frame: Any) -> None:
+        """A page's own navigation in the web view (a link followed): started and finished, as
+        the tablet's web view reports every page."""
+        if frame.parent_frame != page.main_frame or tablet.loading:
+            return
+
+        async def follow() -> None:
+            await tablet.report({"type": "page", "event": "started"})
+            try:
+                await frame.wait_for_load_state("load", timeout=30000)
+            except Exception:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
+                return
+            await tablet.report({"type": "page", "event": "finished"})
+
+        asyncio.ensure_future(follow())
+
+    page.on("framenavigated", navigated)
+    page.on(
+        "pageerror",
+        lambda error: asyncio.ensure_future(
+            tablet.report({"type": "console", "text": f"Uncaught {error}"})
+        ),
+    )
+    await page.goto(SHELL_URL)
+    tablet.cdp = await context.new_cdp_session(page)
+    tablet.cdp.on(
+        "Page.screencastFrame", lambda p: asyncio.ensure_future(tablet.on_frame(p))
+    )
+    await tablet.cdp.send(
+        "Page.startScreencast",
+        {"format": "jpeg", "quality": 75, "maxWidth": WIDTH, "maxHeight": HEIGHT},
+    )
+    tablet.ready.set()
+    log.info(
+        "ready: the viewer on %d, DevTools on %d, the head at %s",
+        HTTP_PORT,
+        CDP_PORT,
+        HEAD,
+    )
+    link = asyncio.ensure_future(tablet.link.run())
+    try:
+        await asyncio.Event().wait()
+    finally:
+        link.cancel()
+        chromium.terminate()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    logging.basicConfig(
+        level=logging.INFO, format="[tablet] %(message)s", stream=sys.stdout
+    )
+    asyncio.run(main())
