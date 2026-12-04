@@ -673,11 +673,14 @@ def test_2_5_loads_a_peppers_tablet_service_when_the_sim_has_a_tablet(fakes):
     ep.stop()
     copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
     assert f"pythonbridge\n{OURS}naoqi_sim_tablet_front\nanimatedspeech\n" in copy
+    # the suite's own _ALAutonomousTablet after the dialog, as a Pepper autoloads it
+    assert copy.endswith("dialog\nautonomoustablet._ALAutonomousTablet\n")
     modules = fakes.naoqi_bin("modules").split()
     assert modules[-1] == "naoqi_sim_tablet_almodule"
     checked = [c for c in fakes.calls() if c.startswith("info ")]
     assert f"info ALTabletService {URL_25}" in checked
     assert f"info _NaoqiSimTablet {URL_25}" in checked
+    assert f"info _ALAutonomousTablet {URL_25}" in checked
 
 
 def test_2_5_has_no_tablet_service_by_default(fakes):

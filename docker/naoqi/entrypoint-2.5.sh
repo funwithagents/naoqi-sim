@@ -35,10 +35,14 @@ BUILTINS="_ALExpressiveness ALAutonomousBlinking ALAutonomousMoves"
 
 # A Pepper's tablet (specs/services/tablet.md), when the sim has one: ALTabletService's C++ front
 # after the other fronts, its core _NaoqiSimTablet loaded by the loader with our other modules.
+# The suite's own _ALAutonomousTablet after the dialog, as a Pepper autoloads it: Life's
+# configuration drives the tablet through it.
 if [ "${NAOQI_SIM_TABLET:-0}" = 1 ]; then
   OURS="$OURS,naoqi_sim_tablet_front"
   MODULES="$MODULES naoqi_sim_tablet_almodule"
   ADDED="$ADDED ALTabletService _NaoqiSimTablet"
+  ADDED_ENTRIES="$ADDED_ENTRIES dialog:autonomoustablet._ALAutonomousTablet"
+  BUILTINS="$BUILTINS _ALAutonomousTablet"
 fi
 
 # A Pepper's web server (specs/services/tablet.md, "The robot's web server"): nginx with the robot's

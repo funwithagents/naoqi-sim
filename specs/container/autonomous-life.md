@@ -22,7 +22,7 @@ tests:
 
 # Autonomous Life and the main dialog
 
-**Status:** Implemented
+**Status:** Updated
 
 Decisions of Nov 25, 2026, on the surveys of Nov 20 and 21 (a real NAO 2.1 measured Nov 21). The boot state and the whole chain were measured on both sims on Nov 25, 2026; the open questions are deferrals. Built: the boot state, 2.1's `setState` and a NAO's Life configuration on 2.8, with the whole scenario's live test (Nov 25, 2026); the launchpad's people keys ([launchpad-people.md](../services/launchpad-people.md)); a Pepper's Life on 2.5 (Dec 4, 2026, plan [202612040314](../../plans/202612040314_pepper-2-5-life.md)). What is left is the open questions'.
 
@@ -106,7 +106,9 @@ Measured Dec 4, 2026 on the 2.5 sim. Life runs as the desktop suite ships it: `s
 - **`_ALExpressiveness`, `ALAutonomousBlinking`, `ALAutonomousMoves`**: built-ins a Pepper autoloads that the suite ships without loading; the entrypoint adds them, as 2.1's does a NAO's ([container.md](container.md), "Entrypoint"). On 2.5 blinking is a qi module with a public name.
 - **The launchpad's people keys**: 2.5's launchpad, as the others', writes none, so naoqi-sim's module writes them ([launchpad-people.md](../services/launchpad-people.md)).
 
-With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 9. Left failing, harmlessly: `ALSignsAndFeedback` and `ALTabletService` (a Pepper's robot packages and tablet, [container.md](container.md), open questions 4 and 5; the tablet designed in [tablet.md](../services/tablet.md)), the sound set, `SoundDetection`.
+With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 9. Left failing, harmlessly: `ALSignsAndFeedback` (a Pepper's robot packages, [container.md](container.md), open question 5), the sound set, `SoundDetection`; and, on a Pepper whose tablet is unplugged (`tablet.enabled` false), `ALTabletService` and `_ALAutonomousTablet`, as on a robot without its tablet.
+
+**Life reads a Pepper's own configuration** (since Dec 4, 2026, plan [202612041540](../../plans/202612041540_tablet-screen-and-life.md)): the robot image's `autonomy.cfg`, installed at `~/.config/naoqi/autonomy.cfg` as 2.8 installs a NAO's. It is the suite's with the tablet's rules added (`_ALAutonomousTablet` on Life's transitions, [tablet.md](../services/tablet.md), "`_ALAutonomousTablet` and Life's transitions"); its other differences (an `ALMood` subscription conditioned on a real head's processor, a sleep LED group without `ChestLeds`, one forced state change) change nothing on the sim.
 
 ### 2.8: a NAO's Life configuration
 

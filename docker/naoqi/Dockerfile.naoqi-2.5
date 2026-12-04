@@ -136,7 +136,12 @@ RUN sed -i 's/\(<service name="Naoqi" \)autorun="true"/\1autorun="false"/' /opt/
 # mounted on it starts owned by nao.
 RUN useradd -m -u 1000 -s /bin/bash nao && chown -R nao:nao /opt/naoqi \
  && mkdir -p /home/nao/.local/share/PackageManager && chown -R nao:nao /home/nao/.local \
- && chown -R nao:nao /var/log/nginx
+ && chown -R nao:nao /var/log/nginx \
+ && mkdir -p /home/nao/.config/naoqi && chown -R nao:nao /home/nao/.config
+# A Pepper's Life configuration, the robot image's: the suite's, plus the rules that drive the
+# tablet (_ALAutonomousTablet) on Life's transitions. Life reads ~/.config/naoqi/autonomy.cfg first
+# (specs/services/tablet.md, "_ALAutonomousTablet and Life's transitions"; autonomous-life.md).
+COPY --from=image-data --chown=1000:1000 autonomy.cfg /home/nao/.config/naoqi/autonomy.cfg
 
 ENV NAOQI_HOME=/opt/naoqi \
     PATH=/opt/naoqi/bin:$PATH \
