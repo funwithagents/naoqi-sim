@@ -10,12 +10,15 @@
 -->
 <style>
   html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; background: #000;
+               touch-action: none;  /* the tablet's own views: a finger's moves, never a pan */
                font-family: "DejaVu Sans", sans-serif; user-select: none; }
   .layer { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; display: none; }
   #idle { display: block; }
   #webview { border: 0; width: 1707px; height: 1067px; transform: scale(0.75); transform-origin: 0 0;
              background: #fff; }
-  #image { background-position: center; background-size: contain; background-repeat: no-repeat; }
+  #image img, #image canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+                              object-fit: contain; }
+  #still { display: none; }
   #video { object-fit: contain; background: #000; }
   #dialog { background: rgba(0, 0, 0, 0.55); }
   #dialog .box { position: absolute; left: 290px; top: 220px; width: 700px; padding: 32px;
@@ -38,7 +41,7 @@
 <body>
 <canvas id="idle" class="layer" width="1280" height="800"></canvas>
 <iframe id="webview" class="layer" allow="autoplay; fullscreen"></iframe>
-<div id="image" class="layer"></div>
+<div id="image" class="layer"><img id="picture" alt=""><canvas id="still" width="1280" height="800"></canvas></div>
 <video id="video" class="layer" playsinline></video>
 <div id="dialog" class="layer"><div class="box"><h1 id="dialog-title"></h1>
   <input id="dialog-text" autocomplete="off">
@@ -113,6 +116,7 @@
     $('image').style.backgroundColor = s.background || '#000000';
     if (view === 'image' && s.image && s.image !== imageUrl) setImage(s.image);
     if (view !== 'image') { imageUrl = ''; imageLoad = null; }
+    pauseGif(view === 'image' && !!s.gif_paused);
     const video = $('video');
     if (view === 'video' && s.video) {
       if (s.video_paused && !video.paused) video.pause();
@@ -176,13 +180,32 @@
     const ok = await loadImage(src);
     if (imageUrl !== url) return ok;
     if (ok) {
-      $('image').style.backgroundImage = `url("${src.replace(/"/g, '\\"')}")`;
+      $('picture').src = src;
       report('image', {event: 'loaded'});
     } else {
-      $('image').style.backgroundImage = 'none';
+      $('picture').removeAttribute('src');
       report('image', {event: 'error', description: `cannot load ${url}`});
     }
     return ok;
+  }
+  // A paused GIF: the frame on screen drawn on a canvas over the picture, as the tablet freezes it
+  let gifPaused = false;
+  function pauseGif(paused) {
+    const picture = $('picture'), still = $('still');
+    if (paused && !gifPaused && picture.getAttribute('src') && picture.complete) {
+      const w = picture.naturalWidth, h = picture.naturalHeight;
+      const scale = Math.min(still.width / w, still.height / h);
+      const ctx = still.getContext('2d');
+      ctx.clearRect(0, 0, still.width, still.height);
+      ctx.drawImage(picture, (still.width - w * scale) / 2, (still.height - h * scale) / 2, w * scale, h * scale);
+      picture.style.visibility = 'hidden';
+      still.style.display = 'block';
+      gifPaused = true;
+    } else if (!paused && gifPaused) {
+      picture.style.visibility = 'visible';
+      still.style.display = 'none';
+      gifPaused = false;
+    }
   }
   const video = $('video');
   video.addEventListener('playing', () => report('video', {event: 'started'}));

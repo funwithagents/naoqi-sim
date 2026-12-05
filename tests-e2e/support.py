@@ -99,7 +99,7 @@ VERSIONS = {
 # autonomous-life.md, open question 9). A module leaves the table as its part is built.
 NOT_YET: dict[str, dict[str, str]] = {
     "2.5": {
-        "test_life_scenario_live": "a Pepper's Life does not go interactive by itself yet "
+        "test_life_scenario_live": "a Pepper's main dialog stops as an activity starts it "
         "(autonomous-life.md, open question 9)",
     }
 }

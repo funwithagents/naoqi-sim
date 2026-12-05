@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta name="viewport" content="width=1280, user-scalable=no">
+<script src="/libs/qimessaging/2/qimessaging.js"></script></head>
+<body style="margin:0; background:#c33">
+<h1 id="msg" style="font-size:80px; color:#fff">Welcome</h1>
+<button id="go" style="font-size:60px; width:600px; height:200px">Start</button>
+<p id="robot"></p>
+<script>
+console.log('features page loaded');
+document.getElementById('go').addEventListener('click', function () {
+  document.getElementById('msg').textContent = 'Started';
+  ALTabletBinding.raiseEvent('go');
+});
+QiSession(function (session) {
+  session.service('ALTabletService').then(function (t) { return t.robotIp(); })
+    .then(function (ip) { document.getElementById('robot').textContent = 'robot at ' + ip; });
+});
+</script>
+</body></html>
