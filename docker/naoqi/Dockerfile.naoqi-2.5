@@ -95,6 +95,9 @@ COPY healthcheck.sh /opt/naoqi/bin/naoqi-sim-healthcheck.sh
 # The robot's animations package (extracted from the robot image). PackageManager installs every
 # .pkg in share/naoqi/apps/ as a system package at boot, as a robot does with its factory packages.
 COPY --from=image-data animations.pkg /opt/naoqi/share/naoqi/apps/animations.pkg
+# Two of a Pepper's own services, from the same robot image: its tactile gestures and its signs and
+# feedback (the LED states Life asks for, the dialog's signs at its start).
+COPY --from=image-data altactilegesture.pkg signs-and-feedback.pkg /opt/naoqi/share/naoqi/apps/
 
 # A Pepper's web server (specs/services/tablet.md, "The robot's web server"): Ubuntu's nginx, allowed
 # to bind port 80 as nao; the robot's QiMessaging bridge and JavaScript SDK, taken from the robot
@@ -137,7 +140,10 @@ RUN sed -i 's/\(<service name="Naoqi" \)autorun="true"/\1autorun="false"/' /opt/
 RUN useradd -m -u 1000 -s /bin/bash nao && chown -R nao:nao /opt/naoqi \
  && mkdir -p /home/nao/.local/share/PackageManager && chown -R nao:nao /home/nao/.local \
  && chown -R nao:nao /var/log/nginx \
- && mkdir -p /home/nao/.config/naoqi && chown -R nao:nao /home/nao/.config
+ && mkdir -p /home/nao/.config/naoqi && chown -R nao:nao /home/nao/.config \
+ && mkdir -p /data/home && ln -s /home/nao /data/home/nao
+# A Pepper's home is /data/home/nao, which /home/nao links to there; signs-and-feedback reads its
+# configuration under that path (container.md, "Robot software in the image").
 # A Pepper's Life configuration, the robot image's: the suite's, plus the rules that drive the
 # tablet (_ALAutonomousTablet) on Life's transitions. Life reads ~/.config/naoqi/autonomy.cfg first
 # (specs/services/tablet.md, "_ALAutonomousTablet and Life's transitions"; autonomous-life.md).

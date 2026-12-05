@@ -652,8 +652,8 @@ def test_the_dockerfile_builds_from_the_fetched_files(name):
             dockerfile,
             re.MULTILINE,
         ), f.name
-    # 2.8's other robot packages, installed at boot beside animations (container.md).
-    assert bool(v.packages) == (name == "2.8")
+    # 2.5's and 2.8's other robot packages, installed at boot beside animations (container.md).
+    assert bool(v.packages) == (name in ("2.5", "2.8"))
     for p in v.packages:
         assert p.path.startswith("/opt/aldebaran/share/naoqi/apps/")
         assert re.fullmatch(r"[0-9a-f]{64}", p.sha256)

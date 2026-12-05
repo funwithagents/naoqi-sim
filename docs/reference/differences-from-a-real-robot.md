@@ -48,8 +48,7 @@ What a Pepper does not have yet is in [versions-and-robots.md](versions-and-robo
 
 - **The depth camera gets no frames**; the top and bottom cameras take a webcam or the 3D scene.
 - **No bip and no LED animation when it starts and stops listening.** Speech recognition and the dialog work as on a NAO, but the robot gives no sign that it listens. What a real Pepper does there is not measured yet.
-- **None of a Pepper's robot packages**, such as signs-and-feedback. Life logs errors for them.
-- **The main dialog does not start in an activity yet**: it stops as the activity starts it. naoqi-sim is working on it.
+- **Of a Pepper's robot packages, only its tactile gestures and signs-and-feedback** are installed.
 - **The tablet is a current Chromium, not the tablet's 2015 web view.** A page that relies on that old engine's quirks, or is too heavy for the tablet's processor, is not caught. The tablet has no Android: `_launchApk` and the other Android calls answer as on a tablet with nothing installed. Its idle screen is naoqi-sim's own drawing in the robot's states, and its video plays without sound. In a page that scrolls, a finger's drag reaches the robot only up to where the scroll begins.
 - **It can lie down no more than a NAO**, but a Pepper's posture library has no lying posture to remove: its `Crouch`, `Stand`, `StandInit` and `StandZero` are as NAOqi has them.
 - **Launch conditions on the battery, the temperature or the time** are not measured on a Pepper yet; conditions on people work.
