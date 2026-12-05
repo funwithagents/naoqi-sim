@@ -29,12 +29,12 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | The 3D window (`--viewer`) | ✓ | ✓ | ✓ |
 | Face detection, people perception, engagement zones | ✓ | ✓ | ✓ |
 | Autonomous Life `solitary`: follows a face, opens a user session | ✓ | ✓ | ✓ |
-| Life goes `interactive` when a person walks up | ✓, with an activity you install | ✓, with an activity you install; the main dialog does not start in it yet | ✓, with an activity you install |
+| Life goes `interactive` when a person walks up | ✓, with an activity you install | ✓, with an activity you install | ✓, with an activity you install |
 | Gesture that stops an activity | ✓, three head sensors held 3 s | *not yet* | ✓, a hand over the top camera and the front head sensor |
 | Touch sensors | 13 | 8 | 13 |
 | Motion | ✓ | ✓, 17 joints and 3 wheels: `moveTo` moves the base | ✓ |
 | Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |
-| Robot packages installed | `animations` | `animations` | `animations`, tactile gestures, signs and feedback |
+| Robot packages installed | `animations` | `animations`, tactile gestures, signs and feedback | `animations`, tactile gestures, signs and feedback |
 | The robot's web server: applications' pages at `http://127.0.0.1:9566/apps/<package>/`, `QiSession` in a page | *not yet* | ✓ | *not yet* |
 | Tablet (`ALTabletService`), seen and touched in your browser (`--tablet`) | – | ✓ | – |
 <!-- /matrix -->
@@ -69,4 +69,4 @@ A posture the robot does not have is refused too: `setup.posture: a pepper has n
 | **Cameras** | Top and bottom, fed from your webcam or rendered from the 3D scene at the Pepper's height. The depth camera gets no frames |
 | **Motion** | 17 joints and 3 wheels; `ALMotion.moveTo` moves the base, in the window too. Its `ALMotion` ignores `setStiffnesses` on the body, so the controls page's stiffness switch answers that it does not take it: use Wake up or Rest |
 | **Tablet** | `ALTabletService` with the tablet's whole API, the robot's web server on `127.0.0.1:9566`, the screen a browser of its own, watched and touched at `http://127.0.0.1:9565/`. Life brings its idle screen back when an application ends, as on a Pepper. `--no-tablet` unplugs it |
-| **Autonomous Life** | `solitary`: basic awareness follows a face it sees, the person counts in the engagement zones, and Life opens a user session on them. It goes `interactive` for a person with an activity you install, as on a NAO 2.1. The main dialog does not start in it yet: naoqi-sim is working on it. Which application of a real Pepper starts the dialog is not measured yet |
+| **Autonomous Life** | `solitary`: basic awareness follows a face it sees, the person counts in the engagement zones, and Life opens a user session on them. It goes `interactive` for a person with an activity you install, as on a NAO 2.1, and the main dialog the activity starts runs in it with your topics. Which application of a real Pepper starts the dialog is not measured yet |

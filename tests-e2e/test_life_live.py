@@ -2,8 +2,8 @@
 keys while Life runs (launchpad-people.md), from our people and their engagement zones.
 
 On 2.8 Life's NAO configuration takes it to interactive when somebody is in zone 1, and Life starts
-the main dialog. On 2.1 an activity the user installs does that; here the keys are checked, as on
-2.5, where a Pepper's Life stays solitary (autonomous-life.md, open question 9)."""
+the main dialog. On 2.1 and 2.5 an activity the user installs does that (test_life_scenario_live.py);
+here the keys are checked."""
 
 import pytest
 from support import wait_until

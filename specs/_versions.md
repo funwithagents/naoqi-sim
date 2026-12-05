@@ -19,7 +19,7 @@ What is particular to each NAOqi version naoqi-sim runs, in one place: how its i
 | Speech recognition ([speech-recognition.md](services/speech-recognition.md)) | 2.1's method table, the dialog's grammar | 2.8's method table on 2.1's object model; no bip or LEDs asked | 2.8's, with `_AsrCompiler1` |
 | Gesture that stops an activity ([controls.md](host/controls.md), "The gesture") | three head sensors, 3 s | none yet | top camera covered, front sensor ([brightness-statistics.md](services/brightness-statistics.md)) |
 | Posture library ([posture-library.md](services/posture-library.md)) | trimmed: no lying entries | the suite's: a Pepper's five entries are upright | trimmed: no lying entries |
-| Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations` | `animations`, `altactilegesture`, `signs-and-feedback` |
+| Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations`, a Pepper's `altactilegesture` and `signs-and-feedback` | `animations`, `altactilegesture`, `signs-and-feedback` |
 | Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper | a NAO |
 | Web server ([tablet.md](services/tablet.md), "The robot's web server") | none | nginx with the robot's locations and the robot's QiMessaging bridge, on 9566 | none |
 | Tablet ([tablet.md](services/tablet.md)) | none | `ALTabletService` (a C++ front over a Python core) and `_ALAutonomousTablet`, the screen a `tablet` container on the robot's link; on by default | none |
@@ -45,10 +45,10 @@ Each gap with the open question that owns it; the question stays in its spec.
   - A NAO's web server (applications' pages, `QiSession` in a page): not designed; [tablet.md](services/tablet.md) builds a Pepper's.
   - Services of robot packages reached from the host on Docker Desktop ([container.md](container/container.md), open question 3).
 - **2.5**
-  - What takes a Pepper's Life to `interactive` ([autonomous-life.md](container/autonomous-life.md), open question 9).
+  - Which application of a real Pepper takes its Life to `interactive` and starts its main dialog; on the sim an activity the user installs does ([autonomous-life.md](container/autonomous-life.md), open question 9).
   - The gesture that stops an activity ([controls.md](host/controls.md), "The gesture").
   - The listening feedback a real Pepper gives ([speech-recognition.md](services/speech-recognition.md), open question 8).
-  - A Pepper's robot packages ([container.md](container/container.md), open question 5) and the built-ins it autoloads after the dialog; the tablet's later steps: the dialog's and awareness's calls, the video's sound, the tablet in the sim window ([tablet.md](services/tablet.md), "Steps" and open questions).
+  - A Pepper's other robot packages, `boot-config` and `sleep-reactions` ([container.md](container/container.md), open question 5), and the built-ins it autoloads after the dialog; the tablet's later steps: the dialog's and awareness's calls, the video's sound, the tablet in the sim window ([tablet.md](services/tablet.md), "Steps" and open questions).
   - A real Pepper's version name ([config.md](runtime/config.md), "The robot").
   - How the image compares with a real Pepper ([naoqi-fidelity.md](container/naoqi-fidelity.md) covers the NAO images only).
 - **2.8**
