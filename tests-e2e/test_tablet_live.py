@@ -1,99 +1,147 @@
-"""A Pepper's tablet on the 2.5 sim (specs/services/tablet.md), as an application and a test use
-it: a page from an installed package's html/ folder shown with ALTabletService, read and clicked
-with the test's own Playwright through `sim.tablet.cdp_url`, its event received as `onJSEvent`; a
-touch from `sim.tablet` received as `onTouchDown`; an image and an input dialog; the page's
-QiSession through the robot's web server; and Life clearing the tablet as on a Pepper."""
+"""A Pepper's tablet on the 2.5 sim (specs/services/tablet.md, "Tests"): what only the running
+tablet can show, called over qi as an application calls `ALTabletService` and checked on the
+screen itself (what the tablet shows, its screenshot, a test's own Playwright through
+`sim.tablet.cdp_url`) and by the signals a client receives. Every member's answer and the state it
+leaves are the fast tier's (tests/test_tablet_core.py); here, in the contract's groups: pages in
+Chromium, touches through it, images, a GIF and a video drawn, the input dialog, the screen's
+brightness and sleep; then the tablet in Life's lifecycle, with the live tier's own
+packages (the launcher activity Life starts for a person in front of the robot); and an
+application doing what Choregraphe's tablet boxes do.
+
+The content is our own package's (tests-e2e/packages/naoqi_sim_test_tablet): a page, an image, an
+animated GIF, a video and the application. A launcher's menu, a page that starts applications, is
+the launcher's to test, with the same means: these tests check the features it relies on."""
 
 import time
-import urllib.request
 
+import numpy as np
 import pytest
 from playwright.sync_api import sync_playwright
 from support import wait_until
+from test_life_scenario_live import LAUNCHER, build
 
 from naoqi_sim.tablet import TabletClient
 
-APPS = "/home/nao/.local/share/PackageManager/apps"
-PAGE = """<!DOCTYPE html>
-<html><head><meta name="viewport" content="width=1280, user-scalable=no">
-<script src="/libs/qimessaging/2/qimessaging.js"></script></head>
-<body style="margin:0; background:#c33">
-<h1 id="msg" style="font-size:80px; color:#fff">Welcome</h1>
-<button id="go" style="font-size:60px; width:600px; height:200px">Start</button>
-<p id="robot"></p>
-<script>
-document.getElementById('go').addEventListener('click', function () {
-  document.getElementById('msg').textContent = 'Started';
-  ALTabletBinding.raiseEvent('go');
-});
-QiSession(function (session) {
-  session.service('ALTabletService').then(function (t) { return t.robotIp(); })
-    .then(function (ip) { document.getElementById('robot').textContent = 'robot at ' + ip; });
-});
-</script>
-</body></html>
-"""
-SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">'
-    '<rect width="400" height="300" fill="#00aa00"/></svg>'
+PACKAGE = "naoqi_sim_test_tablet"
+BASE = f"http://198.18.0.1/apps/{PACKAGE}/"
+PAGE = BASE + "features.html"
+SIGNALS = (
+    "onPageStarted",
+    "onPageFinished",
+    "onLoadPageError",
+    "onJSEvent",
+    "onConsoleMessage",
+    "onTouchDown",
+    "onTouchDownRatio",
+    "onTouchMove",
+    "onTouchUp",
+    "onImageLoaded",
+    "videoStarted",
+    "videoFinished",
+    "onInputText",
 )
-URL = "http://198.18.0.1/apps/livetablet/"
+
+
+@pytest.fixture(scope="module")
+def _installed(nao):
+    """The test package, once installed, removed after the module's tests."""
+    installed: list[bool] = []
+    yield installed
+    if installed and nao.running:
+        nao.service("PackageManager").removePkg(PACKAGE)
 
 
 @pytest.fixture
-def pepper(nao, tmp_path):
-    """The running Pepper, its tablet, the test package's page installed, and the signals
-    ALTabletService raised during the test."""
+def content(nao, _installed, tmp_path):
+    """The test package installed (once for the module: the sim keeps it)."""
     if nao.version.robot != "pepper":
         pytest.skip(f"a {nao.version.robot} has no tablet")
-    package = tmp_path / "livetablet"
-    (package / "html").mkdir(parents=True)
-    (package / "html" / "index.html").write_text(PAGE)
-    (package / "html" / "pic.svg").write_text(SVG)
-    nao.container.copy_in(package, APPS + "/")
-    tablet = nao.service("ALTabletService")
-    signals: list[tuple[str, tuple]] = []
-    links = []
-    for name in (
-        "onTouchDown",
-        "onTouchDownRatio",
-        "onJSEvent",
-        "onPageFinished",
-        "onImageLoaded",
-        "onInputText",
-    ):
-        signal = getattr(tablet, name)
-        links.append(
-            (signal, signal.connect(lambda *a, _n=name: signals.append((_n, a))))
-        )
-    nao.signals = signals
-    yield nao
-    for signal, link in links:
-        signal.disconnect(link)
-    tablet.hide()
+    pm = nao.service("PackageManager")
+    if not _installed or not pm.hasPackage(PACKAGE):
+        if pm.hasPackage(PACKAGE):  # left by an interrupted run: the volume keeps it
+            pm.removePkg(PACKAGE)
+        nao.container.copy_in(build(PACKAGE, tmp_path), "/tmp/t.pkg")
+        assert pm.install("/tmp/t.pkg")
+        _installed.append(True)
 
 
-def fired(nao, name):
-    return [a for n, a in nao.signals if n == name]
+class Pepper:
+    """The running Pepper: its `ALTabletService`, its tablet, and the signals raised since the
+    test started."""
+
+    def __init__(self, nao):
+        self.nao = nao
+        self.tablet = nao.service("ALTabletService")
+        self.screen = nao.sim.tablet
+        self.signals: list[tuple[str, tuple]] = []
+        self.links = []
+        for name in SIGNALS:
+            signal = getattr(self.tablet, name)
+            self.links.append(
+                (
+                    signal,
+                    signal.connect(lambda *a, _n=name: self.signals.append((_n, a))),
+                )
+            )
+
+    def fired(self, name: str) -> list[tuple]:
+        return [a for n, a in self.signals if n == name]
+
+    def wait_fired(self, name: str, timeout: float = 5) -> tuple:
+        wait_until(lambda: bool(self.fired(name)), timeout, name)
+        return self.fired(name)[-1]
+
+    def close(self) -> None:
+        for signal, link in self.links:
+            signal.disconnect(link)
+        # back to the tablet's defaults: awake, lit, the idle screen
+        self.tablet.setBrightness(1.0)
+        self.tablet.wakeUp()
+
+
+@pytest.fixture
+def pepper(nao, content):
+    p = Pepper(nao)
+    yield p
+    p.close()
+
+
+def shot(pepper) -> np.ndarray:
+    time.sleep(0.5)  # the screen painted
+    return pepper.screen.screenshot()
+
+
+def color(pixels: np.ndarray, y: int, x: int) -> tuple:
+    return tuple(int(v) for v in pixels[y, x])
+
+
+# --- the tablet ------------------------------------------------------------------------------
 
 
 def test_the_robots_tablet_is_connected(pepper):
-    assert pepper.service("ALMemory").getData("NaoqiSim/Tablet")
-    assert pepper.service("ALTabletService").robotIp() == "198.18.0.1"
-    assert pepper.sim.tablet.state()["connected"] is True
+    assert pepper.nao.service("ALMemory").getData("NaoqiSim/Tablet")
+    assert pepper.tablet.robotIp() == "198.18.0.1"
+    assert pepper.tablet.version()
+    assert pepper.screen.state()["connected"] is True
+
+
+# --- the web view ----------------------------------------------------------------------------
 
 
 def test_a_page_shown_read_and_clicked_with_playwright(pepper):
-    tablet = pepper.service("ALTabletService")
-    assert tablet.showWebview(URL) is True
-    wait_until(lambda: bool(fired(pepper, "onPageFinished")), 5, "the page finished")
-    pepper.sim.tablet.wait_for("web", 5)
+    """showWebview(url): the page's loading signals and console, read and clicked with a test's
+    Playwright, its `ALTabletBinding.raiseEvent` as `onJSEvent`, its QiSession through the robot's
+    web server, and `executeJS` run in it."""
+    assert pepper.tablet.showWebview(PAGE) is True
+    pepper.wait_fired("onPageFinished")
+    assert pepper.fired("onPageStarted")
+    pepper.screen.wait_for("web", 5)
     with sync_playwright() as p:
-        browser = p.chromium.connect_over_cdp(pepper.sim.tablet.cdp_url)
-        page = TabletClient.web_frame(browser)
-        assert page.url == URL
+        page = TabletClient.web_frame(
+            p.chromium.connect_over_cdp(pepper.screen.cdp_url)
+        )
+        assert page.url == PAGE
         assert page.locator("#msg").inner_text() == "Welcome"
-        # the page's QiSession reached NAOqi through the robot's web server
         page.wait_for_function(
             "document.getElementById('robot').textContent === 'robot at 198.18.0.1'",
             timeout=10000,
@@ -102,87 +150,264 @@ def test_a_page_shown_read_and_clicked_with_playwright(pepper):
         page.wait_for_function(
             "document.getElementById('msg').textContent === 'Started'"
         )
-    wait_until(lambda: fired(pepper, "onJSEvent") == [("go",)], 5, "onJSEvent('go')")
-    # a click is a touch: in the page's CSS pixels, on the web view
-    down = fired(pepper, "onTouchDownRatio")[-1]
-    assert down[2] == "BrowserActivity"
+    wait_until(lambda: pepper.fired("onJSEvent") == [("go",)], 5, "onJSEvent('go')")
+    assert ("features page loaded",) in pepper.fired("onConsoleMessage")
+    pepper.tablet.executeJS(
+        "ALTabletBinding.raiseEvent(document.getElementById('msg').textContent)"
+    )
+    wait_until(
+        lambda: pepper.fired("onJSEvent")[-1] == ("Started",), 5, "executeJS ran"
+    )
 
 
-def test_a_touch_from_sim_tablet_is_a_finger_on_the_screen(pepper):
-    tablet = pepper.service("ALTabletService")
-    tablet.hideWebview()
-    pepper.sim.tablet.wait_for("idle", 5)
-    pepper.sim.tablet.touch(640, 400)
-    wait_until(lambda: bool(fired(pepper, "onTouchDown")), 5, "onTouchDown")
-    assert fired(pepper, "onTouchDown")[-1] == pytest.approx((640.0, 400.0))
-    assert fired(pepper, "onTouchDownRatio")[-1] == pytest.approx(
+def test_load_then_show_reload_and_hide(pepper):
+    """loadUrl loads without showing; showWebview() shows what was loaded; reloadPage loads it
+    again; hideWebview goes back to the idle screen."""
+    assert pepper.tablet.loadUrl(PAGE) is True
+    pepper.wait_fired("onPageFinished")
+    assert pepper.screen.state()["view"] == "idle"
+    assert pepper.tablet.showWebview() is True
+    assert pepper.screen.wait_for("web", 5)["web_url"] == PAGE
+    finished = len(pepper.fired("onPageFinished"))
+    pepper.tablet.reloadPage(True)
+    wait_until(
+        lambda: len(pepper.fired("onPageFinished")) > finished, 5, "the page reloaded"
+    )
+    assert pepper.tablet.hideWebview() is True
+    pepper.screen.wait_for("idle", 5)
+
+
+def test_a_page_that_does_not_load(pepper):
+    pepper.tablet.showWebview("http://198.18.0.1:81/")  # nothing listens there
+    code, description, url = pepper.wait_fired("onLoadPageError", 10)
+    assert (code, url) == (-6, "http://198.18.0.1:81/")  # Android's ERROR_CONNECT
+    assert "REFUSED" in description
+
+
+# --- touches ---------------------------------------------------------------------------------
+
+
+def test_touches_on_the_idle_screen(pepper):
+    """A touch from `sim.tablet` is a finger on the screen: down, up, and a move for a drag, in
+    the screen's pixels; `onTouchDownRatio` names the idle screen's view."""
+    pepper.tablet.hide()
+    pepper.screen.wait_for("idle", 5)
+    pepper.screen.touch(640, 400)
+    assert pepper.wait_fired("onTouchDown") == pytest.approx((640.0, 400.0))
+    assert pepper.wait_fired("onTouchUp") == pytest.approx((640.0, 400.0))
+    assert pepper.fired("onTouchDownRatio")[-1] == pytest.approx(
         (0.5, 0.5, "OpenGLActivity")
     )
+    pepper.screen.drag([(100, 100), (300, 140), (500, 180)])
+    wait_until(lambda: len(pepper.fired("onTouchUp")) == 2, 5, "the drag's end")
+    assert pepper.fired("onTouchMove")
+    assert pepper.fired("onTouchUp")[-1] == pytest.approx((500.0, 180.0))
 
 
-def test_the_screenshot_shows_what_is_on_screen(pepper):
-    tablet = pepper.service("ALTabletService")
-    assert tablet.showWebview(URL) is True
-    pepper.sim.tablet.wait_for("web", 5)
-    time.sleep(0.5)  # the page painted
-    shot = pepper.sim.tablet.screenshot()
-    assert shot.shape == (800, 1280, 3)
-    assert tuple(shot[700, 1200]) == pytest.approx(
-        (204, 51, 51), abs=12
-    )  # the page's red
-    assert tablet.showImage(URL + "pic.svg") is True
-    pepper.sim.tablet.wait_for("image", 5)
-    wait_until(lambda: bool(fired(pepper, "onImageLoaded")), 5, "onImageLoaded")
-    time.sleep(0.5)
-    assert tuple(pepper.sim.tablet.screenshot()[400, 640]) == pytest.approx(
-        (0, 170, 0), abs=12
-    )
+def test_a_touch_on_a_page(pepper):
+    """On the web view, the coordinates are the page's CSS pixels and the view is the browser's."""
+    assert pepper.tablet.showWebview(PAGE) is True
+    pepper.wait_fired("onPageFinished")
+    pepper.screen.touch(640, 600)
+    assert pepper.wait_fired("onTouchDown") == pytest.approx((857.6, 804.0), abs=1)
+    assert pepper.fired("onTouchDownRatio")[-1][2] == "BrowserActivity"
+
+
+# --- images ----------------------------------------------------------------------------------
+
+
+def test_an_image_shown_on_the_background_colour_then_hidden(pepper):
+    assert pepper.tablet.setBackgroundColor("#0000FF") is True
+    assert pepper.tablet.showImage(BASE + "pic.svg") is True
+    pepper.wait_fired("onImageLoaded")
+    pepper.screen.wait_for("image", 5)
+    pixels = shot(pepper)
+    assert pixels.shape == (800, 1280, 3)
+    assert color(pixels, 400, 640) == pytest.approx((0, 170, 0), abs=12)  # the image
+    assert color(pixels, 400, 20) == pytest.approx((0, 0, 255), abs=12)  # beside it
+    pepper.tablet.hideImage()
+    pepper.screen.wait_for("idle", 5)
+
+
+def test_a_gif_paused_and_resumed(pepper):
+    """The GIF (red, then blue, half a second each) stops on its frame when paused."""
+    assert pepper.tablet.showImage(BASE + "anim.gif") is True
+    pepper.wait_fired("onImageLoaded")
+
+    def frames(n: int) -> set:
+        seen = set()
+        for _ in range(n):
+            seen.add(color(pepper.screen.screenshot(), 400, 640)[::2])  # red or blue
+            time.sleep(0.2)
+        return seen
+
+    assert len(frames(8)) == 2  # animated
+    pepper.tablet.pauseGif()
+    pepper.screen.wait_for(lambda s: s["gif_paused"], 5)
+    time.sleep(0.3)
+    assert len(frames(8)) == 1  # one frame
+    pepper.tablet.resumeGif()
+    time.sleep(0.3)
+    assert len(frames(8)) == 2
+
+
+# --- videos ----------------------------------------------------------------------------------
+
+
+def test_a_video_played_paused_resumed_and_stopped(pepper):
+    """The 6 s clip, blue with a tone: its start, length and position, held when paused."""
+    assert pepper.tablet.playVideo(BASE + "clip.mp4") is True
+    pepper.wait_fired("videoStarted", 10)
+    pepper.screen.wait_for("video", 5)
+    assert pepper.tablet.getVideoLength() == pytest.approx(6000, abs=200)
+    assert color(shot(pepper), 400, 640) == pytest.approx((0, 0, 204), abs=20)
+    assert pepper.tablet.pauseVideo() is True
+    held = pepper.tablet.getVideoPosition()
+    assert held > 0
+    time.sleep(1.0)
+    assert pepper.tablet.getVideoPosition() == held
+    assert pepper.tablet.resumeVideo() is True
+    wait_until(lambda: pepper.tablet.getVideoPosition() > held, 5, "playing again")
+    assert pepper.tablet.stopVideo() is True
+    pepper.screen.wait_for("idle", 5)
+
+
+# --- dialogs ---------------------------------------------------------------------------------
 
 
 def test_an_input_dialog_typed_into_and_answered(pepper):
-    tablet = pepper.service("ALTabletService")
-    tablet.showInputTextDialog("Your name?", "OK", "Cancel")
-    pepper.sim.tablet.wait_for(lambda s: bool(s.get("dialog")), 5)
+    pepper.tablet.showInputTextDialog("Your name?", "OK", "Cancel")
+    pepper.screen.wait_for(lambda s: bool(s.get("dialog")), 5)
     time.sleep(0.3)
-    pepper.sim.tablet.type("Pepper")
+    pepper.screen.type("Pepper")
     with sync_playwright() as p:
-        browser = p.chromium.connect_over_cdp(pepper.sim.tablet.cdp_url)
+        browser = p.chromium.connect_over_cdp(pepper.screen.cdp_url)
         box = TabletClient.page(browser).locator("#dialog-ok").bounding_box()
     assert box is not None
-    pepper.sim.tablet.touch(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    wait_until(lambda: bool(fired(pepper, "onInputText")), 5, "onInputText")
-    assert fired(pepper, "onInputText")[-1] == (1, "Pepper")
-    pepper.sim.tablet.wait_for(lambda s: s.get("dialog") is None, 5)
+    pepper.screen.touch(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert pepper.wait_fired("onInputText") == (1, "Pepper")
+    pepper.screen.wait_for(lambda s: s.get("dialog") is None, 5)
 
 
-def test_a_page_is_served_to_a_desktop_browser_too(pepper):
-    with urllib.request.urlopen(
-        "http://127.0.0.1:9566/apps/livetablet/", timeout=5
-    ) as r:
-        assert b"ALTabletBinding.raiseEvent" in r.read()
-    with urllib.request.urlopen(
-        "http://127.0.0.1:9566/libs/qi/2/qi.js", timeout=5
-    ) as r:
-        assert r.status == 200
+# --- the screen and settings -----------------------------------------------------------------
+
+
+def test_brightness_sleep_and_the_screen_off(pepper):
+    """Seen on a page's red: dimmed by the brightness and in sleep, black with the screen off,
+    back on wakeUp."""
+    assert pepper.tablet.showWebview(PAGE) is True
+    pepper.wait_fired("onPageFinished")
+    pepper.screen.wait_for("web", 5)
+    lit = color(shot(pepper), 700, 1200)[0]
+    assert pepper.tablet.setBrightness(0.3) is True
+    assert pepper.tablet.getBrightness() == pytest.approx(0.3)
+    assert color(shot(pepper), 700, 1200)[0] < lit * 0.6
+    pepper.tablet.setBrightness(1.0)
+    pepper.tablet.goToSleep()
+    pepper.screen.wait_for(lambda s: s["asleep"], 5)
+    assert color(shot(pepper), 700, 1200)[0] < lit * 0.5
+    pepper.tablet.turnScreenOn(False)
+    pepper.screen.wait_for(lambda s: not s["screen_on"], 5)
+    assert max(color(shot(pepper), 700, 1200)) < 10
+    pepper.tablet.wakeUp()  # awake, on, and reset: the idle screen
+    state = pepper.screen.wait_for("idle", 5)
+    assert state["screen_on"] and not state["asleep"]
+
+
+# --- the tablet in Life's lifecycle ----------------------------------------------------------
 
 
 def test_life_clears_the_tablet_as_on_a_pepper(pepper):
     """The robot's Life configuration, through _ALAutonomousTablet: going solitary brings the
     idle screen back over a page; going disabled turns the module off, the idle screen in its
     disabled state."""
-    tablet = pepper.service("ALTabletService")
-    life = pepper.service("ALAutonomousLife")
-    autonomous = pepper.service("_ALAutonomousTablet")
+    life = pepper.nao.service("ALAutonomousLife")
+    autonomous = pepper.nao.service("_ALAutonomousTablet")
     before = life.getState()
     try:
-        assert tablet.showWebview(URL) is True
-        pepper.sim.tablet.wait_for("web", 5)
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
         life.setState("solitary")
-        pepper.sim.tablet.wait_for("idle", 15)
+        pepper.screen.wait_for("idle", 15)
         assert autonomous.isEnabled()
         life.setState("disabled")
-        state = pepper.sim.tablet.wait_for(lambda s: s["gl_state"] == 0, 15)
+        state = pepper.screen.wait_for(lambda s: s["gl_state"] == 0, 15)
         assert state["view"] == "idle"
         assert not autonomous.isEnabled()
     finally:
         life.setState(before)
+
+
+def test_a_page_outlives_the_activity_start_and_not_its_end(pepper, tmp_path):
+    """The live tier's launcher activity (an interactive activity with a launcher's condition):
+    a person walks up, Life goes interactive and starts it. As on a Pepper, whose run_dialog is
+    installed, the activity's start leaves the tablet as it is ("Don't display app screen"), and
+    `getCurrentLifeActivity` names it. The person leaves, the activity ends, Life is solitary
+    again and the idle screen is back over the page."""
+    nao = pepper.nao
+    life = nao.service("ALAutonomousLife")
+    pm = nao.service("PackageManager")
+    nao.container.copy_in(build(LAUNCHER, tmp_path), f"/tmp/{LAUNCHER}.pkg")
+    assert pm.install(f"/tmp/{LAUNCHER}.pkg")
+    face = None
+    try:
+        life.setState("solitary")
+        pepper.screen.wait_for("idle", 15)
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
+        camera_z = nao.service("ALMotion").getPosition("CameraTop", 2, True)[2]
+        face = nao.sim.props.spawn("face", (1.0, 0.0, camera_z), frame="robot")
+        wait_until(lambda: life.getState() == "interactive", 20, "Life interactive")
+        assert life.focusedActivity() == f"{LAUNCHER}/."
+        assert pepper.tablet.getCurrentLifeActivity() == f"{LAUNCHER}/."
+        time.sleep(2.0)
+        assert pepper.screen.state()["view"] == "web"
+        nao.sim.props.despawn(face.name)
+        face = None
+        wait_until(lambda: life.getState() == "solitary", 45, "Life solitary again")
+        pepper.screen.wait_for("idle", 10)
+    finally:
+        if face is not None:
+            nao.sim.props.despawn(face.name)
+        life.setState("disabled")
+        pm.removePkg(LAUNCHER)
+
+
+# --- an application ----------------------------------------------------------------------------
+
+
+def test_an_application_runs_the_tablet_boxes_as_on_a_pepper(pepper):
+    """Our Choregraphe application, doing what the tablet boxes do: Show App, a touch on its page
+    raising an event it waits for, executeJS, Show Image, Play Video to its end, Tablet Touch,
+    each step reported on NaoqiSimTest/Tablet."""
+    nao = pepper.nao
+    steps: list = []
+    subscriber = nao.service("ALMemory").subscriber("NaoqiSimTest/Tablet")
+    link = subscriber.signal.connect(steps.append)
+    behaviors = nao.service("ALBehaviorManager")
+
+    def reported(step, timeout: float) -> None:
+        def check() -> bool:
+            failed = [s for s in steps if str(s).startswith("failed")]
+            assert not failed, failed
+            return step in steps
+
+        wait_until(check, timeout, f"{step!r} reported, after {steps}")
+
+    try:
+        behaviors.startBehavior(f"{PACKAGE}/.")
+        reported("page", 15)
+        assert pepper.screen.wait_for("web", 5)["web_url"] == BASE
+        pepper.screen.touch(640, 400)  # the page is one button
+        reported("js ran", 15)
+        assert pepper.screen.wait_for("image", 5)["image"] == BASE + "pic.svg"
+        reported("video", 10)
+        assert pepper.screen.wait_for("video", 5)["video"] == BASE + "clip.mp4"
+        reported("video finished", 20)
+        reported("waiting for a touch", 5)
+        assert pepper.screen.state()["view"] == "idle"
+        pepper.screen.touch(100, 200)
+        reported("touch 100 200", 5)
+    finally:
+        subscriber.signal.disconnect(link)
+        behaviors.stopBehavior(f"{PACKAGE}/.")

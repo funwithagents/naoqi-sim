@@ -178,14 +178,23 @@ INIT_SCRIPT = r"""
       raiseEvent: (name) => report('js_event', {name: String(name)}),
     };
   }
-  const phases = {pointerdown: 'down', pointermove: 'move', pointerup: 'up'};
+  // A finger's raw down, moves and up, as Android gives them: a drag the browser takes as a pan
+  // ends in pointercancel, still the finger's up, where the finger last was.
+  const phases = {pointerdown: 'down', pointermove: 'move', pointerup: 'up', pointercancel: 'up'};
+  const last = {};
   for (const type of Object.keys(phases)) {
     window.addEventListener(type, (e) => {
       if (type === 'pointermove' && e.buttons === 0) return;
       // in the shell, a touch on the web view's frame is the frame's to report
       if (shell && e.target && e.target.id === 'webview') return;
       const frame = shell ? (window.shell ? window.shell.touchedView() : 'idle') : 'web';
-      report('touch', {phase: phases[type], x: e.clientX, y: e.clientY, frame});
+      let x = e.clientX, y = e.clientY;
+      if (type === 'pointercancel') {
+        if (!last[e.pointerId]) return;
+        [x, y] = last[e.pointerId];
+      }
+      if (phases[type] === 'up') delete last[e.pointerId]; else last[e.pointerId] = [x, y];
+      report('touch', {phase: phases[type], x, y, frame});
     }, true);
   }
 })();

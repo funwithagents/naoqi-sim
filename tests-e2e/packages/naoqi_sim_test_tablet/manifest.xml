@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <package uuid="naoqi_sim_test_tablet" version="1.0.0">
   <names><name lang="en_US">naoqi-sim tablet test</name></names>
-  <descriptions><description lang="en_US">For naoqi-sim's live tests only: an application doing what Choregraphe's tablet boxes do (Show App, Show Image, Play Video, Tablet Touch), each step reported on NaoqiSimTest/Tablet.</description></descriptions>
+  <descriptions><description lang="en_US">For naoqi-sim's live tests only: the tablet's test content (a page, an image, a GIF, a video, all of our own) and an application doing what Choregraphe's tablet boxes do (Show App, Show Image, Play Video, Tablet Touch), each step reported on NaoqiSimTest/Tablet.</description></descriptions>
   <supportedLanguages><language>en_US</language><language>fr_FR</language></supportedLanguages>
   <descriptionLanguages><language>en_US</language></descriptionLanguages>
   <contents>
