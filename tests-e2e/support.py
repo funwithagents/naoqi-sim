@@ -95,14 +95,8 @@ VERSIONS = {
 
 
 # The test modules that do not run on a version yet, each with what it needs that the version's
-# sim lacks: a Pepper on 2.5's Life does not go interactive by itself (specs/container/
-# autonomous-life.md, open question 9). A module leaves the table as its part is built.
-NOT_YET: dict[str, dict[str, str]] = {
-    "2.5": {
-        "test_life_scenario_live": "a Pepper's main dialog stops as an activity starts it "
-        "(autonomous-life.md, open question 9)",
-    }
-}
+# sim lacks. A module leaves the table as its part is built; none is left today.
+NOT_YET: dict[str, dict[str, str]] = {}
 
 
 def not_yet(version: str, module: str) -> str | None:

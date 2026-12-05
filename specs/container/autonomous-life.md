@@ -106,7 +106,14 @@ Measured Dec 4, 2026 on the 2.5 sim. Life runs as the desktop suite ships it: `s
 - **`_ALExpressiveness`, `ALAutonomousBlinking`, `ALAutonomousMoves`**: built-ins a Pepper autoloads that the suite ships without loading; the entrypoint adds them, as 2.1's does a NAO's ([container.md](container.md), "Entrypoint"). On 2.5 blinking is a qi module with a public name.
 - **The launchpad's people keys**: 2.5's launchpad, as the others', writes none, so naoqi-sim's module writes them ([launchpad-people.md](../services/launchpad-people.md)).
 
-With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 9. Left failing, harmlessly: `ALSignsAndFeedback` (a Pepper's robot packages, [container.md](container.md), open question 5), the sound set, `SoundDetection`; and, on a Pepper whose tablet is unplugged (`tablet.enabled` false), `ALTabletService` and `_ALAutonomousTablet`, as on a robot without its tablet.
+With these, a face in front of the camera is a person in zone 1, awareness tracks them and Life opens a user session on them (`_UserIdentification`, [perception-stubs.md](../services/perception-stubs.md)). **Life stays `solitary`**: neither the suite's configuration nor the robot image's (`autonomy.cfg`, "Juliette 2.0.x Compatible. Limited continuous Dialog") has a rule into `interactive` on the people keys; raising them by hand changes nothing (measured). As on 2.1, an activity's launch condition is what goes to a person on a Pepper, and which package does it on a real one is open question 9. Left failing, harmlessly: the sound set, `SoundDetection`; and, on a Pepper whose tablet is unplugged (`tablet.enabled` false), `ALTabletService` and `_ALAutonomousTablet`, as on a robot without its tablet.
+
+**The main dialog runs in the activity that starts it**, as on 2.1 (since Dec 5, 2026). Before the activity starts, Life stops the continuous dialog (its rule "Stop continuous dialog during activity"). The activity's `_preloadMain()` and `_runMain()` then start the main dialog with the installed topics, and it listens to their phrases. Measured on the 2.5 sim that day, with Life off and a topic installed:
+- As it stops, the 2.5 dialog sets the recognition's `NbHypotheses`.
+- While the recognition refused it, the stop ended half-way: there was no "Dialog.state: Dialog stopped" as on 2.8. Every later `_runMain()` or `_startDialog` replayed the stop ("Exit not engaged", "Stop main dialog"), so the dialog never started again.
+- The recognition now accepts it on 2.5 as on 2.8 ([speech-recognition.md](../services/speech-recognition.md), "`getParameter`/`setParameter`"). The dialog starts, stops and starts again, inside an activity or not.
+
+A Pepper's `signs-and-feedback` and `altactilegesture` run on 2.5 too ([container.md](container.md), "Robot packages in the image"). So Life's `triggerBit` calls and the dialog's signs at its start find their service.
 
 **Life reads a Pepper's own configuration** (since Dec 4, 2026, plan [202612041540](../../plans/202612041540_tablet-screen-and-life.md)): the robot image's `autonomy.cfg`, installed at `~/.config/naoqi/autonomy.cfg` as 2.8 installs a NAO's. It is the suite's with the tablet's rules added (`_ALAutonomousTablet` on Life's transitions, [tablet.md](../services/tablet.md), "`_ALAutonomousTablet` and Life's transitions"); its other differences (an `ALMood` subscription conditioned on a real head's processor, a sleep LED group without `ChestLeds`, one forced state change) change nothing on the sim.
 
@@ -130,9 +137,9 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
 - **Fixtures, written by us and committed** (no Aldebaran package can be: [container.md](container.md), "Image data and licensing"), in `tests-e2e/packages/`, zipped into `.pkg` files and installed by the test only:
   - `naoqi_sim_test_dialog`: one topic, English and French, a few rules on the recorded test sentences (`hello robot` is answered `hello human`, `je veux une pomme` `tu veux une pomme`), the same for both versions; one rule, `u:(the weather is nice today) let's go ^switchFocus(naoqi_sim_test_app/.)`, starts our application by voice;
   - `naoqi_sim_test_app`: an interactive application of one box, which raises `NaoqiSimTest/AppStarted` and ends;
-  - `naoqi_sim_test_launcher`, for 2.1: an interactive activity with the robot launcher's condition (`('Launchpad/ZoneOfTrackedHuman' == 1) && ('UserSession/FocusedUser' >= 0)`), one Python box calling `_preloadMain()` and `_runMain()`, which stops the main dialog and ends when `UserSession/ShouldExitInteractiveActivity` is raised or the activity is stopped.
+  - `naoqi_sim_test_launcher`, for 2.1 and 2.5 (neither image has an activity that starts the main dialog): an interactive activity with the robot launcher's condition (`('Launchpad/ZoneOfTrackedHuman' == 1) && ('UserSession/FocusedUser' >= 0)`), one Python box calling `_preloadMain()` and `_runMain()`, which stops the main dialog and ends when `UserSession/ShouldExitInteractiveActivity` is raised or the activity is stopped.
 - **An application launched by voice through its manifest's trigger sentences is not tested.** On a robot those sentences reach the recognition through the dialog's application launcher, a dialog package of the robot's (`dialog_applauncher`); the scenario starts our application from a rule of our own topic instead (open question 8). The robot's way was measured by hand with a NAO 6's packages, Nov 25, 2026 ("Open questions").
-- **Live tier, 2.1 and 2.8, one scenario** (2.5 skips it: a Pepper's Life does not go `interactive` by itself, open question 9), the viewer headless, perception and speech recognition on, the sentences played into the fake room:
+- **Live tier, every version, one scenario**, the viewer headless, perception and speech recognition on, the sentences played into the fake room:
 
 | Step | Expected |
 |---|---|
@@ -145,7 +152,7 @@ As on a robot out of the box: the dialog content (`dialog_lexicon`, `dialog_appl
 | The face is removed | Life back to `solitary`, the dialog stopped |
 | `setState("disabled")` | At rest again |
 
-- **Built** (Nov 25, 2026): `tests-e2e/test_life_scenario_live.py`, on 2.1 and 2.8, after `setState("solitary")` (the boot state is checked by `test_boot_live.py`); again in French, without the application, on a sim booted with `setup.language` French.
+- **Built** (Nov 25, 2026): `tests-e2e/test_life_scenario_live.py`, on 2.1 and 2.8, and on 2.5 since Dec 5, 2026, after `setState("solitary")` (the boot state is checked by `test_boot_live.py`); again in French, without the application, on a sim booted with `setup.language` French.
 - **`setState("disabled")` crouches the robot after an animation too**: measured Dec 1, 2026, Life on, 40 s of gestures and the disable, four times on each version, the robot in `Crouch` each time. It depends on the posture family reading `Standing` through the gestures, which the posture library loaded at boot ensures ([posture-library.md](../services/posture-library.md)): with a lying family, Life takes the stiffness off without crouching. The scenario checks the posture.
 - The live tests that move joints wake the robot first.
 
@@ -173,21 +180,4 @@ Deferred:
 6. A NAO 6's behaviour is judged from its public image: none at hand.
 7. What a NAO does at boot with Life off (posture, stiffness): never watched, it takes a reboot of the real robot.
 8. **An application launched by its manifest's trigger sentences in the live tier**: needs a launcher topic of our own that gives the dialog the installed applications' trigger sentences. The scenario starts our application from a rule of its topic.
-9. **A Pepper going to a person (2.5).** Which package's activity takes a real Pepper on 2.5.10.7 to `interactive` and starts its main dialog, with what launch condition, and which launchpad keys its plugins write: to read on a real Pepper, then to install or document as for 2.1's launcher. Measured on the sim (Dec 4, 2026, a test launcher's activity taken by a person in zone 1, with a Pepper's tablet): the activity takes the focus and Life goes `interactive`, but the main dialog does not start during it (`Dialog/IsStarted` stays `0`, no topic activated), even when the activity or a client calls `ALDialog._preloadMain()` and `_runMain()`, even with a package named `run_dialog_dev`; outside an activity the same calls start it at once. Measured further on the sim, with an interactive activity calling `_preloadMain()` then `_runMain()`:
-- Life's own `unengaged` start in `solitary` does start the dialog (`Dialog/IsStarted` goes to `1`).
-- Every `_runMain()` or `_startDialog("FullyEngaged")`, inside an activity or not, is followed by "Dialog.state: Exit not engaged", then "Dialog: Stop main dialog".
-- The main dialog has no content on the 2.5 sim:
-  - "Number of packages: 0";
-  - no `dialog_reflex` topic;
-  - no SLM model;
-  - no welcome grammar.
-
-So the cause is the missing main dialog content, which a real Pepper gets from its dialog packages. Life's "Stop continuous dialog during activity" rule only stops the dialog once, before the activity. Dec 5, 2026, with the live tier's own packages on the sim (the dialog topic, the test application, the launcher activity) and a person at 1 m, which together give the dialog content:
-- Life goes `interactive` and starts the launcher.
-- In `solitary`, the topic compiles (`BNFwelcomeEnglish`, 3 trigger rules) and the dialog starts unengaged.
-- When the launcher calls `_runMain()`, `ALDialog` logs "Couldn't play SignsAndFeedback at dialog start. Got: Cannot find service 'ALSignsAndFeedback'", then "Exit not engaged" and "Stop main dialog".
-- The recognition also listens with "0 phrases" (`BNFwelcomeEnglish`, for `ALDialog`).
-
-Two leads, to check one at a time:
-- the Pepper's `signs-and-feedback` package of the robot image, which 2.8 installs and 2.5 does not yet ([container.md](container.md), open question 5). Its error is logged and the dialog carries on to stop, so it may not be fatal on its own;
-- the dialog's phrases reaching the recognition on 2.5 ([speech-recognition.md](../services/speech-recognition.md)). Until then the Life scenario does not run on 2.5 (`tests-e2e/support.py`, `NOT_YET`). Whether to give the 2.5 sim that content, and which activity starts the main dialog on a Pepper, is the same question.
+9. **A Pepper going to a person (2.5).** Which package's activity takes a real Pepper on 2.5.10.7 to `interactive` and starts its main dialog, with what launch condition, and which launchpad keys its plugins write: to read on a real Pepper, then to install or document as for 2.1's launcher. On the sim the live tier's launcher plays that part, and the main dialog runs in it (settled Dec 5, 2026: a recognition parameter the 2.5 dialog sets as it stops was refused, which left it unable to start again; "2.5: a Pepper's Life").
