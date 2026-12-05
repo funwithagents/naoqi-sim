@@ -31,11 +31,12 @@ tests:
   - tests/test_cli.py
   - tests/test_stack.py
   - tests/test_docker_images.py
+  - tests-e2e/test_tablet_live.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen
 
-**Status:** Stable
+**Status:** Implemented
 
 ## Purpose
 
@@ -46,7 +47,7 @@ A Pepper has a tablet on its chest. Applications and scripts show their content 
 - events raised by a page's JavaScript;
 - pages calling NAOqi through QiMessaging.
 
-NAOqi's own modules use it too: Life puts the tablet back to its idle screen when an activity starts and when Life changes state.
+NAOqi's own modules use it too: Life puts the tablet back to its idle screen when it changes state, an application's end among those changes.
 
 The desktop NAOqi 2.5 has none of this. The suite has no `ALTabletService` and no web server. On the sim today, a Show App box logs "Couldn't find tablet service", and a page has nowhere to load from.
 
@@ -119,7 +120,9 @@ From the 2.5.10.7 robot image (the one the sim's 2.5 image data pins) and the 2.
   | Sleep | `setMode("SleepFeedback")`, then `setMode("Sleep")` ("Turn off tablet in sleep") | Going to sleep ("the tablet will also be turned off and previous apps images cleaned") |
   | Stop AutonomousTablet for disabled | `setEnabled(0)` | `disabled` |
 
-  So on a Pepper the tablet goes back to its bubbles when an activity starts and when Life changes state: an application's page does not outlive it.
+  So on a Pepper the tablet goes back to its bubbles when Life changes state. As measured on the sim with this configuration, the rule did not run as an activity started, but when it ended and Life went back to `solitary`.
+  - An activity's start leaves the tablet as it is. `_ALAutonomousTablet` logs "Don't display loading screen" and "Don't display app screen because `ALDialog._isRunDialogInstalled` == True", which is the case on a Pepper, since `run_dialog` is installed there.
+  - So an application's page stays on screen while the activity runs, and does not outlive it.
 
   The robot's configuration otherwise matches the suite's, with three exceptions:
   - it subscribes to `ALMood` on a 1.91 GHz head only (`RobotConfig/Head/Device/Processor/Frequency`);
@@ -252,7 +255,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 
 ### `_ALAutonomousTablet` and Life's transitions
 
-- **The suite's own `_ALAutonomousTablet` is loaded** on a Pepper with its tablet, after the dialog as on a Pepper, against the sim's `ALTabletService`. It is the robot's module, so the tablet changes with Life as a robot's does: a page is cleared when an activity starts.
+- **The suite's own `_ALAutonomousTablet` is loaded** on a Pepper with its tablet, after the dialog as on a Pepper, against the sim's `ALTabletService`. It is the robot's module, so the tablet changes with Life as a robot's does: a page stays on screen while its activity runs and is cleared when it ends.
 - **Life on 2.5 reads the robot image's configuration**, which calls the module, instead of the suite's, which does not.
   - The file is taken from the robot image at fetch time (`/opt/aldebaran/etc/naoqi/autonomy.cfg`, SHA-256 `694b9ee95297ed7c6de659d8be0460a4d297c2a1629f85938b88c17075df8108`) and installed at `~/.config/naoqi/autonomy.cfg`, as 2.8 does with a NAO's ([autonomous-life.md](../container/autonomous-life.md), "2.8: a NAO's Life configuration").
   - Its other differences are harmless on the sim: the `ALMood` subscription is conditioned on a real head's processor, and `mood` is not loaded on 2.5.
@@ -282,7 +285,9 @@ The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a c
 - **Touches** come from the viewers, from `sim.tablet` and from a test's own Playwright, in the tablet's 1280×800 pixels.
   - The page receives them as touch events: a mouse in a viewer is a finger on the tablet.
   - They are seen in the tablet's own page, by listeners ahead of the page's, not where they are sent from. So whatever touches the tablet, the head gets `onTouchDown`, `onTouchMove` and `onTouchUp` in the view's coordinates (the web view's scaled by the scale factor), `onTouchDownRatio` with the view's name, and the deprecated `onTouch`.
+  - A drag on the tablet's own views (the idle screen, an image, a video) is never taken as a pan, so each move is reported. In a page, where the browser may pan, a cancelled pointer is reported as the finger's up.
   - Keys typed in a viewer go to the page or to the input dialog.
+- **Images** are drawn in the image view on the background colour. A paused GIF shows the frame it was on, drawn over it until it is resumed.
 - **Videos play in the tablet** in H.264 and AAC, as the tablet's documentation asks for. That takes Debian's Chromium, built with those codecs, rather than Playwright's own, built without. Their sound is not played at first: a Pepper's video sound comes from the tablet's speakers, not the robot's (open question 6).
 - **Built, verified and waited for** with the other engines, by `fetch-and-build-images` and `NaoqiSim.start()`. A healthcheck says Chromium is up. The container is started only for a Pepper with its tablet.
 
@@ -334,6 +339,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 - **The idle screen is our own drawing**, in the robot's states.
 - **The tablet's language** is kept and not applied to pages (open question 11).
 - **No video sound** (open question 6).
+- **A drag a page pans** ends, for the head, where the pan began: Chromium cancels the pointer there, while Android reports the finger's moves and up whatever the page does with them.
 
 ### Options set aside
 
@@ -351,11 +357,14 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 2. **`ALTabletService` and `_NaoqiSimTablet`**, against a fake tablet in the fast tier. Exit: every call answered and every signal raised as specified, with the fake tablet's reports.
 3. **The tablet and its viewer**: the `tablet` container, the tablet's network, the viewer, the idle screen's states, the config block, `--tablet` and `sim.tablet`; `_ALAutonomousTablet` loaded, and Life on the robot image's configuration. Exit:
    - a Choregraphe application with Show App, Show Image, Play Video and Tablet Touch runs on the sim as on a Pepper, its page shown in a viewer and a touch received;
-   - with Life running, starting an activity clears the page as on a Pepper.
-4. **The live tier**, in order:
-   - First, the package services on 2.5 (the live tier checks them on 2.1 and 2.8 only).
-   - Then a tablet application among the test packages (`tests-e2e/packages/`): its page raises an event the application waits for, and it is touched through `sim.tablet`.
-   - Then a package with a menu page started from the idle screen: the page lists the packages through its `QiSession` in the robot's language and starts one with `ALAutonomousLife.switchFocus`. The tablet is cleared as the activity starts, and a package without the robot's language is refused.
+   - with Life running, a page stays while an activity runs and is cleared when it ends, as on a Pepper.
+4. **The live tier**: what only the running tablet can show (below, "Tests"). It uses the live tier's own packages:
+   - `naoqi_sim_test_tablet`: the content (a page, an image, an animated GIF and a video, all of our own) and an application doing what Choregraphe's tablet boxes do.
+   - The launcher activity of the Life scenario, for an activity Life starts for a person.
+
+   A launcher's menu (a page that lists the applications and starts them) is the launcher's to test, with the same means: a `NaoqiSim` on 2.5, `PackageManager.install`, `sim.tablet` and Playwright over `cdp_url`. The live tier checks the features it relies on: a touch on the idle screen (`onTouchDownRatio` naming `OpenGLActivity`), a page's `QiSession`, and Life clearing the tablet when the activity ends.
+
+   Steps 1 to 4 are built.
 5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the video's sound, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window.
 
 ### Tests
@@ -366,11 +375,29 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - the tablet's driver against a fake page where Playwright is not needed;
   - the viewer page loading nothing external;
   - the config's refusals and defaults, and the ports checked.
-- **Live tier, 2.5**, with `playwright` connected over the DevTools protocol where a test reads the page:
-  - a page served at `/apps/<package>/` whose `QiSession` calls NAOqi;
-  - a test application's page loaded (`onPageFinished`), its `ALTabletBinding.raiseEvent` received as `onJSEvent`, `executeJS` run, a touch received as `onTouchDown` in the robot's coordinates, and a screenshot showing the page;
-  - an image and a video shown;
-  - an activity started with a page shown, after which the idle screen is back.
+- **Live tier, 2.5**: only what needs the running tablet (Chromium, the screen, NAOqi's own modules), each feature once, called over qi as an application calls it and checked on the screen (its state, a screenshot, a test's Playwright over the DevTools protocol) and by the signals a client receives. Every member's answer, the state it leaves and the settings that do not reach the screen (volume, keyboard, Wi-Fi, an alert's state, the idle screen's state numbers) are the fast tier's.
+  - **Pages**:
+    - a page from an installed package, with its loading signals and console, read and clicked with Playwright, `ALTabletBinding.raiseEvent` as `onJSEvent`, its `QiSession` through the robot's web server, and `executeJS`;
+    - `loadUrl` then `showWebview()`, `reloadPage`, `hideWebview`;
+    - a page that does not load (`onLoadPageError` with Android's code).
+  - **Touches**:
+    - a tap and a drag on the idle screen: down, moves and up, in the screen's pixels, the view named `OpenGLActivity`;
+    - a touch on a page, in its CSS pixels, the view named `BrowserActivity`.
+  - **Images and video**:
+    - an image on the background colour, then hidden;
+    - an animated GIF paused and resumed, seen on the screen;
+    - a video's length and position, held when paused, then stopped.
+  - **The input dialog**: typed into from `sim.tablet` and answered.
+  - **The screen**: dimmed by the brightness and in sleep, black when turned off, back on `wakeUp`.
+  - **Life**:
+    - its transitions through `_ALAutonomousTablet`;
+    - a page outliving an activity's start and not its end, with the launcher activity Life starts for a person.
+  - **An application**: the Choregraphe application of `naoqi_sim_test_tablet`, start to end:
+    - Show App, then a touch on its page raising the event it waits for;
+    - `executeJS`;
+    - Show Image;
+    - Play Video, to its end;
+    - Tablet Touch.
 - **What is absent**: `ALTabletService` leaves the absent list of `tests-e2e/test_absent_live.py` for a Pepper with its tablet, and stays on it on 2.1, 2.8 and a Pepper whose tablet is unplugged.
 
 ### As measured
@@ -403,6 +430,24 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 - a touch from `sim.tablet` on a page arrives as `onTouchDown` in the page's CSS pixels (857.6, 804 for the screen's 640, 600), with `onTouchDownRatio` naming `BrowserActivity`;
 - `showImage` answers `True` and raises `onImageLoaded`; the screenshot shows the image;
 - Life, from `disabled` to `solitary`, turns `_ALAutonomousTablet` on and brings the idle screen back over the page; back to `disabled`, it turns the module off and the idle screen takes its `disabled` state (0).
+
+**The live tier's tablet tests**, Dec 5, 2026, on the 2.5 sim:
+- The test application ran start to end as on a Pepper:
+  - `loadApplication` and `showWebview`;
+  - a touch from `sim.tablet` on its page, arriving as `onJSEvent`;
+  - `executeJS`;
+  - `showImage`;
+  - `playVideo` of a 6 s H.264 and AAC clip, ending with `videoFinished`;
+  - `hide`, then a touch on the idle screen as `onTouchDown` in the screen's pixels.
+- **Life and an activity**: with the robot's Life configuration, an activity's start leaves the page on screen, and the idle screen comes back when the activity ends and Life is `solitary` again. That holds whether Life started the activity for a person (the launcher activity) or a client did (`switchFocus`). `getCurrentLifeActivity` names the focused activity.
+  - `_ALAutonomousTablet` also logs "Error when displaying applications: Cannot find service 'ALRALManagerModule'", the Android launcher's, which the sim does not have. The idle screen comes back all the same.
+- **A drag**: Chromium takes a finger's drag as a pan and cancels the pointer, so the moves after it are lost. The shell's views allow no pan, so a drag on the idle screen, an image or a video reports every move and its up where the finger left. In a page, a cancelled pointer is reported as the finger's up, where it last was.
+- **A paused GIF**: the screen shows the frame it was on, until `resumeGif`.
+- **For a launcher**, measured with a menu page of our own, not kept:
+  - `PackageManager.packages()` gives each package's `langToName`, its `supportedLanguages`, and its `behaviors`, each with its `path` (`.` for the package's root) and `nature`.
+  - Life names an activity `<package>/<path>`. A bare uuid is refused with "Invalid format: No / in activity name".
+  - A page of 1707 × 1067 CSS pixels fills the 1280 × 800 screen, so a box from Playwright is scaled by 1280 / 1707 for a `sim.tablet` touch.
+  - `switchFocus` to an application whose manifest does not support the robot's language raises "Cannot switchFocus to: <package>/.: permission violation(s): language", and nothing gets the focus.
 
 ## Specs this changes when it is built
 
