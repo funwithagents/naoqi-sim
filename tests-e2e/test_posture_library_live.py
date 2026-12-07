@@ -6,7 +6,7 @@ import threading
 import time
 
 import pytest
-from support import nao_only
+from support import known_issue, nao_only
 
 UPRIGHT = {"Standing", "Sitting", "SittingOnChair", "Crouching"}
 
@@ -16,7 +16,9 @@ def rest_at_the_end(nao):
     # not a "not yet": a Pepper's library has no lying entry, so naoqi-sim loads none of its own
     nao_only(nao, "a Pepper's posture library has no lying entry to leave out")
     yield
-    nao.service("ALMotion").rest()
+    # a NAOqi that died fails the test it died in, not this teardown too
+    if not nao.gone:
+        nao.service("ALMotion").rest()
 
 
 def test_the_lying_entries_were_erased_at_boot(nao):
@@ -68,8 +70,16 @@ def test_a_lying_posture_is_refused(nao, lying):
     assert lying not in posture.getPostureList()
 
 
-def test_the_robot_sits_down_over_its_side_and_gets_up(nao):
+def test_the_robot_sits_down_over_its_side_and_gets_up(request, nao):
     """The way to Sit goes over the right side, read as a side as on a NAO, never as lying."""
+    known_issue(
+        request,
+        nao,
+        "naoqi-bin sometimes aborts at a sit-down, the session closed "
+        '(posture-library.md, "Known issue: on 2.1")',
+        versions=("2.1",),
+        intermittent=RuntimeError,
+    )
     nao.service("ALMotion").wakeUp()
     posture = nao.service("ALRobotPosture")
     assert posture.goToPosture("Stand", 0.8)

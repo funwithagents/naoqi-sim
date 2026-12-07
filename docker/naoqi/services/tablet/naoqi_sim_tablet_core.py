@@ -178,6 +178,14 @@ class Link(object):
     def close(self):
         self.closed = True
         try:
+            # On Linux a close alone leaves the socket listening while _accept is blocked in
+            # accept() on it, so a tablet still connects to a closed head: shutdown wakes the
+            # accept and stops the listening (macOS and Windows refuse it on a listening
+            # socket, where the close is enough).
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except (socket.error, OSError):
+            pass
+        try:
             self.sock.close()
         except (socket.error, OSError):
             pass

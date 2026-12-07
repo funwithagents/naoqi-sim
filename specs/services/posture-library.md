@@ -114,6 +114,17 @@ On 2.8, `goToPosture` to `Sit` or `SitRelax` from a standing posture sits the ro
 - **Workaround**: a client that needs the answer reads `getPosture()`, or calls again.
 - The boot's `setup.posture = "sit"` reads the posture, not the answer.
 
+### Known issue: on 2.1, `naoqi-bin` sometimes aborts at a sit-down
+
+On 2.1, `goToPosture("Sit")` from `Stand` sometimes ends with `naoqi-bin` aborting (`free(): invalid size` or `free(): invalid next size (fast)`), every client losing its session; NAOqi logs nothing about the posture library before it. Measured Dec 7, 2026:
+
+- On CI, in about one live-tier run in two, always in `test_the_robot_sits_down_over_its_side_and_gets_up` (after the module's 30 s of animated speech), while `test_motion_live`'s sit-down passed in the same runs.
+- On a desktop: that module, 1 run in 7; a loop of `Stand`, one animated sentence, `Sit`, 1 abort in 29 sit-downs; a loop of `Stand`, `Sit` without speech, 1 abort in about 50; 20 sit-downs after speech with the suite's own library loaded back, none, too few to clear or blame the trimmed library.
+
+Cause not found.
+
+- **Workaround**: none from a client; the live tier brings the robot back after it ([testing.md](../testing/testing.md)), and its sit-down test expects the closed session on 2.1, not strictly, as an intermittent known issue.
+
 ### What it does not do
 
 - **The robot cannot lie down or fall.** A lying posture needs to know where the floor is.
