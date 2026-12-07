@@ -6,10 +6,12 @@ image check and naoqi-viewer are replaced, each by a recorder."""
 import asyncio
 import json
 import logging
+import re
 import socket
 import time
 import urllib.request
 import wave
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -29,6 +31,7 @@ from naoqi_sim.config import (
     PerceptionSettings,
     SetupSettings,
     SpeechRecognitionSettings,
+    TabletSettings,
     VideoInputSettings,
     ViewerSettings,
 )
@@ -43,14 +46,17 @@ from naoqi_sim.errors import (
     PortInUseError,
 )
 from naoqi_sim.host_link import encode, read_message
+from naoqi_sim.tablet import TabletClient, TabletError
 
 HEADLESS = ViewerSettings(headless=True)
 WINDOW = ViewerSettings(headless=False)
 
 
 def sim_config(**blocks) -> NaoqiSimConfig:
-    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`."""
+    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`; a Pepper's tablet on a free
+    port, not on a running naoqi-sim's."""
     blocks.setdefault("naoqi", NaoqiSettings(version="2.1"))
+    blocks.setdefault("tablet", TabletSettings(port=free_port()))
     return NaoqiSimConfig(**blocks)
 
 
@@ -122,6 +128,18 @@ class Naoqi:
         pass
 
 
+class Tablet(TabletClient):
+    """The tablet's client, its robot connected at once (or never, with `never`)."""
+
+    waits: ClassVar[list[float]] = []
+    never = False
+
+    def wait_connected(self, timeout: float = 30.0) -> None:
+        Tablet.waits.append(timeout)
+        if Tablet.never:
+            raise TabletError("the robot did not connect to its tablet")
+
+
 @pytest.fixture
 def env(docker, monkeypatch):
     """The fake Docker with the images in place, free ports, and a stand-in viewer."""
@@ -131,6 +149,9 @@ def env(docker, monkeypatch):
     monkeypatch.setattr(sim, "AUDIO_OUTPUT_PORT", free_port())
     monkeypatch.setattr(sim, "HOST_LINK_PORT", free_port())
     monkeypatch.setattr(sim, "WEB_PORT", free_port())
+    monkeypatch.setattr(sim, "TABLET_DEVTOOLS_PORT", free_port())
+    Tablet.waits, Tablet.never = [], False
+    monkeypatch.setattr(sim, "TabletClient", Tablet)
     viewer = Viewer()
     monkeypatch.setattr(sim, "viewer_config", viewer.viewer_config)
     monkeypatch.setattr(sim, "SimWorld", viewer.world)
@@ -200,7 +221,9 @@ def test_start_runs_the_robot_and_stop_takes_it_down(env):
 
 
 def test_a_version_string_is_the_one_liner():
-    assert sim.NaoqiSim("2.8").config == sim_config(naoqi=NaoqiSettings(version="2.8"))
+    assert sim.NaoqiSim("2.8").config == NaoqiSimConfig(
+        naoqi=NaoqiSettings(version="2.8")
+    )
 
 
 def test_async_with_runs_the_version_and_stops_it(env):
@@ -889,3 +912,79 @@ def test_the_output_device_buffer_comes_from_the_config():
     assert player().latency == audio_output.DEVICE_LATENCY
     assert player(latency="high").latency == "high"
     assert player(latency=0.05).latency == 0.05
+
+
+# --- A Pepper's tablet (specs/services/tablet.md, "On the host") -------------------------------
+
+
+def pepper(**tablet) -> NaoqiSimConfig:
+    return NaoqiSimConfig.from_dict(
+        {
+            "naoqi": {"version": "2.5"},
+            "viewer": {"headless": True},
+            "tablet": {"port": free_port(), **tablet},
+        }
+    )
+
+
+def test_a_pepper_starts_with_its_tablet_once_the_robot_is_connected_to_it(env):
+    config = pepper()
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        up = next(c for c in compose_calls(env) if " up " in c)
+        assert " tablet naoqi25" in up and env.read()["up_tablet"] == "1"
+        assert Tablet.waits == [config.naoqi.ready_timeout_s]
+        assert naoqisim.tablet_url == f"http://127.0.0.1:{config.tablet.port}/"
+        assert naoqisim.tablet.url == naoqisim.tablet_url
+    finally:
+        asyncio.run(naoqisim.stop())
+    with pytest.raises(NotRunningError):
+        naoqisim.tablet  # noqa: B018
+
+
+@pytest.mark.parametrize(
+    ("config", "why"),
+    [
+        (sim_config(viewer=HEADLESS), "(nao)"),
+        (pepper(enabled=False), "tablet.enabled is false"),
+    ],
+)
+def test_a_robot_without_a_tablet_has_none(env, config, why):
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        assert naoqisim.tablet_url is None
+        with pytest.raises(NaoqiSimError, match=re.escape(why)):
+            naoqisim.tablet  # noqa: B018
+        assert env.read()["up_tablet"] == "0" and Tablet.waits == []
+    finally:
+        asyncio.run(naoqisim.stop())
+
+
+def test_a_taken_tablet_port_fails_before_anything_starts(env):
+    config = pepper()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", config.tablet.port))
+        s.listen()
+        with pytest.raises(PortInUseError, match=str(config.tablet.port)):
+            asyncio.run(sim.NaoqiSim(config).start())
+    assert compose_calls(env) == []
+
+
+def test_the_tablet_opens_in_the_browser_when_the_config_asks(env, monkeypatch):
+    opened: list[str] = []
+    monkeypatch.setattr(sim.webbrowser, "open", opened.append)
+    config = pepper(open=True)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    asyncio.run(naoqisim.stop())
+    assert opened == [f"http://127.0.0.1:{config.tablet.port}/"]
+
+
+def test_a_tablet_the_robot_never_connects_to_fails_the_start(env):
+    Tablet.never = True
+    with pytest.raises(TabletError, match="did not connect"):
+        asyncio.run(sim.NaoqiSim(pepper(), sink=MemorySink()).start())
+    assert any(c.endswith(" down") for c in compose_calls(env))  # nothing left running
+    assert env.read()["containers"] == {}

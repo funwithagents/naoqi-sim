@@ -637,9 +637,21 @@ def test_the_dockerfile_builds_from_the_fetched_files(name):
         f"COPY --from=image-data {PACKAGE} /opt/naoqi/share/naoqi/apps/{PACKAGE}"
         in dockerfile
     )
-    # 2.8's Life reads a NAO's configuration where Life looks first (autonomous-life.md).
+    # 2.8's Life reads a NAO's configuration where Life looks first (autonomous-life.md); 2.5's
+    # a Pepper's, a plain file of its robot image (tablet.md)
     life = f"COPY --from=image-data --chown=1000:1000 {LIFE_CONFIG} /home/nao/.config/naoqi/{LIFE_CONFIG}"
-    assert (life in dockerfile) == (v.life_config is not None) == (name == "2.8")
+    robot_life = any(f.name == LIFE_CONFIG for f in v.robot_files)
+    assert (life in dockerfile) == (v.life_config is not None or robot_life)
+    assert (v.life_config is not None) == (name == "2.8")
+    assert robot_life == (name == "2.5")
+    # 2.5's other plain files: its web server's, copied into the image (tablet.md)
+    for f in v.robot_files:
+        assert re.fullmatch(r"[0-9a-f]{64}", f.sha256)
+        assert re.search(
+            rf"^COPY --from=image-data .*\b{re.escape(f.name)} ",
+            dockerfile,
+            re.MULTILINE,
+        ), f.name
     # 2.8's other robot packages, installed at boot beside animations (container.md).
     assert bool(v.packages) == (name == "2.8")
     for p in v.packages:

@@ -228,14 +228,15 @@ Port 9559 is the only qi port, published on the host as `127.0.0.1:9559`. 2.5 al
 
 ### Compose
 
-`docker/compose.yaml` has six services:
+`docker/compose.yaml` has seven services:
 
 - `tts`: the speech engine ([tts-engine.md](tts-engine.md)), native architecture, with the language packs volume at `/language-packs` for the voices of the languages its image lacks, and a healthcheck on its `/health` (healthy once every installed language's voice is loaded). The `asr` service mounts the same volume for its models: one volume, `naoqi-sim_language-packs`, for both NAOqi versions ([asr-engine.md](asr-engine.md), "Image and process").
 - `perception`: the perception engine ([perception-engine.md](perception-engine.md)), native architecture, image `naoqi-sim/perception:dev`, a healthcheck on its `/health` (healthy once its model is loaded); started by `NaoqiSim` only when `perception.enabled` ([config.md](../runtime/config.md)).
 - `asr`: the speech recognition engine ([asr-engine.md](asr-engine.md)), native architecture, image `naoqi-sim/asr:dev`, a healthcheck on its `/health` (healthy once its models are loaded); started by `NaoqiSim` only when `speech_recognition.enabled`.
 - `naoqi21` (2.1, profile `2.1`).
 - `naoqi28` (2.8, profile `2.8`).
-- `naoqi25` (2.5, profile `2.5`), with no added capability, publishing its web server on `127.0.0.1:9566` ([tablet.md](../services/tablet.md)).
+- `naoqi25` (2.5, profile `2.5`), with no added capability, publishing its web server on `127.0.0.1:9566`, and on the `tablet` network as the head, `198.18.0.1`, beside its default network ([tablet.md](../services/tablet.md)).
+- `tablet` (profile `2.5`): a Pepper's tablet, a headless Chromium, native architecture, at `198.18.0.2` on the `tablet` network (`198.18.0.0/24`, its gateway moved to `.254`), publishing its viewer on `127.0.0.1:${NAOQI_SIM_TABLET_PORT}` and its DevTools on `127.0.0.1:9567`; started by `NaoqiSim` only when `tablet.enabled` ([tablet.md](../services/tablet.md), "The screen, a `tablet` container"). Its image is built and verified with 2.5's.
 
 Each NAOqi service sits behind its version's profile, with symmetric names (`naoqi21`/`naoqi25`/`naoqi28`, containers `naoqi-sim-naoqi21`/`naoqi-sim-naoqi25`/`naoqi-sim-naoqi28`), so a version is always named: `docker compose --profile 2.1 up -d tts naoqi21`. A bare `docker compose up` starts only `tts`.
 

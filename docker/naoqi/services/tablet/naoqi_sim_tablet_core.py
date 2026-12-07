@@ -396,6 +396,7 @@ class Tablet(object):
             button, text = int(h.get("button", 0)), h.get("text", "")
             with self.lock:
                 self.state["dialog"] = None
+            self._show()  # the dialog closed on every viewer, as on the tablet
             self.fire("onInputText", [button, text])
             self.raise_event("ALTabletService/onInputText", [button, text])
         elif kind == "message":
@@ -443,6 +444,7 @@ class Tablet(object):
             self._set(url=url)
         self._set(view="web", dialog=None)
         if url is not None:
+            self._show()  # the web view on screen, then the page into it
             return bool(self._request({"type": "load", "url": url, "show": True}, False))
         self._show()
         return True
@@ -484,6 +486,7 @@ class Tablet(object):
 
     def m_playVideo(self, url):
         self._set(view="video", video=url, video_paused=False, dialog=None)
+        self._show()
         return bool(self._request({"type": "video", "url": url}, False))
 
     def m_pauseVideo(self):
@@ -522,10 +525,12 @@ class Tablet(object):
 
     def m_showImage(self, url):
         self._set(view="image", image=url, gif_paused=False, dialog=None)
+        self._show()
         return bool(self._request({"type": "image", "url": url}, False))
 
     def m_showImageNoCache(self, url):
         self._set(view="image", image=url, gif_paused=False, dialog=None)
+        self._show()
         return bool(self._request({"type": "image", "url": url, "no_cache": True}, False))
 
     def m_preLoadImage(self, url):

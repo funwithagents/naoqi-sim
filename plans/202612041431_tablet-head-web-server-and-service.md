@@ -1,6 +1,6 @@
 # The tablet, the head's side: the robot's web server and ALTabletService
 
-**Status:** In progress
+**Status:** Done
 
 Implements steps 1 and 2 of `specs/services/tablet.md`:
 - "The robot's web server, in the 2.5 image";

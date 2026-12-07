@@ -361,6 +361,9 @@ def require_free_ports() -> None:
         (AUDIO_OUTPUT_PORT, "audio output"),
         (HOST_LINK_PORT, "host link"),
         (CONTROLS_PORT, "controls"),
+        (9565, "a Pepper's tablet"),
+        (9566, "a Pepper's web server"),
+        (9567, "the tablet's DevTools"),
     ):
         if _port_taken(port):
             pytest.fail(

@@ -12,11 +12,25 @@ code:
   - src/naoqi_sim/suite.py
   - src/naoqi_sim/stack.py
   - src/naoqi_sim/sim.py
+  - src/naoqi_sim/tablet.py
+  - src/naoqi_sim/config.py
+  - src/naoqi_sim/cli.py
+  - src/naoqi_sim/docker_images.py
+  - docker/tablet/Dockerfile
+  - docker/tablet/naoqi_sim_tablet.py
+  - docker/tablet/shell.html
+  - docker/tablet/viewer.html
 tests:
   - tests/test_tablet_core.py
   - tests/test_entrypoint.py
   - tests/test_suite.py
   - tests/test_sim.py
+  - tests/test_tablet.py
+  - tests/test_tablet_driver.py
+  - tests/test_config.py
+  - tests/test_cli.py
+  - tests/test_stack.py
+  - tests/test_docker_images.py
 ---
 
 # Tablet: ALTabletService and a Pepper's screen
@@ -380,6 +394,15 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 - A click is reported as a touch, and disconnecting leaves the tablet running.
 
 **Cost**: idle, 0.6% of a core and 360 MB; 35% while a 720p video plays. The image is about 1.6 GB.
+
+**The live tier on 2.5**, Dec 4, 2026, images built from the branch: 142 passed (the tablet's seven tests among them: a page shown, read and clicked with Playwright, `onJSEvent`, a touch, a screenshot, an image, an input dialog answered, the web server, Life clearing the tablet), the install test passing once run with its image data.
+
+**The built tablet**, Dec 4, 2026: the 2.5 image and the `tablet` container (Chromium 156) on the robot's link, driven from the host over qi and `sim.tablet`:
+- the tablet connects to the head while NAOqi is still booting, and the head sees it (`NaoqiSim/Tablet`);
+- `showWebview` of an installed package's page shows it; the test's own Playwright, over `cdp_url`, finds the page in the web view's frame and reads it;
+- a touch from `sim.tablet` on a page arrives as `onTouchDown` in the page's CSS pixels (857.6, 804 for the screen's 640, 600), with `onTouchDownRatio` naming `BrowserActivity`;
+- `showImage` answers `True` and raises `onImageLoaded`; the screenshot shows the image;
+- Life, from `disabled` to `solitary`, turns `_ALAutonomousTablet` on and brings the idle screen back over the page; back to `disabled`, it turns the module off and the idle screen takes its `disabled` state (0).
 
 ## Specs this changes when it is built
 

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pepper's tablet — naoqi-sim</title>
+<!--
+  The tablet's viewer (specs/services/tablet.md, "The viewer"): the screen, as the tablet streams
+  it, in a bezel scaled to the window; the mouse and touches are a finger on the tablet, the keys
+  go to the page or the input dialog. Any number of viewers show the one tablet. Loads nothing
+  from elsewhere.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #1d1f22; color: #9aa;
+               font: 13px "DejaVu Sans", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #bezel { background: #0b0c0d; padding: 2.2vmin; border-radius: 3vmin;
+           box-shadow: 0 1vmin 4vmin #000, inset 0 0 0 0.3vmin #2b2e31; }
+  canvas { display: block; width: min(92vw, calc(86vh * 1.6)); aspect-ratio: 16 / 10;
+           touch-action: none; cursor: pointer; background: #000; outline: none; }
+  #status { margin-top: 1.2vmin; min-height: 1.4em; }
+  #status.off { color: #c96; }
+</style>
+</head>
+<body>
+<div id="bezel"><canvas id="screen" width="1280" height="800" tabindex="0"></canvas></div>
+<div id="status">connecting…</div>
+<script>
+(() => {
+  const canvas = document.getElementById('screen'), g = canvas.getContext('2d');
+  const status = document.getElementById('status');
+  let ws = null;
+  const setStatus = (text, off) => { status.textContent = text; status.className = off ? 'off' : ''; };
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.binaryType = 'blob';
+    ws.onmessage = async (m) => {
+      if (typeof m.data === 'string') return;
+      const bitmap = await createImageBitmap(m.data);
+      g.drawImage(bitmap, 0, 0, 1280, 800);
+      bitmap.close();
+    };
+    ws.onclose = () => { setStatus('the tablet is not there: reconnecting…', true); setTimeout(connect, 1000); };
+  }
+  connect();
+
+  async function poll() {
+    try {
+      const s = await (await fetch('/api/state')).json();
+      setStatus(s.head ? 'Pepper’s tablet' : 'the tablet is up; the robot is not connected to it yet', !s.head);
+    } catch (e) { /* the WebSocket says it */ }
+    setTimeout(poll, 2000);
+  }
+  poll();
+
+  const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+  const at = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {x: (e.clientX - r.left) * 1280 / r.width, y: (e.clientY - r.top) * 800 / r.height};
+  };
+  let down = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = true; canvas.setPointerCapture(e.pointerId); canvas.focus();
+    send({type: 'touch', phase: 'down', ...at(e)});
+  });
+  canvas.addEventListener('pointermove', (e) => { if (down) send({type: 'touch', phase: 'move', ...at(e)}); });
+  const up = (e) => { if (!down) return; down = false; send({type: 'touch', phase: 'up', ...at(e)}); };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (e.key.length === 1) send({type: 'text', text: e.key});
+    else send({type: 'key', key: e.key});
+  });
+})();
+</script>
+</body>
+</html>

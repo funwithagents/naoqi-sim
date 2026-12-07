@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>naoqi-sim tablet</title>
+<!--
+  The tablet's screen (specs/services/tablet.md, "The screen, a `tablet` container"): its layers in
+  one page, drawn from the state the head sends (window.shell.apply). Our own drawing: no artwork
+  of the robot's. The driver loads applications' pages in the web view frame itself.
+-->
+<style>
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; background: #000;
+               font-family: "DejaVu Sans", sans-serif; user-select: none; }
+  .layer { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; display: none; }
+  #idle { display: block; }
+  #webview { border: 0; width: 1707px; height: 1067px; transform: scale(0.75); transform-origin: 0 0;
+             background: #fff; }
+  #image { background-position: center; background-size: contain; background-repeat: no-repeat; }
+  #video { object-fit: contain; background: #000; }
+  #dialog { background: rgba(0, 0, 0, 0.55); }
+  #dialog .box { position: absolute; left: 290px; top: 220px; width: 700px; padding: 32px;
+                 background: #f4f4f4; border-radius: 16px; box-shadow: 0 8px 40px #000; }
+  #dialog h1 { margin: 0 0 24px; font-size: 30px; font-weight: normal; color: #222; }
+  #dialog input { width: 100%; box-sizing: border-box; font-size: 30px; padding: 12px;
+                  border: 2px solid #999; border-radius: 8px; }
+  #dialog .buttons { margin-top: 28px; text-align: right; }
+  #dialog button { font-size: 28px; padding: 12px 36px; margin-left: 16px; border: 0;
+                   border-radius: 8px; background: #2a7ab0; color: #fff; }
+  #dialog button.cancel { background: #888; }
+  #alert { pointer-events: none; }
+  #alert div { position: absolute; border-radius: 50%; border: 12px solid; opacity: 0.9;
+               animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  #dim { display: block; background: #000; opacity: 0; pointer-events: none; }
+  #off { background: #000; }
+</style>
+</head>
+<body>
+<canvas id="idle" class="layer" width="1280" height="800"></canvas>
+<iframe id="webview" class="layer" allow="autoplay; fullscreen"></iframe>
+<div id="image" class="layer"></div>
+<video id="video" class="layer" playsinline></video>
+<div id="dialog" class="layer"><div class="box"><h1 id="dialog-title"></h1>
+  <input id="dialog-text" autocomplete="off">
+  <div class="buttons"><button class="cancel" id="dialog-cancel"></button><button id="dialog-ok"></button></div></div></div>
+<div id="alert" class="layer"><div></div></div>
+<div id="dim" class="layer"></div>
+<div id="off" class="layer"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const report = (kind, data) => { if (window.__naoqiSimReport) window.__naoqiSimReport(kind, data); };
+  let state = {view: 'idle', gl_state: -1, screen_on: true, asleep: false, brightness: 1};
+  let imageUrl = '', videoUrl = '';
+
+  // --- the idle screen: bubbles of our own, one look per _setOpenGLState state ---------------------
+  const looks = {
+    '-1': {hue: 205, speed: 1.0, alpha: 0.75},  // qidefault
+    '0': {hue: 210, speed: 0.25, alpha: 0.25},  // disabled
+    '1': {hue: 230, speed: 0.15, alpha: 0.2},   // asleep
+    '2': {hue: 120, speed: 1.6, alpha: 0.85},   // stopApp: green
+    '101': {hue: 0, speed: 1.8, alpha: 0.8}, '102': {hue: 20, speed: 1.0, alpha: 0.7},
+    '103': {hue: 205, speed: 0.8, alpha: 0.7}, '104': {hue: 50, speed: 1.0, alpha: 0.75},
+    '105': {hue: 45, speed: 1.8, alpha: 0.85},
+    '106': {hue: 190, speed: 0.6, alpha: 0.6},  // boot
+  };
+  const g = $('idle').getContext('2d');
+  const bubbles = Array.from({length: 24}, (_, i) => ({
+    x: Math.random() * 1280, y: Math.random() * 800, r: 30 + Math.random() * 90,
+    vx: (Math.random() - 0.5) * 0.6, vy: (Math.random() - 0.5) * 0.6, phase: i,
+  }));
+  let ripples = [];
+  let lastDraw = 0;
+  function drawIdle(t) {
+    requestAnimationFrame(drawIdle);
+    if (state.view !== 'idle' || !state.screen_on) return;
+    if (t - lastDraw < 66) return;  // ~15 fps: enough for an idle screen, cheap to stream
+    lastDraw = t;
+    const look = looks[String(state.gl_state)] || looks['-1'];
+    g.fillStyle = '#05070b';
+    g.fillRect(0, 0, 1280, 800);
+    for (const b of bubbles) {
+      b.x = (b.x + b.vx * look.speed + 1280) % 1280;
+      b.y = (b.y + b.vy * look.speed + 800) % 800;
+      const pulse = 0.85 + 0.15 * Math.sin(t / 900 * look.speed + b.phase);
+      const grad = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * pulse);
+      grad.addColorStop(0, `hsla(${look.hue}, 70%, 65%, ${look.alpha})`);
+      grad.addColorStop(1, `hsla(${look.hue}, 70%, 35%, 0)`);
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(b.x, b.y, b.r * pulse, 0, 2 * Math.PI); g.fill();
+    }
+    ripples = ripples.filter((r) => t - r.t < 600);
+    for (const r of ripples) {
+      const k = (t - r.t) / 600;
+      g.strokeStyle = `rgba(255, 255, 255, ${1 - k})`;
+      g.lineWidth = 4;
+      g.beginPath(); g.arc(r.x, r.y, 20 + 80 * k, 0, 2 * Math.PI); g.stroke();
+    }
+  }
+  requestAnimationFrame(drawIdle);
+  $('idle').addEventListener('pointerdown', (e) => ripples.push({x: e.clientX, y: e.clientY, t: performance.now()}));
+
+  // --- the layers -------------------------------------------------------------------------------
+  function show(id, on) { $(id).style.display = on ? 'block' : 'none'; }
+
+  function applyState(s) {
+    state = s;
+    const view = s.view || 'idle';
+    show('idle', view === 'idle');
+    show('webview', view === 'web');
+    show('image', view === 'image');
+    show('video', view === 'video');
+    $('image').style.backgroundColor = s.background || '#000000';
+    if (view === 'image' && s.image && s.image !== imageUrl) setImage(s.image);
+    if (view !== 'image') { imageUrl = ''; imageLoad = null; }
+    const video = $('video');
+    if (view === 'video' && s.video) {
+      if (s.video_paused && !video.paused) video.pause();
+      if (!s.video_paused && video.paused && videoUrl === s.video) video.play().catch(() => {});
+    } else if (videoUrl) {
+      video.pause(); video.removeAttribute('src'); video.load(); videoUrl = '';
+    }
+    const d = s.dialog;
+    show('dialog', !!d && d.kind === 'input');
+    show('alert', !!d && d.kind === 'alert');
+    if (d && d.kind === 'input') {
+      $('dialog-title').textContent = d.title || '';
+      $('dialog-ok').textContent = d.ok || 'OK';
+      $('dialog-cancel').textContent = d.cancel || 'Cancel';
+      const input = $('dialog-text');
+      if (input.dataset.for !== JSON.stringify(d)) {
+        input.dataset.for = JSON.stringify(d);
+        input.value = d.text || '';
+        input.type = (d.input_type === 'password') ? 'password' : (d.input_type === 'number' ? 'number' : 'text');
+        input.maxLength = d.limit > 0 ? d.limit : 524288;
+        setTimeout(() => input.focus(), 0);
+      }
+    }
+    if (d && d.kind === 'alert') {
+      const ring = $('alert').firstElementChild, r = Math.max(10, d.radius || 100);
+      Object.assign(ring.style, {left: `${640 - r}px`, top: `${400 - r}px`, width: `${2 * r}px`,
+                                 height: `${2 * r}px`, borderColor: d.color || '#ffffff'});
+    }
+    show('off', !s.screen_on);
+    $('dim').style.opacity = s.asleep ? 0.7 : Math.max(0, 0.85 * (1 - (s.brightness ?? 1)));
+  }
+
+  function answer(button) {
+    const text = $('dialog-text').value;
+    $('dialog-text').dataset.for = '';
+    show('dialog', false);
+    report('input', {button, text});
+  }
+  $('dialog-ok').addEventListener('click', () => answer(1));
+  $('dialog-cancel').addEventListener('click', () => answer(0));
+  $('dialog-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') answer(1); });
+
+  // --- images and videos: each answers whether it worked, as the head waits for it ----------------
+  function loadImage(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  }
+  let imageLoad = null;
+  function setImage(url, noCache) {
+    if (imageUrl === url && imageLoad && !noCache) return imageLoad;  // the state and the request name it
+    imageUrl = url;
+    imageLoad = showImage(url, noCache);
+    return imageLoad;
+  }
+  async function showImage(url, noCache) {
+    const src = noCache ? url + (url.includes('?') ? '&' : '?') + '_=' + Date.now() : url;
+    const ok = await loadImage(src);
+    if (imageUrl !== url) return ok;
+    if (ok) {
+      $('image').style.backgroundImage = `url("${src.replace(/"/g, '\\"')}")`;
+      report('image', {event: 'loaded'});
+    } else {
+      $('image').style.backgroundImage = 'none';
+      report('image', {event: 'error', description: `cannot load ${url}`});
+    }
+    return ok;
+  }
+  const video = $('video');
+  video.addEventListener('playing', () => report('video', {event: 'started'}));
+  video.addEventListener('ended', () => { videoUrl = ''; report('video', {event: 'finished'}); });
+
+  window.shell = {
+    apply: applyState,
+    // the view a touch outside the web view lands on, as onTouchDownRatio names it
+    touchedView() {
+      if (state.dialog) return 'dialog';
+      return {web: 'web', image: 'image', video: 'video'}[state.view] || 'idle';
+    },
+    image(url, noCache) { return setImage(url, noCache); },
+    preload(url) { return loadImage(url); },
+    video(url) {
+      videoUrl = url;
+      return new Promise((resolve) => {
+        const done = (ok) => { video.onplaying = null; video.onerror = null; resolve(ok); };
+        video.onplaying = () => done(true);
+        video.onerror = () => {
+          videoUrl = '';
+          report('video', {event: 'error', description: `cannot play ${url}`});
+          done(false);
+        };
+        show('video', true);
+        video.src = url;
+        video.play().catch(() => {});
+      });
+    },
+    videoTime(what) {
+      const s = what === 'length' ? video.duration : video.currentTime;
+      return Number.isFinite(s) ? Math.round(s * 1000) : 0;
+    },
+  };
+})();
+</script>
+</body>
+</html>

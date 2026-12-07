@@ -167,7 +167,16 @@ services:
       NAOQI_SIM_HOST_LINK: host.docker.internal:9563
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
       NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      # A Pepper's tablet (the config's tablet.enabled): ALTabletService and _ALAutonomousTablet
+      # loaded, the tablet connecting to it on 9568 (specs/services/tablet.md).
+      NAOQI_SIM_TABLET: ${NAOQI_SIM_TABLET:-0}
     depends_on: [tts]
+    # The head on the tablet's link has the robot's address there, 198.18.0.1, beside the default
+    # network on which it reaches the engines (specs/services/tablet.md, "The tablet's link").
+    networks:
+      default: {}
+      tablet:
+        ipv4_address: 198.18.0.1
     ports:
       - "127.0.0.1:9559:9559"
       # A Pepper's web server, the robot's port 80 (specs/services/tablet.md): applications' pages
@@ -177,6 +186,25 @@ services:
       - packages-2.5:/home/nao/.local/share/PackageManager
     extra_hosts:
       - "host.docker.internal:host-gateway"
+  # A Pepper's tablet, a headless Chromium (specs/services/tablet.md, "The screen, a `tablet`
+  # container"), native architecture: started with a 2.5 robot whose config has its tablet.
+  tablet:
+    profiles: ["2.5"]
+    build:
+      context: ./tablet
+      labels:
+        io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
+        io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
+    image: naoqi-sim/tablet:dev
+    container_name: naoqi-sim-tablet
+    networks:
+      tablet:
+        ipv4_address: 198.18.0.2
+    ports:
+      # The viewer and sim.tablet's API (tablet.port), and Chromium's DevTools for a test's own
+      # Playwright: on 127.0.0.1 only, as both have no login.
+      - "127.0.0.1:${NAOQI_SIM_TABLET_PORT:-9565}:9565"
+      - "127.0.0.1:9567:9567"
   naoqi28:
     profiles: ["2.8"]
     build:
@@ -240,6 +268,15 @@ services:
 # voices under tts-voices/, the recognition engine's models under asr-models/. One volume for both
 # NAOqi versions: the config chooses each run's languages, the volume only keeps what was fetched.
 # `down -v` empties it and the images' English and French remain.
+# A Pepper's link between its head and its tablet, with the robot's addresses (the head .1, the
+# tablet .2); the gateway moved off .1, which Docker gives it otherwise (specs/services/tablet.md).
+networks:
+  tablet:
+    ipam:
+      config:
+        - subnet: 198.18.0.0/24
+          gateway: 198.18.0.254
+
 volumes:
   packages-2.1:
   packages-2.5:

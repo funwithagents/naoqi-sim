@@ -41,7 +41,7 @@ Installs Aldebaran's meshes of each robot the window draws, so it shows the real
 
 ```
 naoqi-sim run --naoqi VERSION [--robot TYPE] [--robot-version VERSION] [--robot-name NAME]
-              [--viewer] [--webcam] [--mic] [--controls]
+              [--viewer] [--webcam] [--mic] [--controls] [--tablet | --no-tablet]
 naoqi-sim run --config FILE
 ```
 
@@ -57,6 +57,8 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 | `--webcam` | Feeds the robot's top camera your default webcam. With `--viewer` the bottom camera still sees the scene; without, it is not fed | The `webcam` extra |
 | `--mic` | Lets the robot hear your default microphone | |
 | `--controls` | Serves the controls page and opens it in your browser | |
+| `--tablet` | Opens a Pepper's tablet in your browser. The tablet runs either way; the address is printed | A Pepper (`--naoqi 2.5`) |
+| `--no-tablet` | A Pepper with its tablet unplugged: no tablet, no `ALTabletService` | A Pepper |
 | `--config FILE` | Runs the robot a JSON config file describes, instead of every option above | |
 
 - **`--naoqi` is required**: there is no default NAOqi version.

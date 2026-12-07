@@ -43,6 +43,7 @@ dev = [
     # the viewer code type-checks against naoqi-viewer's real API; the fast tier converts webcam
     # frames with the real OpenCV
     "naoqi-sim[viewer,webcam]",
+    "playwright==1.49.1",
     "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-xdist>=3.8.0",
@@ -109,6 +110,7 @@ extraPaths = [
     "docker/naoqi/services/brightness-statistics",
     "docker/naoqi/services/posture-library",
     "docker/naoqi/services/tablet",
+    "docker/tablet",
     "docker/tts-engine",
 ]
 typeCheckingMode = "standard"
