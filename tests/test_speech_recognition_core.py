@@ -226,8 +226,10 @@ def test_subscribe_returns_listening_after_the_begin_bip(rig):
     assert r.rec.subscribers_info() == [["Test", 30, 0.0]]
 
 
-def test_a_recognition_raises_a_naos_sequence_then_listens_again(rig):
-    r = rig("2.1")
+@pytest.mark.parametrize("version", ["2.1", "2.5"])
+def test_a_recognition_raises_the_robots_sequence_then_listens_again(rig, version):
+    """A NAO 2.1's, and a Pepper 2.5's: seen on one, the same bips and LEDs (Dec 7, 2026)."""
+    r = rig(version)
     r.rec.set_vocabulary(["yes", "no"], False)
     r.rec.subscribe("Test")
     m = r.mark()
@@ -535,6 +537,29 @@ def test_without_the_audio_expression_no_bip_is_played(rig):
     r.rec.subscribe("Test")
     r.rec.unsubscribe("Test")
     assert not any(k in ("bip", "leds") for k, *_ in r.trace.items)
+
+
+def test_a_naos_28_recognition_leaves_its_feedback_to_signs_and_feedback(rig):
+    r = rig("2.8")
+    r.rec.subscribe("Test")
+    r.rec.unsubscribe("Test")
+    assert not any(k in ("bip", "leds") for k, *_ in r.trace.items)
+    # what signs-and-feedback calls instead
+    handlers = {name: h for name, _, _, h in core.methods("2.8")}
+    handlers["_playBipStart"](r.rec)
+    handlers["_startEyesRotation"](r.rec)
+    assert r.trace.items[-2:] == [("bip", "begin"), ("leds", "eyes on")]
+
+
+def test_the_beamformer_is_on_while_the_dialog_says_so(rig):
+    """A Pepper's signs-and-feedback lights the shoulders only while it reads True."""
+    r = rig("2.5")
+    handlers = {name: h for name, _, _, h in core.methods("2.5")}
+    assert handlers["_beamformerEnabled"](r.rec) is False
+    handlers["_enableBeamformer"](r.rec)
+    assert handlers["_beamformerEnabled"](r.rec) is True
+    handlers["_disableBeamformer"](r.rec)
+    assert handlers["_beamformerEnabled"](r.rec) is False
 
 
 def test_the_module_knows_the_languages_the_engine_has_a_model_for():
