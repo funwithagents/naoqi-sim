@@ -230,9 +230,8 @@ class NaoqiSim:
     async def stop_activity_gesture(self) -> None:
         """The gesture a person stops the focused activity with on this version
         (specs/host/touch-input.md, "What a touch does, per version"): on 2.1 the three head
-        sensors held 3.5 s; on 2.8 the top camera covered and the front sensor held 2 s. Returns
-        once the gesture is done; Life stops the activity a few seconds later.
-        `GestureUnavailableError` on 2.5: a Pepper's gesture is not known yet."""
+        sensors held 3.5 s; on 2.5 and 2.8 the top camera covered and the front sensor held 2 s.
+        Returns once the gesture is done; Life stops the activity a few seconds later."""
         self.url  # noqa: B018  (raises NotRunningError)
         assert self._touch is not None
         await asyncio.to_thread(

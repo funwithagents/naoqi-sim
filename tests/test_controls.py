@@ -17,7 +17,7 @@ from naoqi_sim import controls as controls_module
 from naoqi_sim.audio_input import MicSource
 from naoqi_sim.audio_output import DevicePlayer
 from naoqi_sim.controls import Controls, stop_activity_gesture
-from naoqi_sim.errors import CameraNotFedError, GestureUnavailableError
+from naoqi_sim.errors import CameraNotFedError
 from naoqi_sim.touch_input import KEY, PEPPER_SENSORS, SENSORS, TouchInput
 from naoqi_sim.video_input import VideoInput
 
@@ -288,32 +288,42 @@ def test_the_28_stop_gesture_needs_a_top_camera(touch, memory):
     assert memory.writes == []
 
 
-def test_a_pepper_on_2_5_has_its_sensors_and_no_stop_gesture_yet(memory):
+def test_a_pepper_on_2_5_has_its_sensors_and_the_covered_camera_gesture(memory, video):
     pepper = TouchInput(connect=lambda: memory, robot="pepper")
     pepper.start()
-    controls = Controls(free_port(), "2.5", pepper, None, sleep=lambda s: None)
+    sleep = Recorder(pepper, video)
+    controls = Controls(free_port(), "2.5", pepper, video, sleep=sleep)
     controls.start()
     try:
         _, state = request(controls, "GET", "/api/state")
-        # what the page draws: a Pepper's sensors, and no stop button
+        # what the page draws: a Pepper's sensors, and the stop button
         assert state["robot_type"] == "pepper"
         assert state["touch"]["sensors"] == list(PEPPER_SENSORS)
-        assert state["gestures"] == {"stop_activity": False}
+        assert state["gestures"] == {"stop_activity": True}
         status, state = request(
             controls, "POST", "/api/touch/press", {"sensors": ["Bumper/Back"]}
         )
         assert status == 200 and state["touch"]["held"] == ["Bumper/Back"]
-        # a NAO's sensor is refused by name, the gesture with what to do instead
+        # a NAO's sensor is refused by name
         status, answer = request(
             controls, "POST", "/api/touch/press", {"sensors": ["LFoot/Bumper/Left"]}
         )
         assert status == 400 and "LFoot/Bumper/Left" in answer["error"]
-        status, answer = request(controls, "POST", "/api/gestures/stop-activity", {})
-        assert status == 409 and "not on NAOqi 2.5 yet" in answer["error"]
-        assert pepper.pressed() == [
-            "Bumper/Back"
-        ]  # the refused gesture pressed nothing
-        with pytest.raises(GestureUnavailableError):
+        request(controls, "POST", "/api/touch/release", {})
+        # a real Pepper 2.5.10.7 stops its activity with a NAO 6's gesture (Dec 7, 2026)
+        status, state = request(controls, "POST", "/api/gestures/stop-activity", {})
+        settle = controls_module.COVER_SETTLE_S
+        assert status == 200 and sleep.steps == [
+            (settle, [], True),
+            (2.0, ["Head/Touch/Front"], True),
+            (settle, [], True),
+        ]
+        assert (
+            state["touch"]["pressed"] == []
+            and state["cameras"]["top"]["covered"] is False
+        )
+        # without a top camera there is nothing to cover
+        with pytest.raises(CameraNotFedError, match="NAOqi 2.5"):
             stop_activity_gesture("2.5", pepper, None, "api")
     finally:
         controls.stop()

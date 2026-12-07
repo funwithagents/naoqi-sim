@@ -17,7 +17,7 @@ What is particular to each NAOqi version naoqi-sim runs, in one place: how its i
 | Built-ins added back ([naoqi-fidelity.md](container/naoqi-fidelity.md), [autonomous-life.md](container/autonomous-life.md)) | expressiveness, basic awareness, blinking, autonomous moves | expressiveness, blinking, autonomous moves | none needed (package services) |
 | Life at boot ([autonomous-life.md](container/autonomous-life.md), "The state at boot") | the suite boots it `disabled`; `_setStateChangeEnabled(True)` lets a client's `setState` through | `AL_DISABLE_LIFE=1` keeps it `disabled` | a module of ours sets a NAO's Life-at-boot switch off; a NAO's Life configuration from the robot image |
 | Speech recognition ([speech-recognition.md](services/speech-recognition.md)) | 2.1's method table, the dialog's grammar | 2.8's method table on 2.1's object model; no bip or LEDs asked | 2.8's, with `_AsrCompiler1` |
-| Gesture that stops an activity ([controls.md](host/controls.md), "The gesture") | three head sensors, 3 s | none yet | top camera covered, front sensor ([brightness-statistics.md](services/brightness-statistics.md)) |
+| Gesture that stops an activity ([controls.md](host/controls.md), "The gesture") | three head sensors, 3 s | top camera covered, front sensor, as 2.8 | top camera covered, front sensor ([brightness-statistics.md](services/brightness-statistics.md)) |
 | Posture library ([posture-library.md](services/posture-library.md)) | trimmed: no lying entries | the suite's: a Pepper's five entries are upright | trimmed: no lying entries |
 | Robot packages in the image ([container.md](container/container.md)) | `animations` | `animations`, a Pepper's `altactilegesture` and `signs-and-feedback` | `animations`, `altactilegesture`, `signs-and-feedback` |
 | Window and rendered cameras ([viewer.md](host/viewer.md)) | a NAO | a Pepper | a NAO |
@@ -46,7 +46,6 @@ Each gap with the open question that owns it; the question stays in its spec.
   - Services of robot packages reached from the host on Docker Desktop ([container.md](container/container.md), open question 3).
 - **2.5**
   - Which application of a real Pepper takes its Life to `interactive` and starts its main dialog; on the sim an activity the user installs does ([autonomous-life.md](container/autonomous-life.md), open question 9).
-  - The gesture that stops an activity ([controls.md](host/controls.md), "The gesture").
   - The listening feedback a real Pepper gives ([speech-recognition.md](services/speech-recognition.md), open question 8).
   - A Pepper's other robot packages, `boot-config` and `sleep-reactions` ([container.md](container/container.md), open question 5), and the built-ins it autoloads after the dialog; the tablet's later steps: the dialog's and awareness's calls, the video's sound, the tablet in the sim window ([tablet.md](services/tablet.md), "Steps" and open questions).
   - A real Pepper's version name ([config.md](runtime/config.md), "The robot").

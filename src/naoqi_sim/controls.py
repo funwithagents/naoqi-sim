@@ -22,7 +22,7 @@ from naoqi_sim import stack
 from naoqi_sim.audio_input import MicSource
 from naoqi_sim.audio_output import DevicePlayer
 from naoqi_sim.config import NaoqiVersion
-from naoqi_sim.errors import CameraNotFedError, GestureUnavailableError
+from naoqi_sim.errors import CameraNotFedError
 from naoqi_sim.touch_input import TouchInput
 from naoqi_sim.video_input import CAMERAS, VideoInput
 
@@ -34,12 +34,11 @@ MAX_BODY = 64 * 1024
 MAX_TAP_S = 60.0  # a request holds its thread while the tap lasts
 
 # The gesture that stops the focused activity, per version (specs/host/touch-input.md, "What a
-# touch does, per version"): on 2.1 the three head sensors held 3 s, past the threshold; on 2.8
-# the front sensor held between 1 and 2.9 s while the top camera is covered. A Pepper's (2.5) is
-# not known yet.
-STOP_GESTURE_VERSIONS = ("2.1", "2.8")
+# touch does, per version"): on 2.1 the three head sensors held 3 s, past the threshold; on 2.5
+# (a Pepper) and 2.8 (a NAO 6) the front sensor held between 1 and 2.9 s while the top camera is
+# covered, one rule of Life's configuration.
 STOP_HOLD_21_S = 3.5
-STOP_HOLD_28_S = 2.0
+STOP_HOLD_COVERED_S = 2.0
 COVER_SETTLE_S = (
     0.5  # covered frames reach _ALBrightnessStatistics, which raises at 10 Hz
 )
@@ -53,14 +52,8 @@ def stop_activity_gesture(
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Does `version`'s stop gesture with `holder`'s hands; returns once it is done (the
-    activity stops a few seconds later, Life's own delay). On 2.8 `CameraNotFedError` when the
-    top camera gets no frames: there is no camera to cover. `GestureUnavailableError` on a
-    version whose gesture the sim does not have yet."""
-    if version not in STOP_GESTURE_VERSIONS:
-        raise GestureUnavailableError(
-            f"the stop gesture is not on NAOqi {version} yet: stop the activity with "
-            "ALAutonomousLife.stopFocus()"
-        )
+    activity stops a few seconds later, Life's own delay). On 2.5 and 2.8 `CameraNotFedError`
+    when the top camera gets no frames: there is no camera to cover."""
     if version == "2.1":
         touch.press(holder, ["Head"])
         try:
@@ -70,8 +63,8 @@ def stop_activity_gesture(
         return
     if video is None:
         raise CameraNotFedError(
-            "the top camera gets no frames (video_input.top.source is none), and 2.8's stop "
-            "gesture covers it"
+            "the top camera gets no frames (video_input.top.source is none), and the stop "
+            f"gesture on NAOqi {version} covers it"
         )
     was_covered = video.covered()["top"]
     video.cover("top", True)
@@ -79,7 +72,7 @@ def stop_activity_gesture(
         sleep(COVER_SETTLE_S)
         touch.press(holder, ["Head/Touch/Front"])
         try:
-            sleep(STOP_HOLD_28_S)
+            sleep(STOP_HOLD_COVERED_S)
         finally:
             touch.release(holder, ["Head/Touch/Front"])
         sleep(
@@ -299,7 +292,7 @@ class Controls:
         state: dict[str, Any] = {
             "naoqi_version": self.version,
             "robot_type": self.touch.robot,
-            "gestures": {"stop_activity": self.version in STOP_GESTURE_VERSIONS},
+            "gestures": {"stop_activity": True},
             "touch": {
                 "sensors": list(self.touch.sensors),
                 "pressed": self.touch.pressed(),
@@ -445,7 +438,7 @@ class Controls:
                     self._json(e.status, {"error": e.message})
                 except ValueError as e:  # an unknown sensor or camera
                     self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
-                except (CameraNotFedError, GestureUnavailableError) as e:
+                except CameraNotFedError as e:
                     self._json(HTTPStatus.CONFLICT, {"error": str(e)})
                 except Exception as e:  # noqa: BLE001 (NAOqi stopping: say it, carry on)
                     log.warning("controls: %s failed: %s", self.path, e)

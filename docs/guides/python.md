@@ -98,7 +98,7 @@ await (
 )  # this NAOqi version's gesture to stop the running activity
 ```
 
-On NAOqi 2.5, `cover_camera` works on a fed camera, as on a NAO, and raises `CameraNotFedError` on a camera with no source; `stop_activity_gesture()` raises `GestureUnavailableError`: a Pepper's gesture is not there yet.
+On NAOqi 2.5, a Pepper stops its activity as a NAO 6 does: `stop_activity_gesture()` covers the top camera and holds the front head sensor. `cover_camera` and the gesture raise `CameraNotFedError` on a camera with no source.
 
 **Your microphone and loudspeakers.** With the `mic` source, muting switches your microphone off and the robot hears silence; with the `play` mode, muting silences your loudspeakers while the robot speaks on, its timing and events unchanged. Both end with the run:
 

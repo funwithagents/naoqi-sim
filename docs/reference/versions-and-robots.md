@@ -30,7 +30,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Face detection, people perception, engagement zones | ✓ | ✓ | ✓ |
 | Autonomous Life `solitary`: follows a face, opens a user session | ✓ | ✓ | ✓ |
 | Life goes `interactive` when a person walks up | ✓, with an activity you install | ✓, with an activity you install | ✓, with an activity you install |
-| Gesture that stops an activity | ✓, three head sensors held 3 s | *not yet* | ✓, a hand over the top camera and the front head sensor |
+| Gesture that stops an activity | ✓, three head sensors held 3 s | ✓, a hand over the top camera and the front head sensor | ✓, a hand over the top camera and the front head sensor |
 | Touch sensors | 13 | 8 | 13 |
 | Motion | ✓ | ✓, 17 joints and 3 wheels: `moveTo` moves the base | ✓ |
 | Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |

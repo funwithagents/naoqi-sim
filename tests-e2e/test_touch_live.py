@@ -1,4 +1,4 @@
-"""Touches on both versions (touch-input.md, controls.md and brightness-statistics.md, "Tests"):
+"""Touches on every version (touch-input.md, controls.md and brightness-statistics.md, "Tests"):
 a tap reaches the robot's own `ALTouch` and its events, and each version's gesture stops the
 focused activity as on a NAO, from Python and through the controls' HTTP API. The activity is
 ours (tests-e2e/packages/naoqi_sim_test_activity): it keeps the focus until it is stopped."""
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support import CONTROLS_PORT, nao_only, wait_until
+from support import CONTROLS_PORT, wait_until
 from test_life_scenario_live import build
 
 ACTIVITY = "naoqi_sim_test_activity/."
@@ -94,7 +94,6 @@ def test_a_peppers_bumper_reaches_altouch_and_its_event(nao):
 @pytest.fixture
 def activity(nao, tmp_path: Path):
     """Life on, our activity installed and focused; Life off and the package removed after."""
-    nao_only(nao, "no stop gesture yet")
     name = ACTIVITY.split("/")[0]
     nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
     pm = nao.service("PackageManager")
@@ -158,8 +157,8 @@ def test_the_stop_gesture_through_the_controls(nao, activity):
 
 
 def test_the_brightness_statistics_follow_the_camera_while_life_runs(nao, activity):
-    if nao.version.name != "2.8":
-        pytest.skip("2.8 only: a NAO 2.1 has no _ALBrightnessStatistics")
+    if nao.version.name == "2.1":
+        pytest.skip("a NAO 2.1 has no _ALBrightnessStatistics")
     memory = nao.service("ALMemory")
     events = Events(memory, "_ALBrightnessStatistics/Avg")
     wait_until(lambda: len(events.seen) >= 3, 10.0, "Life started the statistics")

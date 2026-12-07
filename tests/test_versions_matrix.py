@@ -18,7 +18,6 @@ from naoqi_sim.config import (
     ConfigError,
     NaoqiSimConfig,
 )
-from naoqi_sim.controls import STOP_GESTURE_VERSIONS
 from naoqi_sim.touch_input import ROBOT_SENSORS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,8 +99,8 @@ def test_the_matrix_gives_each_robot_its_postures_sensors_and_gesture():
         robot = _robot_type(version)
         assert postures[version] == ", ".join(ROBOT_POSTURES[robot]), version
         assert sensors[version] == str(len(ROBOT_SENSORS[robot])), version
-        has_gesture = version in STOP_GESTURE_VERSIONS
-        assert gesture[version].startswith(NOT_YET) != has_gesture, version
+        # every version has its stop gesture (controls.stop_activity_gesture)
+        assert not gesture[version].startswith(NOT_YET), version
 
 
 def test_the_versions_table_names_the_robots_each_version_runs():
