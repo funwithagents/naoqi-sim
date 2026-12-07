@@ -123,7 +123,7 @@ On 2.1, `goToPosture("Sit")` from `Stand` sometimes ends with `naoqi-bin` aborti
 
 Cause not found.
 
-- **Workaround**: none from a client; the live tier brings the robot back after it ([testing.md](../testing/testing.md)).
+- **Workaround**: none from a client; the live tier brings the robot back after it ([testing.md](../testing/testing.md)), and its sit-down test expects the closed session on 2.1, not strictly, as an intermittent known issue.
 
 ### What it does not do
 

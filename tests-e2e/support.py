@@ -282,13 +282,25 @@ def wait_until(check: Callable[[], bool], timeout: float, what: str) -> None:
     pytest.fail(f"{what} within {timeout} s")
 
 
-def known_issue(request, nao, reason: str, versions=("2.1", "2.5", "2.8")) -> None:
+def known_issue(
+    request,
+    nao,
+    reason: str,
+    versions=("2.1", "2.5", "2.8"),
+    intermittent: type[BaseException] | None = None,
+) -> None:
     """Marks the running test as an expected failure on these versions, strictly: it fails the day
     the behavior starts working, so the mark goes with the fix. `reason` says where the issue is
-    documented (a spec's known issue or open question)."""
+    documented (a spec's known issue or open question). An `intermittent` issue, one that happens
+    in some runs only, is not strict, and only its exception is expected: any other failure of
+    the test still fails it."""
     if nao.version.name in versions:
         request.applymarker(
-            pytest.mark.xfail(strict=True, reason=f"{nao.version.name}: {reason}")
+            pytest.mark.xfail(
+                strict=intermittent is None,
+                raises=intermittent,
+                reason=f"{nao.version.name}: {reason}",
+            )
         )
 
 
