@@ -5,8 +5,9 @@ back to watching. In English, and in French on a sim whose first language is Fre
 
 With our own packages only (tests-e2e/packages/, written for these tests: no Aldebaran package can
 be committed): a dialog package, whose topic starts our test application by voice, the
-application, and on 2.1 an interactive activity with a NAO launcher's condition, which a NAO 2.1
-user installs. 2.8 needs none: Life starts the dialog itself."""
+application, and on 2.1 and 2.5 an interactive activity that starts the main dialog when the person
+comes close, which a NAO 2.1 or Pepper 2.5 user installs (neither image has one). 2.8 needs none:
+Life starts the dialog itself."""
 
 import stat
 import time
@@ -22,7 +23,7 @@ from naoqi_sim.config import SetupSettings
 PACKAGES = Path(__file__).parent / "packages"
 DIALOG = "naoqi_sim_test_dialog"
 APP = "naoqi_sim_test_app"
-LAUNCHER = "naoqi_sim_test_launcher"  # 2.1 only
+LAUNCHER = "naoqi_sim_test_launcher"  # 2.1 and 2.5
 
 
 def build(name: str, dest: Path) -> Path:
@@ -42,7 +43,7 @@ def build(name: str, dest: Path) -> Path:
 
 
 def install(nao, tmp_path: Path) -> list[str]:
-    names = [DIALOG, APP] + ([LAUNCHER] if nao.version.name == "2.1" else [])
+    names = [DIALOG, APP] + ([LAUNCHER] if nao.version.name in ("2.1", "2.5") else [])
     pm = nao.service("PackageManager")
     for name in names:
         nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")

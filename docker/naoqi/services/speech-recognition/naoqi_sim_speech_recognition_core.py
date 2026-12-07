@@ -298,7 +298,7 @@ class Recognition(object):
         self.audio_expression = True
         self.visual_expression = True
         self.parameters = {"Sensitivity": 0.5}
-        if version == "2.8":
+        if version in ("2.5", "2.8"):  # their dialogs set it, and stop half-way if refused
             self.parameters["NbHypotheses"] = 1.0
         self.vocabulary = []
         self.word_spotting = False

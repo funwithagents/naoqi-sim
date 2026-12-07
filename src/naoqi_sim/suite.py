@@ -122,8 +122,8 @@ class Version:
     # A NAO's Life configuration, from the robot's `life` package (2.8: the desktop suite's has no
     # rule taking Life to a person; specs/container/autonomous-life.md)
     life_config: PackagedFile | None = None
-    # More of the robot's packages, installed at boot beside `animations` (2.8: its tactile
-    # gestures and its signs and feedback; specs/container/container.md, "Robot packages in the image")
+    # More of the robot's packages, installed at boot beside `animations` (2.5 and 2.8: its
+    # tactile gestures and its signs and feedback; specs/container/container.md, "Robot packages in the image")
     packages: tuple[RobotPackage, ...] = ()
     # Plain files of the robot's root filesystem (2.5: the QiMessaging bridge and the JavaScript
     # SDK its web server serves, and a Pepper's Life configuration; specs/services/tablet.md)
@@ -178,6 +178,20 @@ VERSIONS = {
                 _25 + "NAOqi%20SDK/naoqi-sdk-2.5.7.1-linux64.tar.gz",
                 "9139f4c984d13ed6cac0e487ebc6da3fe356975896734a1e6971b38aed05178d",
                 size=352_879_579,
+            ),
+        ),
+        packages=(
+            # A Pepper's tactile gestures and its signs and feedback, from its robot image, as 2.8
+            # takes a NAO 6's (specs/container/container.md, "Robot packages in the image")
+            RobotPackage(
+                "/opt/aldebaran/share/naoqi/apps/altactilegesture-1.0.0.pkg",
+                "e3fde7b3f27f5aca090e13036ca79f4a3a5ab2c0c7e84beb220136ef028e3b4a",
+                "altactilegesture.pkg",
+            ),
+            RobotPackage(
+                "/opt/aldebaran/share/naoqi/apps/signs-and-feedback-0.1.6.pkg",
+                "d6d2e6f90081c65c23f5fc315feb0ee3e0757309239043ef48d9664c25a8475c",
+                "signs-and-feedback.pkg",
             ),
         ),
         robot_files=(

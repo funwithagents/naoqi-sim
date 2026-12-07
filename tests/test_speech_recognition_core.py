@@ -560,7 +560,7 @@ def test_languages_are_the_installed_ones_the_engine_has(rig):
 
 
 def test_parameters_are_the_robots(rig):
-    r21, r28 = rig("2.1"), rig("2.8")
+    r21, r25, r28 = rig("2.1"), rig("2.5"), rig("2.8")
     assert r21.rec.get_parameter("Sensitivity") == 0.5
     r21.rec.set_parameter("Sensitivity", 0.7)
     assert r21.rec.get_parameter("Sensitivity") == 0.7
@@ -568,7 +568,10 @@ def test_parameters_are_the_robots(rig):
         RuntimeError, match="This engine does not support NbHypotheses setting"
     ):
         r21.rec.get_parameter("NbHypotheses")
-    r28.rec.set_parameter("NbHypotheses", 1.0)  # the 2.8 dialog sets it
+    # the 2.5 and 2.8 dialogs set it as they stop; refused, the dialog never restarts
+    r25.rec.set_parameter("NbHypotheses", 1.0)
+    assert r25.rec.get_parameter("NbHypotheses") == 1.0
+    r28.rec.set_parameter("NbHypotheses", 1.0)
     with pytest.raises(RuntimeError, match="does not support Timeout setting"):
         r28.rec.set_parameter("Timeout", 3000)
     assert r21.rec.get_context_param("ctx", "AccuracyRatio") == 1.0
