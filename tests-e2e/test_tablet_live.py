@@ -22,6 +22,7 @@ from test_life_scenario_live import LAUNCHER, build
 
 from naoqi_sim.tablet import TabletClient
 
+ACTIVITY = "naoqi_sim_test_activity"
 PACKAGE = "naoqi_sim_test_tablet"
 BASE = f"http://198.18.0.1/apps/{PACKAGE}/"
 PAGE = BASE + "features.html"
@@ -371,6 +372,67 @@ def test_a_page_outlives_the_activity_start_and_not_its_end(pepper, tmp_path):
             nao.sim.props.despawn(face.name)
         life.setState("disabled")
         pm.removePkg(LAUNCHER)
+
+
+def test_a_switch_of_activity_hides_the_page_before_it_not_after(pepper, tmp_path):
+    """As on a Pepper, where the dialog's activity is focused while a person is in front and an
+    application is started with `switchFocus`: Life reconfigures for the new activity with one
+    still focused, and its rule brings the idle screen back as it names the next activity. A page
+    shown before the switch is hidden; a page shown once `AutonomousLife/NextActivity` names the
+    new activity (an application's starting screen) stays while it runs. Measured on a real
+    Pepper 2.5.10.7: `showBubblesView()` 29 ms after "Will switch focus", a page shown on
+    NextActivity still on the screen."""
+    nao = pepper.nao
+    life = nao.service("ALAutonomousLife")
+    memory = nao.service("ALMemory")
+    pm = nao.service("PackageManager")
+    first, second = f"{LAUNCHER}/.", f"{ACTIVITY}/."
+    for name in (LAUNCHER, ACTIVITY):
+        if pm.hasPackage(name):
+            pm.removePkg(name)
+        nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
+        assert pm.install(f"/tmp/{name}.pkg")
+
+    def switch(to: str) -> None:
+        life.switchFocus(to, _async=True)
+        wait_until(
+            lambda: memory.getData("AutonomousLife/NextActivity") == to,
+            10,
+            "NextActivity",
+        )
+
+    try:
+        life.setState("solitary")
+        pepper.screen.wait_for("idle", 15)
+        life.switchFocus(first)
+        wait_until(
+            lambda: life.focusedActivity() == first, 20, "the first activity focused"
+        )
+        time.sleep(3.0)  # settled: Life's rules see the focus
+        # a page shown before the switch: hidden
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
+        switch(second)
+        pepper.screen.wait_for("idle", 5)
+        wait_until(
+            lambda: life.focusedActivity() == second, 10, "the second activity focused"
+        )
+        time.sleep(3.0)
+        # a page shown once NextActivity names the next one: it stays
+        switch(first)
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
+        wait_until(
+            lambda: life.focusedActivity() == first,
+            10,
+            "the first activity focused again",
+        )
+        time.sleep(2.0)
+        assert pepper.screen.state()["view"] == "web"
+    finally:
+        life.setState("disabled")
+        for name in (LAUNCHER, ACTIVITY):
+            pm.removePkg(name)
 
 
 # --- an application ----------------------------------------------------------------------------
