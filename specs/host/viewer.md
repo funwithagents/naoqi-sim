@@ -8,6 +8,7 @@ tests:
   - tests-e2e/test_video_input_live.py
   - tests/test_sim.py
   - tests-e2e/test_naoqisim_live.py
+  - tests/test_touch_input.py
 ---
 
 # Viewer: the simulated world
@@ -16,7 +17,7 @@ tests:
 
 ## Purpose
 
-The NAO in its scene: a window showing the robot posed from naoqi-sim's NAOqi, the head-camera renders the video input injects ([video-input.md](video-input.md)), and later the clicks the touch input turns into touches ([touch-input.md](touch-input.md)). It comes from naoqi-viewer, a separate package that owns the NAO MuJoCo model, the license-gated meshes and the 3D rendering; naoqi-sim drives its **sim mode**, built and specified with naoqi-viewer (its `specs/api.md` and `specs/config.md`).
+The NAO in its scene: a window showing the robot posed from naoqi-sim's NAOqi, the head-camera renders the video input injects ([video-input.md](video-input.md)), and the double-clicks on its touch sensors the touch input turns into touches ([touch-input.md](touch-input.md), "The sim window"). It comes from naoqi-viewer, a separate package that owns the NAO MuJoCo model, the license-gated meshes and the 3D rendering; naoqi-sim drives its **sim mode**, built and specified with naoqi-viewer (its `specs/api.md` and `specs/config.md`).
 
 naoqi-viewer is a kinematic mirror, not a physics simulation: it reads joint angles and the torso pose from NAOqi over qi (`ALMotion.getAngles("Body", True)` and `getTransform("Torso", 1, True)` at 50 Hz), writes them into the model and renders at 60 Hz. The viewer is not a device ([devices.md](devices.md)), but it lives on the host and a running `NaoqiSim` owns it as it owns the devices.
 
@@ -33,6 +34,7 @@ naoqi-viewer is a kinematic mirror, not a physics simulation: it reads joint ang
 | Model variant | Aldebaran's meshes if the user ran `naoqi-viewer fetch-meshes`, else the placeholder visuals | Passes `viewer.variant` through; the meshes never pass through naoqi-sim |
 | Props | Appends a pool of hidden faces and objects to every sim-mode scene; spawns, moves and hides them on request, the window and the camera renders agreeing (naoqi-viewer's `props.md`) | Exposes them as `sim.props` and manages NAOqi's frames: a pose relative to the robot converted to the scene's, through `ALMotion.getRobotPosition` ([props.md](props.md)) |
 | People markers | Reads `PeoplePerception/` from ALMemory and draws one marker per person in the window, never in a camera render (naoqi-viewer's `people.md`) | Passes `viewer.people_display` through; the keys are written by naoqi-sim's own `ALPeoplePerception` ("Configuration", below), or by a client's |
+| Touch | Turns a double-click on a touch zone of its model into a `touch` event naming the sensor, sent to its caller (`on_event`), and flashes the zone (naoqi-viewer's `viewer.md`, "Touch by double-click") | Receives the event (`SimWorld`) and taps the sensor through the touch input, holder `window` ([touch-input.md](touch-input.md), "The sim window") |
 
 - The viewer process only reads NAOqi. Everything NAOqi-specific (colorspaces, subscriptions, `putImage`, touch events) stays in naoqi-sim, which keeps the viewer generic.
 
@@ -72,7 +74,7 @@ Closing the sim window stops the viewer only; the robot keeps running, and the `
 
 Through the `naoqi-sim[viewer]` extra, which pulls naoqi-viewer and with it MuJoCo. Without it, naoqi-sim runs with no window and no render camera: every NAOqi API, speech, the audio input and the webcam all work, which suits servers. naoqi-viewer depends on libqi only, never on naoqi-sim, so the chain stays one-way.
 
-- naoqi-viewer is not on PyPI: `[tool.uv.sources]` takes it from its GitHub repository (`funwithagents/naoqi-viewer`), pinned to a commit, as the libqi wheels are taken from theirs, and a project depending on naoqi-sim from git gets that pin with it ([project.md](../project.md), "Distribution"). Its meshes, fetched with `naoqi-viewer fetch-meshes`, are shared by every environment on the machine. The pin is naoqi-viewer's commit `727e136`: it draws a NAO or a Pepper, the one `world.robot` names (since `727e136`), reads the robot's type, version and colour from `RobotConfig/` and paints Aldebaran's meshes in that colour (since `e16c92b`, which naoqi-sim's `robot.color` feeds: [config.md](../runtime/config.md), "The robot"); its face props show a life-size face ([props.md](props.md), "Where to put things"), which naoqi-sim's people perception sizes its distances on (since `8d696b8`), its people display subscribes to `ALPeoplePerception` (since `bd3b71f`), and its camera display works on 2.8, whose `ALVideoDevice` has no `unsubscribeAllInstances` (before `2b79abd` the display stayed grey there), reading the cameras in YUV422.
+- naoqi-viewer is not on PyPI: `[tool.uv.sources]` takes it from its GitHub repository (`funwithagents/naoqi-viewer`), pinned to a commit, as the libqi wheels are taken from theirs, and a project depending on naoqi-sim from git gets that pin with it ([project.md](../project.md), "Distribution"). Its meshes, fetched with `naoqi-viewer fetch-meshes`, are shared by every environment on the machine. The pin is naoqi-viewer's commit `f800d2f`: its window's double-click on a touch sensor of either robot is a `touch` event to its caller (protocol 3, since `f800d2f`); it draws a NAO or a Pepper, the one `world.robot` names (since `727e136`), reads the robot's type, version and colour from `RobotConfig/` and paints Aldebaran's meshes in that colour (since `e16c92b`, which naoqi-sim's `robot.color` feeds: [config.md](../runtime/config.md), "The robot"); its face props show a life-size face ([props.md](props.md), "Where to put things"), which naoqi-sim's people perception sizes its distances on (since `8d696b8`), its people display subscribes to `ALPeoplePerception` (since `bd3b71f`), and its camera display works on 2.8, whose `ALVideoDevice` has no `unsubscribeAllInstances` (before `2b79abd` the display stayed grey there), reading the cameras in YUV422.
 - The dev environment installs the extra, so the code that drives the viewer type-checks against naoqi-viewer's real API; the fast tier never launches it.
 
 ### In the live tier and CI
