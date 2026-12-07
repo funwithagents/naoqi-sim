@@ -41,7 +41,11 @@ GL_STATES = {-1: "qidefault", 0: "disabled", 1: "asleep", 2: "stopApp", 101: "ne
              102: "negative", 103: "neutral", 104: "positive", 105: "positive-excited", 106: "boot"}
 WIFI_STATUS = "CONNECTED"
 WIFI_MAC = "00:00:00:00:00:00"
-KEYBOARDS = ["English", "French"]
+# a real Pepper 2.5.10.7's tablet's (Dec 7, 2026): Android input methods, by their ids
+KEYBOARDS = [
+    "jp.co.omronsoft.iwnnime.ml/.standardcommon.IWnnLanguageSwitcher",
+    "com.android.inputmethod.latin/.LatinIME",
+]
 _COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
