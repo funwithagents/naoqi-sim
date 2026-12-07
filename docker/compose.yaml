@@ -115,6 +115,9 @@ services:
     depends_on: [tts]
     ports:
       - "127.0.0.1:9559:9559"
+      # naoqi-bin's own port Choregraphe 2.1 pushes the behavior it plays to (specs/container/container.md,
+      # "Network layout").
+      - "127.0.0.1:15000:15000"
     volumes:
       - packages-2.1:/home/nao/.local/share/PackageManager
     extra_hosts:

@@ -205,7 +205,7 @@ Which robot a NAOqi is comes from one preference, `etc/naoqi/ALRobotModel.xml`, 
 
 ### Network layout
 
-Port 9559 is the only qi port, published on the host as `127.0.0.1:9559`. 2.5 also publishes a Pepper's web server, its port 80, as `127.0.0.1:9566`: HTTP, which the single-port rule below does not concern ([tablet.md](../services/tablet.md), "The robot's web server").
+Port 9559 is the only qi port, published on the host as `127.0.0.1:9559`. 2.1 also publishes `naoqi-bin`'s port 15000 as `127.0.0.1:15000`: Choregraphe 2.1 pushes the behavior it plays there, not over qi, and without it Play fails with "could not connect to the robot" while every qi command works (measured Dec 7, 2026). 2.5 also publishes a Pepper's web server, its port 80, as `127.0.0.1:9566`: HTTP, which the single-port rule below does not concern ([tablet.md](../services/tablet.md), "The robot's web server").
 
 - **2.1**: `naoqi-bin -b 0.0.0.0 -p 9559`. The broker is the public endpoint; every in-process service is served on it.
 - **2.8**: `naoqi-bin` is only a launcher (ServiceDirectory, `ALServiceManager`, `PackageManager`). The services run in child processes (`naoqi-service`, one `qilaunch` per package service), each on its own random port, some on loopback only. The desktop suite's `core` package has a `qi-secure-gateway` that binds `0.0.0.0:9559` and relays every service, so a client outside the container, which reaches 9559 only, reaches them all. So `naoqi-bin` listens on `tcp://127.0.0.1:9558` (`--qi-listen-url`), leaving 9559 to the gateway; every service then advertises `tcp://<container>:9559` and `tcp://127.0.0.1:9559`.
