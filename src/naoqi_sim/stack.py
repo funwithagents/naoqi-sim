@@ -26,6 +26,10 @@ AUDIO_OUTPUT_PORT = 9562  # the tts container streams to host.docker.internal:95
 HOST_LINK_PORT = (
     9563  # the containers' services connect out to host.docker.internal:9563
 )
+# A Pepper's web server, the robot's port 80 (specs/services/tablet.md): on the NAOqi versions
+# whose container serves one
+WEB_PORT = 9566
+WEB_SERVER_VERSIONS = frozenset({"2.5"})
 
 
 @dataclass(frozen=True)

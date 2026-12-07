@@ -108,6 +108,7 @@ extraPaths = [
     "docker/naoqi/services/speech-recognition",
     "docker/naoqi/services/brightness-statistics",
     "docker/naoqi/services/posture-library",
+    "docker/naoqi/services/tablet",
     "docker/tts-engine",
 ]
 typeCheckingMode = "standard"

@@ -130,6 +130,7 @@ def env(docker, monkeypatch):
     monkeypatch.setattr(sim, "NAOQI_PORT", free_port())
     monkeypatch.setattr(sim, "AUDIO_OUTPUT_PORT", free_port())
     monkeypatch.setattr(sim, "HOST_LINK_PORT", free_port())
+    monkeypatch.setattr(sim, "WEB_PORT", free_port())
     viewer = Viewer()
     monkeypatch.setattr(sim, "viewer_config", viewer.viewer_config)
     monkeypatch.setattr(sim, "SimWorld", viewer.world)
@@ -405,6 +406,25 @@ def test_a_taken_port_fails_before_anything_starts(env, which):
         with pytest.raises(PortInUseError, match=str(getattr(sim, which))):
             asyncio.run(sim.NaoqiSim(config).start())
     assert compose_calls(env) == []
+
+
+@pytest.mark.parametrize(
+    ("version", "refused"), [("2.5", True), ("2.1", False), ("2.8", False)]
+)
+def test_a_taken_web_server_port_fails_a_naoqi_that_serves_pages(env, version, refused):
+    """9566 is a Pepper's web server (specs/services/tablet.md): only 2.5 needs it free."""
+    config = sim_config(naoqi=NaoqiSettings(version=version), viewer=HEADLESS)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", sim.WEB_PORT))
+        s.listen()
+        if refused:
+            with pytest.raises(PortInUseError, match=str(sim.WEB_PORT)):
+                asyncio.run(sim.NaoqiSim(config).start())
+            assert compose_calls(env) == []
+        else:
+            naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+            asyncio.run(naoqisim.start())
+            asyncio.run(naoqisim.stop())
 
 
 def test_the_host_link_port_is_free_to_use_without_an_audio_input(env):

@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import pytest
+from ports import free_port
 
 # Code that runs in the Linux containers: its tests skip on Windows (tests/conftest.py).
 pytestmark = pytest.mark.container_code
@@ -131,6 +132,39 @@ FAKE_HOSTNAME = textwrap.dedent(
     """\
     #!/bin/bash
     [ "$1" = -I ] && printf '%s\\n' "${FAKE_HOSTNAME_I:-}"
+    """
+)
+
+# 2.5's web server (specs/services/tablet.md): nginx answers every GET on NAOQI_SIM_WEB_PORT, as
+# the real one does for the libraries and, through the bridge, the socket.io handshake; with
+# FAKE_DIR/web-down it exits at once. The bridge is any python2 run: it records what it ran.
+FAKE_NGINX = textwrap.dedent(
+    """\
+    import os, sys
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    d = os.environ["FAKE_DIR"]
+    with open(os.path.join(d, "nginx-args"), "w") as f:
+        f.write(" ".join(sys.argv[1:]))
+    if os.path.exists(os.path.join(d, "web-down")):
+        sys.exit(1)
+    class Ok(BaseHTTPRequestHandler):
+        def do_GET(self):
+            with open(os.path.join(d, "web-gets"), "a") as f:
+                f.write(self.path + "\\n")
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+        def log_message(self, *a):
+            pass
+    HTTPServer(("127.0.0.1", int(os.environ["NAOQI_SIM_WEB_PORT"])), Ok).serve_forever()
+    """
+)
+FAKE_PYTHON2 = textwrap.dedent(
+    """\
+    import os, sys, time
+    with open(os.path.join(os.environ["FAKE_DIR"], "python2-args"), "w") as f:
+        f.write(" ".join(sys.argv[1:]))
+    time.sleep(3600)
     """
 )
 
@@ -330,6 +364,9 @@ class Fakes:
         (self.bin / "naoqi-service").write_text(FAKE_NAOQI_BIN)  # 2.5's NAOqi
         (self.bin / "iptables").write_text(FAKE_IPTABLES)
         (self.bin / "hostname").write_text(FAKE_HOSTNAME)
+        (self.bin / "nginx").write_text(f"#!{sys.executable}\n{FAKE_NGINX}")
+        (self.bin / "python2").write_text(f"#!{sys.executable}\n{FAKE_PYTHON2}")
+        self.web_port = free_port()
         for f in self.bin.iterdir():
             f.chmod(0o755)
         self.naoqi_home = tmp_path / "naoqi"
@@ -357,6 +394,7 @@ class Fakes:
             "NAOQI_SIM_SERVICE_LOGS": str(self.service_logs),
             "NAOQI_SIM_POLL_INTERVAL": "0.05",
             "FAKE_QICLI_SERVICES": SERVICES,
+            "NAOQI_SIM_WEB_PORT": str(self.web_port),
             **extra,
         }
 
@@ -598,6 +636,57 @@ def test_sequence_on_2_5(fakes):
     # a Pepper, the one robot this NAOqi runs
     assert fakes.naoqi_bin("model-file") == str(fakes.models / "JULIETTEY20B2C.xml")
     assert "robot: pepper 1.8 (JULIETTEY20B2C.xml)" in ep.output()
+
+
+def test_2_5_serves_a_peppers_web_pages_before_it_is_ready(fakes):
+    """nginx with the robot's locations and the robot's QiMessaging bridge, checked through nginx
+    (a library, the bridge's socket.io handshake) before ready (specs/services/tablet.md)."""
+    ep = Entrypoint(fakes, "2.5")
+    ep.wait_for_ready()
+    assert (fakes.dir / "nginx-args").read_text() == (
+        f"-c {fakes.naoqi_home}/etc/naoqi-sim-nginx.conf -g daemon off;"
+    )
+    bridge = fakes.dir / "python2-args"  # the bridge's record, written as it starts
+    end = time.time() + 5
+    while not bridge.exists() and time.time() < end:
+        time.sleep(0.05)
+    assert bridge.read_text() == f"{fakes.naoqi_home}/bin/qimessaging-json"
+    gets = (fakes.dir / "web-gets").read_text().split()
+    assert gets[-2:] == ["/libs/qi/2/qi.js", "/libs/qimessaging/2/socket.io/1/"]
+    assert f"web server on {fakes.web_port}" in ep.output()
+    ep.stop()
+
+
+def test_2_5_fails_when_its_web_server_does_not_answer(fakes):
+    (fakes.dir / "web-down").write_text("")
+    ep = Entrypoint(fakes, "2.5")
+    assert ep.wait_exit() == 1
+    assert "nginx exited" in ep.output()
+    assert not (fakes.dir / "ready").exists()
+
+
+def test_2_5_loads_a_peppers_tablet_service_when_the_sim_has_a_tablet(fakes):
+    """ALTabletService's front after the other fronts, its core the last of our modules, both
+    checked at boot (specs/services/tablet.md)."""
+    ep = Entrypoint(fakes, "2.5", {"NAOQI_SIM_TABLET": "1"})
+    ep.wait_for_ready()
+    ep.stop()
+    copy = Path(fakes.naoqi_bin("autoload-env")).read_text()
+    assert f"pythonbridge\n{OURS}naoqi_sim_tablet_front\nanimatedspeech\n" in copy
+    modules = fakes.naoqi_bin("modules").split()
+    assert modules[-1] == "naoqi_sim_tablet_almodule"
+    checked = [c for c in fakes.calls() if c.startswith("info ")]
+    assert f"info ALTabletService {URL_25}" in checked
+    assert f"info _NaoqiSimTablet {URL_25}" in checked
+
+
+def test_2_5_has_no_tablet_service_by_default(fakes):
+    ep = Entrypoint(fakes, "2.5")
+    ep.wait_for_ready()
+    ep.stop()
+    assert "tablet" not in Path(fakes.naoqi_bin("autoload-env")).read_text()
+    assert "tablet" not in fakes.naoqi_bin("modules")
+    assert not any("ALTabletService" in c for c in fakes.calls())
 
 
 def test_2_5_fails_when_a_launcher_service_did_not_load(fakes):

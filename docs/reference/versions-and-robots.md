@@ -35,6 +35,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Motion | ✓ | ✓, 17 joints and 3 wheels: `moveTo` moves the base | ✓ |
 | Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |
 | Robot packages installed | `animations` | `animations` | `animations`, tactile gestures, signs and feedback |
+| The robot's web server: applications' pages at `http://127.0.0.1:9566/apps/<package>/`, `QiSession` in a page | *not yet* | ✓ | *not yet* |
 | Tablet (`ALTabletService`) | – | *not yet*: not in the desktop NAOqi | – |
 <!-- /matrix -->
 
