@@ -418,6 +418,11 @@ class Container:
         res = _run("docker", "logs", "--since", since, self.version.container)
         return res.stdout + res.stderr
 
+    def last_lines(self, n: int) -> str:
+        """The container's last `n` log lines: NAOqi's own output, its abort if it died."""
+        res = _run("docker", "logs", "--tail", str(n), self.version.container)
+        return res.stdout + res.stderr
+
     def speech_log(self) -> list[dict]:
         """Entries of the ALTextToSpeech replacement's JSON-lines log."""
         res = _run(

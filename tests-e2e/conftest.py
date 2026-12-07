@@ -117,6 +117,11 @@ class Nao:
     def running(self) -> bool:
         return self._session is not None
 
+    @property
+    def gone(self) -> bool:
+        """Whether NAOqi went away under a running robot: its session dropped (naoqi-bin died)."""
+        return self._session is not None and not self._session.isConnected()
+
     def start(self) -> None:
         """Starts the robot, retrying once a boot that fails. A boot that fails again is
         remembered (`boot_error`) and raised, so the test that (re)started it fails with it."""
@@ -229,6 +234,15 @@ def _the_robot_runs(request):
     nao = request.getfixturevalue("nao")
     if reason := not_yet(nao.version.name, request.node.module.__name__):
         pytest.skip(reason)
+    if nao.gone:
+        # The test that was running when NAOqi died has failed with it; bring the robot back,
+        # so the tests after it do not fail on a dead session too, and show why it died.
+        print(
+            f"\nNAOqi {nao.version.name} went away during {nao.last_test}, its last lines:\n"
+            f"{nao.container.last_lines(40)}\nbringing the robot back",
+            file=sys.__stderr__,
+        )
+        nao.stop()
     if nao.boot_error is None and not nao.running:
         try:
             nao.start()
