@@ -120,9 +120,12 @@ From the 2.5.10.7 robot image (the one the sim's 2.5 image data pins) and the 2.
   | Sleep | `setMode("SleepFeedback")`, then `setMode("Sleep")` ("Turn off tablet in sleep") | Going to sleep ("the tablet will also be turned off and previous apps images cleaned") |
   | Stop AutonomousTablet for disabled | `setEnabled(0)` | `disabled` |
 
-  So on a Pepper the tablet goes back to its bubbles when Life changes state. As measured on the sim with this configuration, the rule did not run as an activity started, but when it ended and Life went back to `solitary`.
-  - An activity's start leaves the tablet as it is. `_ALAutonomousTablet` logs "Don't display loading screen" and "Don't display app screen because `ALDialog._isRunDialogInstalled` == True", which is the case on a Pepper, since `run_dialog` is installed there.
-  - So an application's page stays on screen while the activity runs, and does not outlive it.
+  So on a Pepper the tablet goes back to its bubbles when Life changes state: an activity started while another is focused, an activity that ends, `interactive` back to `solitary`, the stop gesture. Measured on a real Pepper 2.5.10.7 (Dec 7, 2026), in the same order on the sim:
+  - **Starting an activity while another is focused**, as on a Pepper with a person in front (its dialog's activity is focused) and an application started with `switchFocus`: Life ends the focused activity, waits for the speech to reset, names the next activity in `AutonomousLife/NextActivity` ("Will switch focus"), and calls `showBubblesView()` about 30 ms later, before the new activity starts. A page shown before the switch is hidden; a page shown once `NextActivity` names the new activity stays on screen while it runs.
+  - **Starting an activity with none focused** (from `solitary` with no one in front) does not run the rule: the page stays.
+  - **An activity that ends**, and `interactive` back to `solitary` (about 5 s after the person is lost): the rule runs about a second after the change, and the page is hidden.
+  - An activity's start shows no screen of its own. `_ALAutonomousTablet` logs "Don't display loading screen" and "Don't display app screen because `ALDialog._isRunDialogInstalled` == True", and Life "Don't say loading sentence" for the same reason, which is the case on a Pepper, since `run_dialog` is installed there.
+  - So an application's page shown once it is named, or once it runs, stays on screen while it runs, and does not outlive it.
 
   The robot's configuration otherwise matches the suite's, with three exceptions:
   - it subscribes to `ALMood` on a 1.91 GHz head only (`RobotConfig/Head/Device/Processor/Frequency`);
@@ -392,6 +395,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - **Life**:
     - its transitions through `_ALAutonomousTablet`;
     - a page outliving an activity's start and not its end, with the launcher activity Life starts for a person.
+    - a switch of activity with one focused (`switchFocus`): a page shown before it hidden, a page shown once `NextActivity` names the new activity kept while it runs.
   - **An application**: the Choregraphe application of `naoqi_sim_test_tablet`, start to end:
     - Show App, then a touch on its page raising the event it waits for;
     - `executeJS`;
@@ -440,6 +444,7 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
   - `playVideo` of a 6 s H.264 and AAC clip, ending with `videoFinished`;
   - `hide`, then a touch on the idle screen as `onTouchDown` in the screen's pixels.
 - **Life and an activity**: with the robot's Life configuration, an activity's start leaves the page on screen, and the idle screen comes back when the activity ends and Life is `solitary` again. That holds whether Life started the activity for a person (the launcher activity) or a client did (`switchFocus`). `getCurrentLifeActivity` names the focused activity.
+  - Dec 7, 2026, against a real Pepper 2.5.10.7: that start is one with no activity focused. Started while another is focused (`switchFocus`), Life calls `showBubblesView()` about 3 ms after naming it in `NextActivity` on the sim (30 ms on the robot, after a half-second wait for the speech to reset that the sim's speech does not need): a page shown before the switch is hidden, one shown on `NextActivity` stays, on both.
   - `_ALAutonomousTablet` also logs "Error when displaying applications: Cannot find service 'ALRALManagerModule'", the Android launcher's, which the sim does not have. The idle screen comes back all the same.
 - **A drag**: Chromium takes a finger's drag as a pan and cancels the pointer, so the moves after it are lost. The shell's views allow no pan, so a drag on the idle screen, an image or a video reports every move and its up where the finger left. In a page, a cancelled pointer is reported as the finger's up, where it last was.
 - **A paused GIF**: the screen shows the frame it was on, until `resumeGif`.
