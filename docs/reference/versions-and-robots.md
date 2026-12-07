@@ -22,7 +22,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Voice (`ALTextToSpeech`, `ALAnimatedSpeech`), thirteen languages | ✓ | ✓ | ✓ |
 | Sound files (`ALAudioPlayer`) | ✓ | ✓ | ✓ |
 | Microphones (`ALAudioDevice`): your microphone, or sounds a test plays | ✓ | ✓ | ✓ |
-| Speech recognition and the dialog | ✓ | ✓, no bip or LEDs when listening | ✓ |
+| Speech recognition and the dialog | ✓ | ✓ | ✓ |
 | Cameras from your webcam (`--webcam`) | ✓ | ✓, top and bottom; the depth camera gets no frames | ✓ |
 | Cameras from the 3D scene (`"render"`) | ✓ | ✓, top and bottom | ✓ |
 | Faces and objects placed in the scene (`sim.props`) | ✓ | ✓ | ✓ |

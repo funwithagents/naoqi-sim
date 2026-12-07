@@ -290,7 +290,12 @@ class Recognition(object):
         self._report = report
         self.languages = [l for l in installed if l in LANGUAGES]
         self.language = self.languages[0] if self.languages else ""
-        self.own_feedback = version == "2.1"
+        # A NAO 2.1's and a Pepper 2.5's recognition play their bips and turn their LEDs
+        # themselves; a NAO 6's leaves them to signs-and-feedback (speech-recognition.md)
+        self.own_feedback = version in ("2.1", "2.5")
+        # what the dialog sets when it listens to a person it is engaged with; a Pepper's
+        # signs-and-feedback reads it before lighting the shoulders
+        self.beamformer = False
 
         self._lock = threading.RLock()
         self.subscribers = {}  # name -> [period, precision]
@@ -938,9 +943,9 @@ ONLY_28 = [
     ("getContextSets", 0, {}, lambda s: s.get_context_sets()),
     ("_connectRemote", 0, {}, _none),
     ("_disconnectRemote", 0, {}, _none),
-    ("_enableBeamformer", 0, {}, _none),
-    ("_disableBeamformer", 0, {}, _none),
-    ("_beamformerEnabled", 0, {}, _const(False)),
+    ("_enableBeamformer", 0, {}, lambda s: setattr(s, "beamformer", True)),
+    ("_disableBeamformer", 0, {}, lambda s: setattr(s, "beamformer", False)),
+    ("_beamformerEnabled", 0, {}, lambda s: s.beamformer),
     ("_playBipStart", 0, {}, lambda s: s.feedback.begin_bip()),
     ("_playBipStop", 0, {}, lambda s: s.feedback.end_bip()),
     ("_startEyesRotation", 0, {}, lambda s: s.feedback.start_eyes()),

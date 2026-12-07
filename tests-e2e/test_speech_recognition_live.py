@@ -341,8 +341,11 @@ def test_unsubscribe_resets_the_words_unless_the_dialog_still_listens(nao, asr, 
         )  # the 2.1 dialog subscribes only while a script subscribes it
 
 
-def test_the_bips_are_played_on_2_1_unless_the_audio_expression_is_off(nao, asr):
-    if nao.version.name != "2.1":
+def test_the_bips_are_played_on_2_1_and_2_5_unless_the_audio_expression_is_off(
+    nao, asr
+):
+    """The recognition plays them itself on a NAO 2.1 and a Pepper 2.5."""
+    if nao.version.name == "2.8":
         pytest.skip(
             "on 2.8 a NAO's feedback application plays them, through hidden methods"
         )
