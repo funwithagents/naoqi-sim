@@ -252,7 +252,8 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - The device's getters answer a fixed tablet: a model the app is built for (`LPT_200AR`), with a real one's values read on the robot (open question 2).
 - **The idle screen and the language.**
   - `_setOpenGLState` and `resetTablet` change the idle screen.
-  - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does.
+  - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does. It answers True; a real Pepper whose tablet was already in French answered False to `setTabletLanguage("fr")` (Dec 7, 2026), and with that one answer it is not known what it accepts.
+  - `getAvailableKeyboards` answers a real Pepper's two Android input methods, by their ids (`jp.co.omronsoft.iwnnime.ml/.standardcommon.IWnnLanguageSwitcher` and `com.android.inputmethod.latin/.LatinIME`, Dec 7, 2026), and `setKeyboard` takes one of them.
 - **The core holds the tablet's side**, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
 - **With no tablet connected** (its container not started yet, or restarting), `ALTabletService` answers from its state. The calls that need the tablet answer as a robot's tablet that does not respond (open question 1).
 
@@ -263,7 +264,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - The file is taken from the robot image at fetch time (`/opt/aldebaran/etc/naoqi/autonomy.cfg`, SHA-256 `694b9ee95297ed7c6de659d8be0460a4d297c2a1629f85938b88c17075df8108`) and installed at `~/.config/naoqi/autonomy.cfg`, as 2.8 does with a NAO's ([autonomous-life.md](../container/autonomous-life.md), "2.8: a NAO's Life configuration").
   - Its other differences are harmless on the sim: the `ALMood` subscription is conditioned on a real head's processor, and `mood` is not loaded on 2.5.
 - **Its calls are logged** by the sim's `ALTabletService` (debug log), per mode and per transition. That record of what each Life transition does to the tablet is checked against a `qicli trace` on a Pepper (open question 2).
-- **Life is `disabled` at boot**, the 2.5 sim's default ([autonomous-life.md](../container/autonomous-life.md)). The module is then not enabled, and the idle screen stays as the tablet booted. With `setup.life_on` the module is enabled as on a robot. Which state a Pepper's idle screen shows with Life disabled is open question 12.
+- **Life is `disabled` at boot**, the 2.5 sim's default ([autonomous-life.md](../container/autonomous-life.md)). The module is then not enabled, and the idle screen stays as the tablet booted. With `setup.life_on` the module is enabled as on a robot. Once Life has gone `disabled` from another state, the module takes the idle screen to its `disabled` state (0), which a real Pepper 2.5.10.7 shows as a dot in the centre of a dark screen, now and then with pink bubbles (seen Dec 7, 2026); the sim draws that.
 - **With the tablet unplugged** (`enabled: false`), the module is not loaded, as its calls would fail.
 
 ### The screen, a `tablet` container
@@ -498,5 +499,5 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
 11. **The tablet's language**: after the language is changed in the robot's settings page, the tablet's locale (`persist.sys.locale` and `persist.sys.language` through `adb`) and the web view's `navigator.language` and `Accept-Language`. That says whether the sim's tablet should follow `setTabletLanguage` or the robot's language.
 12. **The idle screen in each state**:
     - filmed on a Pepper in each of Life's states (`disabled`, `solitary`, `interactive`, `safeguard`), during the stop gesture and sleep, and touched;
-    - which state a Pepper shows with Life disabled.
+    - which state a Pepper shows with Life disabled (settled Dec 7, 2026: a dot in the centre, now and then pink bubbles, which the sim draws).
 13. **Touch from the web view**: whether `onTouchDown`, `onTouchMove` and `onTouchUp` come from a page without `enableWebviewTouch` (deprecated), and which view `onTouchDownRatio` names on the idle screen.

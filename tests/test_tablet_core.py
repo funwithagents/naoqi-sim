@@ -423,8 +423,20 @@ def test_settings_refuse_what_the_robot_refuses(tablet):
     assert tablet.call("setBrightness", [1.5]) is False
     assert tablet.call("setVolume", [16]) is False
     assert tablet.call("setKeyboard", ["Klingon"]) is False
+    assert tablet.call("setKeyboard", ["English"]) is False  # an id, not a language
     assert tablet.call("_setOpenGLState", [7]) is None
     assert tablet.snapshot()["gl_state"] == -1
+
+
+def test_the_keyboards_are_a_real_tablets_input_methods(tablet):
+    keyboards = tablet.call("getAvailableKeyboards", [])
+    assert keyboards == [
+        "jp.co.omronsoft.iwnnime.ml/.standardcommon.IWnnLanguageSwitcher",
+        "com.android.inputmethod.latin/.LatinIME",
+    ]
+    assert tablet.snapshot()["keyboard"] == keyboards[0]
+    assert tablet.call("setKeyboard", [keyboards[1]]) is True
+    assert tablet.snapshot()["keyboard"] == keyboards[1]
 
 
 def test_a_tablet_without_android_has_nothing_installed(tablet):

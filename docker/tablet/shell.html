@@ -82,6 +82,7 @@
     const look = looks[String(state.gl_state)] || looks['-1'];
     g.fillStyle = '#05070b';
     g.fillRect(0, 0, 1280, 800);
+    if (state.gl_state === 0) { drawDisabled(t); drawRipples(t); return; }
     for (const b of bubbles) {
       b.x = (b.x + b.vx * look.speed + 1280) % 1280;
       b.y = (b.y + b.vy * look.speed + 800) % 800;
@@ -92,6 +93,9 @@
       g.fillStyle = grad;
       g.beginPath(); g.arc(b.x, b.y, b.r * pulse, 0, 2 * Math.PI); g.fill();
     }
+    drawRipples(t);
+  }
+  function drawRipples(t) {
     ripples = ripples.filter((r) => t - r.t < 600);
     for (const r of ripples) {
       const k = (t - r.t) / 600;
@@ -99,6 +103,26 @@
       g.lineWidth = 4;
       g.beginPath(); g.arc(r.x, r.y, 20 + 80 * k, 0, 2 * Math.PI); g.stroke();
     }
+  }
+  // Life disabled, as a real Pepper shows it: a dot in the centre and, now and then, pink bubbles
+  // that rise from it and fade (every 12 s, for 4 s)
+  function drawDisabled(t) {
+    const burst = (t % 12000) / 4000;  // 0 to 1 during the burst, above 1 between bursts
+    if (burst < 1) {
+      for (const b of bubbles.slice(0, 8)) {
+        const a = b.phase / 8 * 2 * Math.PI;
+        const d = 40 + 180 * burst;
+        const x = 640 + Math.cos(a) * d, y = 400 + Math.sin(a) * d;
+        const r = (b.r / 3) * (0.5 + burst);
+        const grad = g.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, `hsla(330, 75%, 70%, ${0.8 * (1 - burst * burst)})`);
+        grad.addColorStop(1, 'hsla(330, 75%, 40%, 0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill();
+      }
+    }
+    g.fillStyle = 'rgba(235, 240, 255, 0.9)';
+    g.beginPath(); g.arc(640, 400, 9, 0, 2 * Math.PI); g.fill();
   }
   requestAnimationFrame(drawIdle);
   $('idle').addEventListener('pointerdown', (e) => ripples.push({x: e.clientX, y: e.clientY, t: performance.now()}));
