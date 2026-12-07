@@ -51,7 +51,3 @@ class ImageBuildError(NaoqiSimError):
 
 class CameraNotFedError(NaoqiSimError):
     """A head camera was covered or uncovered while the video input does not feed it."""
-
-
-class GestureUnavailableError(NaoqiSimError):
-    """A gesture was asked of a robot the sim does not know it on yet (a Pepper's stop gesture)."""

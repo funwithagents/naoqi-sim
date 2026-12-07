@@ -74,7 +74,7 @@ JSON over HTTP on the same port; the page uses nothing else.
 | Request | Body | Does |
 | --- | --- | --- |
 | `GET /` | | The page |
-| `GET /api/state` | | `{"naoqi_version", "robot_type", "gestures": {"stop_activity": true}, "touch": {"sensors": [...], "pressed": [...], "held": [...]}, "cameras": {"top": {"covered": false, "fed": true}, "bottom": {...}}, "robot": {...}, "audio": {"input": {"mutable": true, "muted": false}, "output": {...}}}`: `robot_type` and `sensors` are the robot's (`nao` or `pepper`, and its touch sensors); `gestures.stop_activity` is false where the version has no stop gesture yet; `pressed` by anyone, `held` by the controls; `robot` as "The robot" says; `audio` as "The mutes" says |
+| `GET /api/state` | | `{"naoqi_version", "robot_type", "gestures": {"stop_activity": true}, "touch": {"sensors": [...], "pressed": [...], "held": [...]}, "cameras": {"top": {"covered": false, "fed": true}, "bottom": {...}}, "robot": {...}, "audio": {"input": {"mutable": true, "muted": false}, "output": {...}}}`: `robot_type` and `sensors` are the robot's (`nao` or `pepper`, and its touch sensors); `gestures.stop_activity` is true on every version today (false would be a version with no stop gesture); `pressed` by anyone, `held` by the controls; `robot` as "The robot" says; `audio` as "The mutes" says |
 | `POST /api/touch/press` | `{"sensors": [...]}` | Presses them together |
 | `POST /api/touch/release` | `{"sensors": [...]}`, or `{}` for all the controls hold | Releases them |
 | `POST /api/touch/tap` | `{"sensors": [...], "duration_s": 0.2}` | Presses, waits, releases; answers at the release |
@@ -98,11 +98,10 @@ Every `POST` answers the state as `GET /api/state` does, after the change.
 `stop_activity_gesture` in `controls.py`, which `sim.stop_activity_gesture()` runs with the API's hands and the controls with theirs:
 
 - **2.1**: the three head sensors pressed together, held 3.5 s (past the 3 s threshold, [touch-input.md](touch-input.md)), released.
-- **2.8**: the top camera covered, 0.5 s for the covered frames to reach [brightness-statistics.md](../services/brightness-statistics.md), the front sensor held 2 s (inside Life's 1 to 2.9 s window) and released, 0.5 s more so the release is seen while dark, as a hand leaves the head before the forehead, then the camera uncovered, unless it was covered before the gesture. `CameraNotFedError` (409 over HTTP) without a fed top camera.
+- **2.5 and 2.8**: the top camera covered, 0.5 s for the covered frames to reach [brightness-statistics.md](../services/brightness-statistics.md), the front sensor held 2 s (inside Life's 1 to 2.9 s window) and released, 0.5 s more so the release is seen while dark, as a hand leaves the head before the forehead, then the camera uncovered, unless it was covered before the gesture. `CameraNotFedError` (409 over HTTP) without a fed top camera.
+  A Pepper's gesture is a NAO 6's: a real Pepper 2.5.10.7's Life configuration holds the same rule, and the front head sensor held under a hand over the camera, released before 3 s, stopped its running application (Dec 7, 2026; [touch-input.md](touch-input.md), "What a touch does, per version").
 
-- **2.5**: none yet. How a person stops an activity on a Pepper is to read on a real one ([autonomous-life.md](../container/autonomous-life.md), open question 9): `GestureUnavailableError` (409 over HTTP), saying so and naming `ALAutonomousLife.stopFocus()`; nothing is pressed.
-
-Life stops the activity a few seconds after the release on both versions (2.6 s on the 2.1 sim, 0 to 3 s on 2.8); the gesture does not wait for it.
+Life stops the activity a few seconds after the release on every version (2.6 s on the 2.1 sim, 0 to 3 s on 2.8, within the live tier's 8 s on 2.5); the gesture does not wait for it.
 
 ### The mutes
 
@@ -152,7 +151,7 @@ A covered camera sees what a hand over it gives, whatever feeds the camera: the 
 ### Tests
 
 - **Fast tier** (`tests/test_controls.py`): the server over the real touch input and video input on fake NAOqi services: each request changes the device as the table says and `GET /api/state` shows it; the 400, 404 and 409 answers; the refused `Host`, `Origin` and content type; the holds released at stop; the page is served, names every sensor and loads nothing external; each version's gesture, step by step; the mutes over HTTP against the real `MicSource` and `DevicePlayer` on a fake `sounddevice` (the input stream closed and reopened, zeros written while muted, `audio` in the state, 409 for a side that is not mutable, 400 for a bad body), and the page's two buttons; the robot's buttons against a fake NAOqi that behaves as measured: each is its NAOqi call, the state is NAOqi's, one action at a time (409), `goToPosture` False (409), NAOqi raising (500) or not answering (`robot.error`, the rest of the state served), bad bodies (400).
-- **Live tier** (`tests-e2e/test_touch_live.py`, the live tier runs with the controls on): through HTTP, a press reaches `ALTouch` and its event and the stop gesture stops a focused activity, on both versions. `tests-e2e/test_controls_robot_live.py`: through HTTP, rest, a posture with the stiffness off, wake up, stiffness off and on, and Life on and off each reach NAOqi and show in `robot`, on both versions.
+- **Live tier** (`tests-e2e/test_touch_live.py`, the live tier runs with the controls on): through HTTP, a press reaches `ALTouch` and its event and the stop gesture stops a focused activity, on every version. `tests-e2e/test_controls_robot_live.py`: through HTTP, rest, a posture with the stiffness off, wake up, stiffness off and on, and Life on and off each reach NAOqi and show in `robot`, on both versions.
 
 ## Open questions
 

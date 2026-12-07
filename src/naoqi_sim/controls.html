@@ -265,11 +265,9 @@ function render(s) {
   renderRobot(s.robot);
   renderMutes(s.audio);
   document.getElementById("stop").hidden = !s.gestures.stop_activity;
-  document.getElementById("gesturehint").textContent = !s.gestures.stop_activity
-    ? "The gesture that stops an activity is not on NAOqi " + s.naoqi_version + " yet."
-    : s.naoqi_version.startsWith("2.1")
+  document.getElementById("gesturehint").textContent = s.naoqi_version.startsWith("2.1")
     ? "2.1: the three head sensors held 3.5 s."
-    : "2.8: the top camera covered, the front sensor held 2 s, then uncovered.";
+    : s.naoqi_version.slice(0, 3) + ": the top camera covered, the front sensor held 2 s, then uncovered.";
 }
 
 // The robot's lines: NAOqi's state, read by the server at each poll, beside the buttons the

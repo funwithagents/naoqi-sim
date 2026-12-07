@@ -18,7 +18,7 @@ tests:
 
 `_ALBrightnessStatistics`, added to the 2.8 image: the hidden service that tells Autonomous Life how bright and how uniform the top camera's picture is, which is how a NAO 6 knows a hand is over its forehead. Life's stop gesture on 2.8 is the front head sensor touched while the camera is covered; the desktop suite ships Life's rules but not this service, so on the sim the rules can never hold. With the touch input ([touch-input.md](../host/touch-input.md)) and the camera cover ([controls.md](../host/controls.md)), this service makes the gesture work as on a robot.
 
-**2.8 only.** A NAO 2.1 has no such service (nothing on a real one names it, Nov 25, 2026), and its stop gesture uses the head sensors alone.
+**2.8 and 2.5.** A NAO 2.1 has no such service (nothing on a real one names it, Nov 25, 2026), and its stop gesture uses the head sensors alone.
 
 ## Decided
 
@@ -53,7 +53,7 @@ With the two keys raised by a client ten times a second in place of the service,
 
 ### The service
 
-**On 2.5 too** (since Dec 4, 2026): a Pepper's Life calls `_start` and `_stop` as a NAO 6's does, so 2.5 loads the same qi service module, from a session of its own on 9559; only Life, in the container, calls it. A Pepper's stop gesture and what it reads are not measured: the controls offer none on a Pepper ([controls.md](../host/controls.md)).
+**On 2.5 too** (since Dec 4, 2026): a Pepper's Life calls `_start` and `_stop` as a NAO 6's does, so 2.5 loads the same qi service module, from a session of its own on 9559; only Life, in the container, calls it. A Pepper's stop gesture is a NAO 6's, the same rule in a real Pepper's configuration (Dec 7, 2026), so the controls do it on 2.5 as on 2.8 ([controls.md](../host/controls.md)).
 
 - **Name and API**: `_ALBrightnessStatistics`, with `_start()` and `_stop()`, the two calls Life makes. Both answer at once; `_start()` twice is one start.
 - **While started**, it reads the top camera from `ALVideoDevice` (QQVGA, luminance) ten times a second, and raises `_ALBrightnessStatistics/Avg` and `_ALBrightnessStatistics/Std`: the mean and the standard deviation of the picture's luminance, 0 to 255. Stopped, it unsubscribes from the camera and raises nothing.
