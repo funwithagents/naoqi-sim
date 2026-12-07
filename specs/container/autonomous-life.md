@@ -182,4 +182,12 @@ Deferred:
   - no SLM model;
   - no welcome grammar.
 
-So the cause is the missing main dialog content, which a real Pepper gets from its dialog packages. Life's "Stop continuous dialog during activity" rule only stops the dialog once, before the activity. Whether to give the 2.5 sim that content, and which activity starts the main dialog on a Pepper, is the same question.
+So the cause is the missing main dialog content, which a real Pepper gets from its dialog packages. Life's "Stop continuous dialog during activity" rule only stops the dialog once, before the activity. Dec 5, 2026, with the live tier's own packages on the sim (the dialog topic, the test application, the launcher activity) and a person at 1 m, which together give the dialog content:
+- Life goes `interactive` and starts the launcher.
+- In `solitary`, the topic compiles (`BNFwelcomeEnglish`, 3 trigger rules) and the dialog starts unengaged.
+- When the launcher calls `_runMain()`, `ALDialog` logs "Couldn't play SignsAndFeedback at dialog start. Got: Cannot find service 'ALSignsAndFeedback'", then "Exit not engaged" and "Stop main dialog".
+- The recognition also listens with "0 phrases" (`BNFwelcomeEnglish`, for `ALDialog`).
+
+Two leads, to check one at a time:
+- the Pepper's `signs-and-feedback` package of the robot image, which 2.8 installs and 2.5 does not yet ([container.md](container.md), open question 5). Its error is logged and the dialog carries on to stop, so it may not be fatal on its own;
+- the dialog's phrases reaching the recognition on 2.5 ([speech-recognition.md](../services/speech-recognition.md)). Until then the Life scenario does not run on 2.5 (`tests-e2e/support.py`, `NOT_YET`). Whether to give the 2.5 sim that content, and which activity starts the main dialog on a Pepper, is the same question.

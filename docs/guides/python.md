@@ -149,6 +149,8 @@ with sync_playwright() as p:
 
 Use `click()`, not `tap()`: the tablet takes touch only from its own clients, and refuses another client's `tap()`.
 
+**Testing an application on the tablet.** Install its package as on a robot: copy the `.pkg` into the robot (`docker cp app.pkg naoqi-sim-naoqi25:/tmp/`) and call NAOqi's `PackageManager.install("/tmp/app.pkg")`, or install it from Choregraphe. Its pages are then served at `http://198.18.0.1/apps/<package>/`. Start it as a robot would, with `ALBehaviorManager` or Life's `switchFocus("<package>/.")`, then drive it from the screen with `sim.tablet` and Playwright. A box Playwright gives is in the page's CSS pixels: the page is 1707 × 1067 on the tablet's 1280 × 800 screen, so scale it by 1280 / 1707 before a `sim.tablet.touch`, or click it with Playwright.
+
 Everything else is NAOqi's own API over `qi`: naoqi-sim adds no call for what a NAO already offers.
 
 ## In tests and CI
