@@ -2,7 +2,7 @@
 
 naoqi-sim behaves like the robot in its API: the same services, the same calls, the same events. Its NAOqi is Aldebaran's desktop build, made to run on a computer, not a robot's, and there is no body: nothing is simulated physically. This page lists what follows from that, so you know what a test on naoqi-sim does and does not tell you about the robot.
 
-What each version has, and what it does not have yet, is in [versions-and-robots.md](versions-and-robots.md). This page is about what differs even where a feature is there. The design reference for a NAO, with every difference measured and dated, is [specs/container/naoqi-fidelity.md](../../specs/container/naoqi-fidelity.md).
+What each version has, and what it does not have yet, is in [versions-and-robots.md](versions-and-robots.md). This page is about what differs even where a feature is there. What naoqi-sim adds, replaces and stubs, and why, is in [how-naoqi-sim-completes-naoqi.md](how-naoqi-sim-completes-naoqi.md). The design reference for a NAO, with every difference measured and dated, is [specs/container/naoqi-fidelity.md](../../specs/container/naoqi-fidelity.md).
 
 ## Every robot
 

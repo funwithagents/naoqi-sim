@@ -165,6 +165,7 @@ What works on each version, side by side: [docs/reference/versions-and-robots.md
 | [docs/reference/cli.md](docs/reference/cli.md) | Every command and option |
 | [docs/reference/configuration.md](docs/reference/configuration.md) | Every config field and its default |
 | [docs/reference/differences-from-a-real-robot.md](docs/reference/differences-from-a-real-robot.md) | Where the simulated robot differs from a real one |
+| [docs/reference/how-naoqi-sim-completes-naoqi.md](docs/reference/how-naoqi-sim-completes-naoqi.md) | What naoqi-sim adds, replaces and stubs in NAOqi, and the problems it fixes |
 | [docs/reference/troubleshooting.md](docs/reference/troubleshooting.md) | Ports, files on disk, common errors |
 
 [docs/index.md](docs/index.md) lists them by task. The design behind each page is in [specs/](specs/_index.md); working on naoqi-sim itself is in [CONTRIBUTING.md](CONTRIBUTING.md).
