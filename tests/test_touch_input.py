@@ -213,7 +213,8 @@ def test_a_window_touch_taps_the_sensor(device, memory):
     wait_until(lambda: device.pressed() == [])
     (_, pressed, at_press), (_, released, at_release) = memory.writes
     assert (pressed, released) == (1.0, 0.0)
-    assert at_release - at_press >= 0.1
+    # less one tick of the clock that stamps both (Windows, Python 3.12: 15.6 ms)
+    assert at_release - at_press >= 0.1 - 0.016
 
 
 def test_a_second_window_touch_extends_the_tap(device, memory):
