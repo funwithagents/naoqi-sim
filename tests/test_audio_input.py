@@ -140,8 +140,11 @@ def test_a_four_channel_sound_keeps_nao_order():
 def test_overlapping_sounds_mix_and_clip():
     source = FakeAudioSource()
     a = source.play(np.full(4800, 20000, dtype=np.int16), 48000)
-    source.play(np.full(4800, 20000, dtype=np.int16), 48000)
-    block = audio_input._clip16(source.read(a.started_at + 0.01, 480))
+    b = source.play(np.full(4800, 20000, dtype=np.int16), 48000)
+    # where both play: on a coarse clock (Windows, Python 3.12: 15.6 ms) b may start a tick later
+    block = audio_input._clip16(
+        source.read(max(a.started_at, b.started_at) + 0.01, 480)
+    )
     assert np.all(block == 32767)
 
 

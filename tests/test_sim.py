@@ -744,7 +744,12 @@ def test_record_mode_writes_the_audio_to_a_wav_file(env, tmp_path):
 
     with wave.open(str(path)) as w:
         # The mix, as the robot's loudspeakers play it: 48 kHz stereo.
-        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (48000, 2, 14400)
+        assert (w.getframerate(), w.getnchannels()) == (48000, 2)
+        frames = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, 2)
+    # The 0.3 s sound whole. Its end reaching the mixer a tick late (a loaded machine) plays
+    # its last frame in one more tick: a tick of silence at most, then the run ends.
+    assert np.count_nonzero(frames.any(axis=1)) == 14400
+    assert len(frames) in (14400, 14400 + 960)
 
 
 def test_constructing_does_nothing(env):
