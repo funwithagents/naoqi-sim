@@ -10,7 +10,6 @@ API, the controls page, the sim window): a sensor stays pressed while at least o
 import asyncio
 import logging
 import threading
-import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -158,7 +157,11 @@ class WindowTouch:
         self._device = device
         self._tap_s = tap_s
         self._lock = threading.Lock()
-        self._until: dict[str, float] = {}  # sensor -> when its tap ends
+        # sensor -> the number of its latest touch: only that touch's timer releases it. Not a
+        # deadline on the clock: a timer may fire before `time.monotonic()` reaches its delay
+        # (Windows, Python 3.12: a 15.6 ms clock), and a release skipped then never came.
+        self._latest: dict[str, int] = {}
+        self._count = 0
         self._timers: set[threading.Timer] = set()
         self._closed = False
 
@@ -178,8 +181,11 @@ class WindowTouch:
                 self._device.press(self.HOLDER, [sensor])
             except RuntimeError:  # the touch input is stopping
                 return
-            self._until[sensor] = time.monotonic() + self._tap_s
-            timer = threading.Timer(self._tap_s, self._end_tap, args=(sensor,))
+            self._count += 1
+            self._latest[sensor] = self._count
+            timer = threading.Timer(
+                self._tap_s, self._end_tap, args=(sensor, self._count)
+            )
             timer.daemon = True
             self._timers.add(timer)
             timer.start()
@@ -191,15 +197,14 @@ class WindowTouch:
             for timer in self._timers:
                 timer.cancel()
             self._timers.clear()
-            self._until.clear()
+            self._latest.clear()
 
-    def _end_tap(self, sensor: str) -> None:
+    def _end_tap(self, sensor: str, touch: int) -> None:
         with self._lock:
             self._timers = {t for t in self._timers if t.is_alive()}
-            until = self._until.get(sensor)
-            if self._closed or until is None or time.monotonic() < until:
+            if self._closed or self._latest.get(sensor) != touch:
                 return  # closed, or a newer touch's timer ends the tap
-            del self._until[sensor]
+            del self._latest[sensor]
             try:
                 self._device.release(self.HOLDER, [sensor])
             except RuntimeError:

@@ -227,6 +227,23 @@ def test_a_second_window_touch_extends_the_tap(device, memory):
     assert memory.values() == [(FRONT, 1.0), (FRONT, 0.0)]
 
 
+def test_a_window_tap_ends_when_its_timer_fires_whatever_the_clock_says(
+    device, memory, monkeypatch
+):
+    # A timer can fire before `time.monotonic()` has moved by its delay (Windows, Python 3.12: the
+    # clock ticks every 15.6 ms). Frozen here: the tap must still end, a second touch extend it.
+    # `threading` keeps its own reference to the clock, so the timers still run.
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    window = WindowTouch(device, tap_s=0.1)
+    window.touch("Head/Touch/Front")
+    window.touch("Head/Touch/Front")
+    deadline = time.perf_counter() + 2.0
+    while device.pressed():
+        assert time.perf_counter() < deadline, "the tap never ended"
+        time.sleep(0.005)
+    assert memory.values() == [(FRONT, 1.0), (FRONT, 0.0)]
+
+
 def test_a_window_touch_keeps_what_another_holder_presses(device, memory):
     device.press("controls", ["Head/Touch/Front"])
     window = WindowTouch(device, tap_s=0.05)
