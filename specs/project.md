@@ -20,7 +20,7 @@ Structure and tooling for the naoqi-sim project itself: Python version, dependen
 
 ## Decided
 
-- **Python version:** 3.12 or 3.13 for host code (`requires-python = ">=3.12,<3.14"`, as naoqi-viewer): the versions tested. The libqi wheels go from cp310 to cp315, so the bound is ours, not libqi's. Code that runs inside NAOqi (the Python in `docker/naoqi/services/`) is Python 2.7, imposed by the suites' embedded interpreter. `.python-version` pins 3.12 for the dev venv.
+- **Python version:** 3.12 or later for host code (`requires-python = ">=3.12"`, as naoqi-viewer), with no upper bound. 3.12 is the floor (ruff and pyright target it). An upper bound would only keep naoqi-sim's own checkout off a Python nobody has run yet: uv ignores a dependency's upper bound, so it never protected a depending project, and the dependencies already decide what installs, each through its wheels. `qi` publishes wheels only, no sdist, so a Python without a `qi` wheel fails at `uv sync` for want of one, never by building libqi from source. On Dec 8, 2026 `qi` had cp314 and cp315 wheels for the three platforms, as did numpy and naoqi-viewer's MuJoCo, and the fast tier passed on 3.14.6. The `dev` group does not install on 3.14 yet: its `playwright==1.49.1`, the version the `tablet` container runs, pins `greenlet` 3.1.1, which has no wheel past cp313 and does not build from source on 3.14. CI runs only `.python-version`'s 3.12 (open question 2). Code that runs inside NAOqi (the Python in `docker/naoqi/services/`) is Python 2.7, imposed by the suites' embedded interpreter. `.python-version` pins 3.12 for the dev venv.
 - **libqi:** `qi>=3.1.8,<4` is a runtime dependency: naoqi-sim's host side talks to NAOqi over qi (camera injection, viewer, probe, live tests), so it does not run without it. The wheels come from the package index of the [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) fork on GitHub Pages (`https://funwithagents.github.io/libqi-python/simple/`), declared as in naoqi-viewer: a named index (`[[tool.uv.index]] name = "libqi"`, `explicit = true`, so only what is pinned to it comes from it) and `qi = { index = "libqi" }` in `[tool.uv.sources]`. This also keeps uv from picking Aldebaran's older `qi` 3.1.5 on PyPI. `uv.lock` holds the exact version; the range lets naoqi-sim and the packages installed next to it (naoqi-viewer, clients) each move to a new libqi release on its own (`uv lock --upgrade-package qi`), and a 4.0 is adopted on purpose. 3.1.8 is the floor because it fixed the failed connects 3.1.6 needed retries for: every qi connect makes one attempt ([testing.md](testing/testing.md)).
 - **Platforms:** those the fork ships wheels for: **macOS 11+ on arm64, Linux x86_64 (glibc 2.28+), Windows x64**; `[tool.uv] environments` limits naoqi-sim's own lock to them. Elsewhere (Intel macOS, Linux arm64) installation fails instead of producing a naoqi-sim that cannot reach NAOqi. The containers need Docker: Docker Desktop on macOS and Windows ([container.md](container/container.md), "Platforms"). For Windows:
   - `.gitattributes` checks every text file out with LF, so a Windows checkout, and the wheel a git install builds from it, carries the entrypoints and scripts under `docker/` as the containers run them (a CRLF entrypoint does not start);
@@ -52,7 +52,7 @@ naoqi-sim is distributed through its GitHub repository, not PyPI: another projec
 
   ```toml
   [project]
-  requires-python = ">=3.12,<3.14"            # naoqi-sim's range
+  requires-python = ">=3.12"                   # naoqi-sim's floor
   dependencies = ["naoqi-sim[viewer]"]          # or "naoqi-sim" for no window and no render camera
 
   [tool.uv.sources]
@@ -72,3 +72,4 @@ naoqi-sim is distributed through its GitHub repository, not PyPI: another projec
 ## Open questions
 
 1. **pip.** `qi` is now on an index pip can use (`--extra-index-url`); naoqi-viewer, a git dependency without a package on an index, is what still keeps pip out. Deferred until someone needs pip.
+2. **Newer Pythons in CI.** CI runs 3.12 only; a Python matrix in the fast tier (3.12 and the newest released, on the three platforms) and one live entry on the newest would catch a broken wheel on a new Python before a user does. It waits on the `dev` group installing on the newest Python (the `playwright` pin, above). Deferred: the fast tier was run on 3.14 by hand when the bound was removed, with the runtime dependencies, both extras and pytest.

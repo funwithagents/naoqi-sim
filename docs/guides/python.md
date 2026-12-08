@@ -4,7 +4,7 @@ The `naoqi-sim` command is a thin layer over one object, `NaoqiSim`. A program o
 
 ## Add it to a project
 
-naoqi-sim supports Python 3.12 and 3.13, so the project's `requires-python` must stay inside `">=3.12,<3.14"`. Then:
+naoqi-sim runs on Python 3.12 or later (CI tests 3.12). Then:
 
 ```bash
 uv add "naoqi-sim[viewer] @ git+https://github.com/funwithagents/naoqi-sim"
