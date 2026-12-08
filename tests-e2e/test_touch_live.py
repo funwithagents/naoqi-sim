@@ -156,6 +156,10 @@ def test_the_stop_gesture_through_the_controls(nao, activity):
     assert stops(activity, 8.0), "the activity stopped after the gesture"
 
 
+# What a Pepper's Life logs when it calls the service's stop (brightness-statistics.md, "2.5")
+STOP_CALL = "Calling _ALBrightnessStatistics._stop()"
+
+
 def test_the_brightness_statistics_follow_the_camera_while_life_runs(nao, activity):
     if nao.version.name == "2.1":
         pytest.skip("a NAO 2.1 has no _ALBrightnessStatistics")
@@ -175,8 +179,14 @@ def test_the_brightness_statistics_follow_the_camera_while_life_runs(nao, activi
         )
     finally:
         nao.runner.run(nao.sim.uncover_camera("top"))
+    since = str(int(time.time()) - 1)
     activity.setState("disabled")  # Life stops the statistics
     time.sleep(1.0)
     count = len(events.seen)
     time.sleep(1.0)
+    if nao.version.name == "2.5" and STOP_CALL not in nao.container.logs(since):
+        # Life's own skip, not the service's: the service stops whenever it is called
+        pytest.xfail(
+            "a Pepper's Life skipped _stop, as a real Pepper 2.5 does now and then"
+        )
     assert len(events.seen) == count
