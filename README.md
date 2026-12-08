@@ -53,7 +53,7 @@ The rest of this page explains each step; [docs/getting-started.md](docs/getting
 
 - **macOS on Apple silicon, Linux x86_64 or Windows x64.** The `qi` wheels exist for those only. Developed on macOS, tested on Linux in CI; Windows is not tested end to end yet.
 - **Docker**, running (Docker Desktop or OrbStack on macOS, Docker Engine on Linux).
-- **[uv](https://docs.astral.sh/uv/)**, which installs Python 3.12 or 3.13 itself. pip is not supported: naoqi-sim takes `qi` and naoqi-viewer from their own sources, which pip ignores.
+- **[uv](https://docs.astral.sh/uv/)**, which installs Python (3.12 or later) itself. pip is not supported: naoqi-sim takes `qi` and naoqi-viewer from their own sources, which pip ignores.
 - **Disk space**: about 7 GB for NAOqi 2.1, 7 GB for 2.5, 11 GB for 2.8, 21 GB for all three. That is the downloads (0.7 GB for 2.1, 1.3 GB for 2.5, 3.2 GB for 2.8), the NAOqi image built from them (4.5 GB, 3.7 GB and 6.3 GB) and the three engines' images (1.5 GB, shared by every version).
 
 ## The steps, explained
@@ -117,7 +117,7 @@ naoqi-sim run --config my-nao.json
 
 ## Use it from Python
 
-Add naoqi-sim to a project whose `requires-python` is `">=3.12,<3.14"` (naoqi-sim's range):
+Add naoqi-sim to a project on Python 3.12 or later:
 
 ```bash
 uv add "naoqi-sim[viewer] @ git+https://github.com/funwithagents/naoqi-sim"
@@ -148,7 +148,7 @@ A `NaoqiSim` takes a NAOqi version or a full config (`NaoqiSim.from_json_file("m
 
 | naoqi-sim | NAOqi | Robots | Python | `qi` |
 |---|---|---|---|---|
-| 0.1 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12, 3.13 | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
+| 0.1 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12 or later | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
 | | 2.5.10.7 | Pepper 1.8 | | |
 | | 2.8.7.4 | NAO V6 | | |
 

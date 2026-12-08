@@ -87,6 +87,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612071918_pepper-small-differences.md](202612071918_pepper-small-differences.md) | A Pepper's tablet keyboards (its Android input methods) and its screen with Life disabled (a dot, now and then pink bubbles), as on a real Pepper; a real Pepper's main dialog is a store package ([tablet.md](../specs/services/tablet.md), [autonomous-life.md](../specs/container/autonomous-life.md)) | Done |
 | [202612072044_ci-fixes-tablet-link-and-dead-naoqi.md](202612072044_ci-fixes-tablet-link-and-dead-naoqi.md) | The tablet link stops listening when closed on Linux (fast tier on ubuntu); the live tier brings back a robot whose NAOqi died, printing its last lines, so one abort fails one test; 2.1's abort at a sit-down recorded as a known issue | Done |
 | [202612072307_window-touch.md](202612072307_window-touch.md) | A double-click on a touch sensor in the sim window taps it: naoqi-viewer's `touch` event (pinned to `f800d2f`) handed by `SimWorld` to the touch input's `WindowTouch`, holder `window` (implements [touch-input.md](../specs/host/touch-input.md), [viewer.md](../specs/host/viewer.md)) | Done |
+| [202612080106_python-no-upper-bound.md](202612080106_python-no-upper-bound.md) | `requires-python` without an upper bound (`>=3.12`), as naoqi-viewer, re-locked, the fast tier run on 3.14 (implements [project.md](../specs/project.md)) | Done |
 
 ## Status legend
 
