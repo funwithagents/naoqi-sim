@@ -12,7 +12,9 @@ Issues are the way in, at [github.com/funwithagents/naoqi-sim/issues](https://gi
 
 ## Pull requests
 
-The project is developed by one person, as a spec-driven project, and is not taking external pull requests for now: a change is designed in a spec before it is coded, and reviewing code written outside that loop costs more than redoing it. If you have a change in mind, open an issue describing it first. The code is Apache-2.0: forking it and building on it is welcome.
+Pull requests are welcome. For anything more than a small fix, open an issue first, so we agree on the approach before you write the code.
+
+The project is spec-driven (see below): a change to behaviour updates its spec under [specs/](specs/_index.md) in the same pull request, and keeps the statuses and the spec frontmatter honest, as [AGENTS.md](AGENTS.md) describes. Before pushing, run lint, format, the type check and the fast tier (the commands are below). CI runs the live tier on each NAOqi version for every pull request, forks included, so you don't need Aldebaran's suites on your machine. Contributions are under the project's license, Apache-2.0.
 
 ## How it is developed
 
