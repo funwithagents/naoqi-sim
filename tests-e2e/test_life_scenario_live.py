@@ -71,6 +71,7 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
         time.sleep(1.0)
         assert life.getState() == "solitary"
         # at 1 m: Life goes to them and the main dialog starts, with our topic in it
+        approached = time.monotonic()
         nao.sim.props.place(
             face.name, (1.0, 0.0, camera_z), duration=1.0, frame="robot"
         )
@@ -87,6 +88,16 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
             "our topic activated in the main dialog",
         )
         time.sleep(2.0)  # the recognition listening for the dialog's phrases
+        if nao.version.name == "2.8":
+            # a NAO 6's feedback gives the begin bip as the main dialog listens
+            bips = [
+                p
+                for p in nao.sink.playbacks
+                if p.started_at >= approached
+                and p.stream != "speech"
+                and 0.08 < p.duration_s < 0.2
+            ]
+            assert bips, "the begin bip as the main dialog listens"
         say_to_the_robot(nao, sentences, said)
         wait_until(
             lambda: memory.getData("Dialog/Answered") == answer,

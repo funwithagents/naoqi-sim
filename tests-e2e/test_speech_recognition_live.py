@@ -217,18 +217,15 @@ def listening(asr, phrases, spotting=False) -> Iterator[None]:
 
 
 def listening_again(items: list) -> bool:
-    """Listening stopped, then started again: ActiveListening false then true, the sign on
-    every version (a NAO 6 raises no ListenOn)."""
+    """Listening stopped, then started again: ActiveListening false then true."""
     active = [v for _, k, v in items if k == ACTIVE]
     return False in active and True in active[active.index(False) :]
 
 
 def check_listen_on(nao, statuses: list) -> None:
-    """ListenOn marks each start of listening on 2.1 and 2.5; a NAO 6 raises no status then."""
-    if nao.version.name == "2.8":
-        assert "ListenOn" not in statuses, statuses
-    else:
-        assert "ListenOn" in statuses, statuses
+    """ListenOn marks each start of listening, on every version: the 2.8 dialog says
+    "Listening" on it, and a NAO 6's feedback bips on that."""
+    assert "ListenOn" in statuses, (nao.version.name, statuses)
 
 
 def in_order(values: list, expected: list) -> bool:

@@ -293,8 +293,6 @@ class Recognition(object):
         # A NAO 2.1's and a Pepper 2.5's recognition play their bips and turn their LEDs
         # themselves; a NAO 6's leaves them to signs-and-feedback (speech-recognition.md)
         self.own_feedback = version in ("2.1", "2.5")
-        # a NAO 6's raises no status when it starts listening (ActiveListening is the sign)
-        self.raises_listen_on = version in ("2.1", "2.5")
         # what the dialog sets when it listens to a person it is engaged with; a Pepper's
         # signs-and-feedback reads it before lighting the shoulders
         self.beamformer = False
@@ -740,8 +738,9 @@ class Recognition(object):
         self._accepting = True
         self.phase = "listen"
         self.silent_next_begin = False
-        if self.raises_listen_on:
-            self._raise(STATUS, "ListenOn")
+        # on every version: the 2.8 dialog says "Listening" on it, and a NAO 6's feedback
+        # (signs-and-feedback) gives its begin bip on that (speech-recognition.md)
+        self._raise(STATUS, "ListenOn")
         if not self.running:
             self.running = True
             self._raise(NAME + "/IsRunning", True)

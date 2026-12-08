@@ -289,7 +289,7 @@ def test_word_spotting_marks_both_sides_and_names_its_grammar(rig):
 
 
 def listening_again(r: Rig, mark: int):
-    """ActiveListening true: the sign on every version (a NAO 6 raises no ListenOn)."""
+    """Listening (again): ActiveListening true."""
     r.trace.wait(
         lambda items: ("ALSpeechRecognition/ActiveListening", True) in items[mark:]
     )
@@ -552,9 +552,9 @@ def test_a_naos_28_recognition_leaves_its_feedback_to_signs_and_feedback(rig):
     assert r.trace.items[-2:] == [("bip", "begin"), ("leds", "eyes on")]
 
 
-def test_a_nao6s_recognition_raises_no_listen_on(rig):
-    """A NAO 6 raises no status when it starts listening, nor when it listens again after an
-    utterance, recognised or not: ActiveListening true is the sign."""
+def test_a_nao6s_recognition_raises_listen_on_each_time_it_listens(rig):
+    """The 2.8 dialog says "Listening" on ListenOn, and signs-and-feedback bips on that: each
+    start of listening raises it, after an utterance (recognised or not) and a pause too."""
     r = rig("2.8")
     r.rec.set_vocabulary(["yes"], False)
     r.rec.subscribe("Test")
@@ -569,7 +569,9 @@ def test_a_nao6s_recognition_raises_no_listen_on(rig):
     r.rec.pause(False)
     listening_again(r, m)
     statuses = [v for k, v in r.trace.items if k == "ALSpeechRecognition/Status"]
-    assert "ListenOn" not in statuses
+    assert (
+        statuses.count("ListenOn") == 4
+    )  # subscribe, after each utterance, after the pause
     assert statuses.count("EndOfProcess") == 2 and "Stop" in statuses
     active = [v for k, v in r.trace.items if k == "ALSpeechRecognition/ActiveListening"]
     assert active.count(True) == 4  # subscribe, after each utterance, after the pause
