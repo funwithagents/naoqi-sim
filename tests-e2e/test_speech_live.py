@@ -5,7 +5,7 @@ import re
 import time
 
 import pytest
-from support import box
+from support import box, wait_until
 
 SENTENCE = "Hello, I am a simulated NAO speaking through the engine container."
 LONG = (
@@ -205,8 +205,12 @@ def test_set_language_emits_language_tts(nao):
     got: list[str] = []
     link = tts.languageTTS.connect(got.append)
     try:
+        # Each change's signal before the next: two signals raised back to back can reach a
+        # client in either order (NAOqi's delivery to another process, measured on 2.5)
         tts.setLanguage("French")
+        wait_until(lambda: got == ["fr_FR"], 5.0, "French's languageTTS")
         tts.setLanguage("English")
+        wait_until(lambda: got == ["fr_FR", "en_US"], 5.0, "English's languageTTS")
         time.sleep(0.5)
     finally:
         tts.languageTTS.disconnect(link)
