@@ -98,14 +98,18 @@ jobs:
       - name: Sync (against the lock)
         run: uv sync --locked
       # Keyed on what `check_images` compares to the image labels (the naoqi-sim version and the
-      # digest of the docker/ recipes) and on the suite pins, which the labels do not see.
+      # digest of the docker/ recipes), on the suite pins, which the labels do not see, and on the
+      # images a start of this version needs (`tags`): an archive without one is never restored.
       - name: Image cache key
         id: key
         run: |
           stamp=$(uv run python -c "from naoqi_sim import docker_images as d; print(f'{d.naoqi_sim_version()}-{d.recipes_digest()}')")
-          echo "key=naoqi-${{ matrix.version }}-$stamp-${{ hashFiles('src/naoqi_sim/suite.py') }}" >> "$GITHUB_OUTPUT"
-      # The version's NAOqi image, the engines' images, saved with `docker save`, and the record
-      # of their verified IDs. The images contain Aldebaran's software: a cache only this
+          tags=$(uv run python -c "from naoqi_sim.docker_images import IMAGES; print(' '.join(IMAGES['${{ matrix.version }}'].tags))")
+          tags_hash=$(printf '%s' "$tags" | sha256sum | cut -c1-12)
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "key=naoqi-${{ matrix.version }}-$stamp-${{ hashFiles('src/naoqi_sim/suite.py') }}-$tags_hash" >> "$GITHUB_OUTPUT"
+      # Every image a start of this version needs (the NAOqi image, the engines', a Pepper's
+      # tablet), saved with `docker save`, and the record of their verified IDs. The images contain Aldebaran's software: a cache only this
       # repository's workflows read, never a registry. The image data are never cached.
       - name: Images (restore)
         id: images
@@ -124,8 +128,7 @@ jobs:
         if: steps.images.outputs.cache-hit != 'true'
         run: |
           uv run naoqi-sim fetch-and-build-images --naoqi ${{ matrix.version }}
-          image=$(uv run python -c "from naoqi_sim.docker_images import IMAGES; print(IMAGES['${{ matrix.version }}'].image)")
-          docker save -o "$RUNNER_TEMP/images.tar" "$image" naoqi-sim/tts:dev naoqi-sim/perception:dev naoqi-sim/asr:dev
+          docker save -o "$RUNNER_TEMP/images.tar" ${{ steps.key.outputs.tags }}
           rm -rf docker/image-data/${{ matrix.version }}
       # Saved right after the build, not at the end of the job, so a failing live tier
       # doesn't build again on the next run.
