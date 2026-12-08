@@ -13,7 +13,7 @@ tests:
 
 # Configuration
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -59,6 +59,7 @@ class NaoqiSimConfig:
         default_factory=SpeechRecognitionSettings
     )
     controls: ControlsSettings = field(default_factory=ControlsSettings)
+    tablet: TabletSettings = field(default_factory=TabletSettings)
 
 
 @dataclass
@@ -290,7 +291,7 @@ class TabletSettings:
 `setup.engagement_zones` holds `ALEngagementZones`' three settings when the sim is ready ([engagement-zones.md](../services/engagement-zones.md), "The settings"): `first_limit_distance` and `second_limit_distance` in meters, `limit_angle` in degrees, defaulting to a NAO's (1.5, 2.5, 90). A program that needs other zones gets them from boot, before Life reads them, without calling the setters itself.
 
 - **A sim-only shortcut.** A NAO keeps these settings until NAOqi restarts and has no preference for them at boot: on a robot, a program sets them after boot. The block is the same three setters called by the entrypoint, so what a program reads (`getFirstLimitDistance`, ...) and what the module computes are what the setters would give.
-- **Checked at load with a NAO's rules**, so a bad value fails when the file loads, not during the boot: `limit_angle` from 0 to 180, both included; `first_limit_distance` 0 or more and strictly under `second_limit_distance`. The refusals are worded as the module's (`setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200`).
+- **Checked at load with a NAO's rules**, so a bad value fails when the file loads, not during the boot: `limit_angle` from 0 to 180, both included; `first_limit_distance` 0 or more and strictly under `second_limit_distance`. The refusals are worded as the module's (`setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200.0`: a number read from JSON is a float).
 - **The defaults call nothing.** With the three values a NAO's, `NaoqiSim.start()` passes no zones to the container (`NAOQI_SIM_ENGAGEMENT_ZONES` empty) and the entrypoint makes no call, so a config without the block boots exactly as before it. Otherwise it passes the three, as `first,second,angle`.
 - **The entrypoint sets them before the robot's state at boot** ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"), so Life, when the config starts it, starts with them. Each setter checks against the current value of the other distance, so the order follows the values: the second distance first when it is over the module's first (1.5 at boot), otherwise the first distance first. Either order passes every intermediate check for any pair the config accepts. A refused call fails the boot. The values are logged (`engagement zones: 1.0 m, 2.0 m, 60 degrees`).
 

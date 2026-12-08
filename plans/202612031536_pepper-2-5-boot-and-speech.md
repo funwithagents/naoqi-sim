@@ -53,7 +53,7 @@ Done (Dec 8, 2026):
 - Choregraphe 2.5.10.7 connected to the sim and showed a Pepper (by hand).
 - The say, from the live tier in place of the loudspeaker by hand: `test_say_blocks_for_the_audio` on 2.5 hears real speech in a `MemorySink`, played in real time, `say()` returning as it ends (the speech and perception live files on 2.5: 24 passed). The host's loudspeaker itself is the audio output's sink, the same on every version.
 - ~~A real Pepper's version name (step 5)~~: done Dec 8, 2026: a Pepper labelled 1.8a says body `1.7.1`, head `1.1.1`; the row keeps `1.8` and the sim publishes the body's `1.7.1` ([202612081817_pepper-body-version.md](202612081817_pepper-body-version.md)).
-- Step 10's statuses: `service-replacement.md`, `status-service.md`, `touch-input.md`, `controls.md` and `ci.md` back to `Implemented`.
+- Step 10's statuses: `service-replacement.md`, `status-service.md`, `touch-input.md`, `controls.md` and `ci.md` back to `Implemented`; `container.md`, `config.md`, `api.md`, `cli.md` and `testing.md` too, once checked against the code (their text caught up with it: 2.5's added built-ins after `basicawareness`, the tablet's entrypoint steps and `web` stage, the fifth image on 2.5).
 
 ## Verification
 

@@ -24,7 +24,7 @@ tests:
 
 # API: the simulated NAO (`NaoqiSim`)
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -89,15 +89,15 @@ Every line starts with `NAOqi <version> (sim): ` (`docker_images.label`), as do 
 
 ### Images: `fetch_and_build_images`
 
-Everything slow or downloaded happens once, before any start, in `await fetch_and_build_images(versions)` (CLI: `naoqi-sim fetch-and-build-images --naoqi VERSION [VERSION]`, [cli.md](cli.md)); with no versions, both. For each version, in order:
+Everything slow or downloaded happens once, before any start, in `await fetch_and_build_images(versions)` (CLI: `naoqi-sim fetch-and-build-images --naoqi VERSION [VERSION]`, [cli.md](cli.md)); with no versions, a `ValueError` (there is no default). For each version, in order:
 
 1. **Fetch** the image data: the pinned suite and `animations.pkg`, with the rules of [container.md](../container/container.md) ("Fetching the image data": kept when the hash matches, `.part` downloads, extraction from the robot image). It replaces the former `naoqi-sim-fetch-suite` command.
-2. **Build** the version's NAOqi image, the `tts` image, the `perception` image and the `asr` image with the installed naoqi-sim version as build argument (`NAOQI_SIM_VERSION`) and as the label `io.naoqi-sim.version`, and the digest of the recipes as the label `io.naoqi-sim.recipes`: SHA-256 over every file under `docker/` with its relative path, leaving out `image-data/` (pinned by hash already), hidden files and Python caches. Docker's cache keeps a rebuild cheap.
-3. **Verify**: boot the version's containers (compose project `naoqi-sim`) until the NAOqi one is `healthy` (within 240 s), the `tts` one is (its default languages' voices, baked in the image, loaded; within 60 s), the `perception` one is (its model loaded; within 60 s) and the `asr` one is (its models loaded; within 60 s), then take them down, whatever happened. The verified image IDs are recorded (`images.json`, see "Files on disk"). A build that does not boot is reported with the end of its log and not recorded.
+2. **Build** the version's NAOqi image, the `tts` image, the `perception` image and the `asr` image (and on 2.5 the `tablet` image) with the installed naoqi-sim version as build argument (`NAOQI_SIM_VERSION`) and as the label `io.naoqi-sim.version`, and the digest of the recipes as the label `io.naoqi-sim.recipes`: SHA-256 over every file under `docker/` with its relative path, leaving out `image-data/` (pinned by hash already), hidden files and Python caches. Docker's cache keeps a rebuild cheap.
+3. **Verify**: boot the version's containers (compose project `naoqi-sim`) until the NAOqi one is `healthy` (within 240 s), the `tts` one is (its default languages' voices, baked in the image, loaded; within 60 s), the `perception` one is (its model loaded; within 60 s) and the `asr` one is (its models loaded; within 60 s) and on 2.5 the `tablet` one is (within 60 s), then take them down, whatever happened. The verified image IDs are recorded (`images.json`, see "Files on disk"). A build that does not boot is reported with the end of its log and not recorded.
 
 An unknown version is a `ValueError`. Docker is checked first (`DockerUnavailableError`), and each verification needs port 9559 free (`PortInUseError`); the audio output's 9562 is not used by a boot, so a running audio output does not stop it.
 
-So `start()` only checks: an image missing or not verified (the four of them, whether or not the config runs the perception and speech recognition engines) raises `ImagesMissingError`, an image built by another naoqi-sim version or from other recipes raises `ImagesOutdatedError` (its override modules are stale, or `docker/` was edited since); both name the command to run. Working on `docker/naoqi/services/` means rerunning `fetch-and-build-images`; the live tier runs it only for a version whose images fail `check_images`.
+So `start()` only checks: an image missing or not verified (the four of them, five on 2.5 with the tablet's, whether or not the config runs the perception and speech recognition engines) raises `ImagesMissingError`, an image built by another naoqi-sim version or from other recipes raises `ImagesOutdatedError` (its override modules are stale, or `docker/` was edited since); both name the command to run. Working on `docker/naoqi/services/` means rerunning `fetch-and-build-images`; the live tier runs it only for a version whose images fail `check_images`.
 
 ### Files on disk
 
@@ -138,7 +138,7 @@ So `start()` only checks: an image missing or not verified (the four of them, wh
 
 Two functions serve the commands run from another terminal than the one that started naoqi-sim ([cli.md](cli.md)), so the CLI holds no Docker or qi logic of its own:
 
-- **`await read_status() -> StackStatus`**: the state of whatever runs on this machine. `containers` lists each container of the `naoqi-sim` compose project with its service, state and health (empty when nothing runs); `naoqi` is the `NaoqiSimStatus` read from the `NaoqiSim` service on `tcp://127.0.0.1:9559` (with the connect retry), or `None` when no NAOqi container is `healthy`. `NaoqiSim.status()` uses the same reader for its `NaoqiSimStatus`.
+- **`await read_status() -> StackStatus`**: the state of whatever runs on this machine. `containers` lists each container of the `naoqi-sim` compose project with its service, state and health (empty when nothing runs); `naoqi` is the `NaoqiSimStatus` read from the `NaoqiSim` service on `tcp://127.0.0.1:9559` (one connect attempt), or `None` when no NAOqi container is `healthy`. `NaoqiSim.status()` uses the same reader for its `NaoqiSimStatus`.
 - **`await cleanup() -> list[str]`**: removes what a `NaoqiSim` that died without stopping left behind (killed, crashed): `docker compose --profile '*' down` on the `naoqi-sim` project, keeping the package store volumes, and returns the names of the containers removed. If a naoqi-sim is still running (port 9562, the audio output's, is taken), it removes nothing and raises `NaoqiSimError` saying so.
 
 Both check Docker first (`DockerUnavailableError`).
@@ -151,7 +151,7 @@ Both check Docker first (`DockerUnavailableError`).
 | `NotRunningError(NaoqiSimError)` | `url` or `status()` when not running |
 | `CameraNotFedError(NaoqiSimError)` | A camera covered or uncovered while the video input does not feed it |
 | `DockerUnavailableError`, `ImagesMissingError`, `ImagesOutdatedError`, `MissingExtraError`, `DeviceNotBuiltError`, `DeviceUnavailableError`, `PortInUseError` (each a `NaoqiSimError`) | Step 1 of `start()`, each naming what to do (start Docker, run `naoqi-sim fetch-and-build-images`, `naoqi-sim[viewer]` or `naoqi-sim[webcam]`, which device is missing, which host device or library is unavailable (no PortAudio, no default input device, a webcam that does not open), which port is taken) |
-| `BootError(NaoqiSimError)` | The NAOqi container, or then the `tts` one, exited, turned `unhealthy` or was not `healthy` within `ready_timeout_s` (at start or at verification); carries the end of its log |
+| `BootError(NaoqiSimError)` | The NAOqi container, or then an engine's (`tts`, `perception`, `asr`) or the `tablet` one, exited, turned `unhealthy` or was not `healthy` within `ready_timeout_s` (at start or at verification); carries the end of its log |
 | `FetchError(NaoqiSimError)`, `ImageBuildError(NaoqiSimError)` | `fetch_and_build_images`: a download or hash failure (naming the file), a failed `docker build` (with the end of its output) |
 
 `ConfigError` ([config.md](config.md)) comes from the loaders, before a `NaoqiSim` exists.

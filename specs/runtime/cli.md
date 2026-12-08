@@ -11,7 +11,7 @@ tests:
 
 # CLI (`naoqi-sim`)
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -55,7 +55,7 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | `--mic` | `audio_input.source` `mic`: the robot hears the host microphone | |
 | `--controls` | The controls page served and opened in the browser (`controls.enabled` and `controls.open`) | |
 | `--tablet` | A Pepper's tablet opened in the browser (`tablet.enabled` and `tablet.open`); its tablet runs either way, so the option only opens it. On a NAO, the config's `tablet.enabled: a nao has no tablet` | A Pepper |
-| `--no-tablet` | A Pepper whose tablet is unplugged (`tablet.enabled` false): no `tablet` container, no `ALTabletService` | A Pepper |
+| `--no-tablet` | A Pepper whose tablet is unplugged (`tablet.enabled` false): no `tablet` container, no `ALTabletService` | A Pepper; accepted on a NAO, which has no tablet, and changes nothing there |
 | `--config FILE` | The whole config, from a `NaoqiSimConfig` JSON file, instead of every option above | |
 
 - **`--naoqi` is required**: `naoqi-sim run` alone exits 2 with `which NAOqi? --naoqi 2.1 or --naoqi 2.5 or --naoqi 2.8 (or --config FILE for a config of your own)`. There is no default NAOqi version, on the command line as in the config ([config.md](config.md)).
