@@ -293,6 +293,8 @@ class Recognition(object):
         # A NAO 2.1's and a Pepper 2.5's recognition play their bips and turn their LEDs
         # themselves; a NAO 6's leaves them to signs-and-feedback (speech-recognition.md)
         self.own_feedback = version in ("2.1", "2.5")
+        # a NAO 6's raises no status when it starts listening (ActiveListening is the sign)
+        self.raises_listen_on = version in ("2.1", "2.5")
         # what the dialog sets when it listens to a person it is engaged with; a Pepper's
         # signs-and-feedback reads it before lighting the shoulders
         self.beamformer = False
@@ -302,6 +304,10 @@ class Recognition(object):
         self.paused = False
         self.audio_expression = True
         self.visual_expression = True
+        # 2.8's _silentNextBipOn/_silentNextBipOff: the next begin (end) bip silenced, until
+        # listening next starts (stops); pause clears both
+        self.silent_next_begin = False
+        self.silent_next_end = False
         self.parameters = {"Sensitivity": 0.5}
         if version in ("2.5", "2.8"):  # their dialogs set it, and stop half-way if refused
             self.parameters["NbHypotheses"] = 1.0
@@ -410,7 +416,28 @@ class Recognition(object):
     def pause(self, paused):
         with self._lock:
             self.paused = bool(paused)
+            self.silent_next_begin = self.silent_next_end = False
         self._changed(wait=True)
+
+    # --- the hidden bip methods signs-and-feedback calls (2.8) -------------------------------
+
+    def silent_next_bip_on(self):
+        if not self.own_feedback:
+            self.silent_next_begin = True
+
+    def silent_next_bip_off(self):
+        if not self.own_feedback:
+            self.silent_next_end = True
+
+    def play_bip_start(self):
+        """A NAO 6's plays nothing while the audio expression is off or the next begin bip is
+        silenced; 2.1 and 2.5 play it as asked (unmeasured there)."""
+        if self.own_feedback or (self.audio_expression and not self.silent_next_begin):
+            self.feedback.begin_bip()
+
+    def play_bip_stop(self):
+        if self.own_feedback or (self.audio_expression and not self.silent_next_end):
+            self.feedback.end_bip()
 
     def _refuse_while_listening(self):
         if self._listening_wanted():
@@ -712,7 +739,9 @@ class Recognition(object):
         self._accept_after = time.time() + GUARD_S
         self._accepting = True
         self.phase = "listen"
-        self._raise(STATUS, "ListenOn")
+        self.silent_next_begin = False
+        if self.raises_listen_on:
+            self._raise(STATUS, "ListenOn")
         if not self.running:
             self.running = True
             self._raise(NAME + "/IsRunning", True)
@@ -727,6 +756,7 @@ class Recognition(object):
         self._accepting = False
         self._epoch += 1
         self.phase = "idle"
+        self.silent_next_end = False
         self._raise("SpeechDetected", 0)
         if unsubscribed:
             self._raise("RecoLatency", 0)
@@ -764,6 +794,7 @@ class Recognition(object):
         self._accepting = False
         self._epoch += 1
         self.phase = "process"
+        self.silent_next_end = False
         ended = time.time()
         self._raise("SpeechDetected", 0)
         self._raise(STATUS, "ListenOff")
@@ -921,8 +952,8 @@ COMMON = [
     ("_isFreeSpeechToTextAvailable", 0, {}, _const(False)),
     ("_remoteConsumptionOk", 0, {}, _const(0)),
     ("_getVersion", 0, {}, None),  # set below
-    ("_silentNextBipOn", 0, {}, _none),
-    ("_silentNextBipOff", 0, {}, _none),
+    ("_silentNextBipOn", 0, {}, lambda s: s.silent_next_bip_on()),
+    ("_silentNextBipOff", 0, {}, lambda s: s.silent_next_bip_off()),
     ("_setDefaultLanguage", 1, {}, _none),
     ("_enableRealTimeThread", 1, {}, _none),
     ("_naoStoreApplicationInstalled", 3, {}, _none),
@@ -946,8 +977,8 @@ ONLY_28 = [
     ("_enableBeamformer", 0, {}, lambda s: setattr(s, "beamformer", True)),
     ("_disableBeamformer", 0, {}, lambda s: setattr(s, "beamformer", False)),
     ("_beamformerEnabled", 0, {}, lambda s: s.beamformer),
-    ("_playBipStart", 0, {}, lambda s: s.feedback.begin_bip()),
-    ("_playBipStop", 0, {}, lambda s: s.feedback.end_bip()),
+    ("_playBipStart", 0, {}, lambda s: s.play_bip_start()),
+    ("_playBipStop", 0, {}, lambda s: s.play_bip_stop()),
     ("_startEyesRotation", 0, {}, lambda s: s.feedback.start_eyes()),
     ("_stopEyesRotation", 0, {}, lambda s: s.feedback.stop_eyes()),
     ("_startEarsRotation", 0, {}, lambda s: s.feedback.start_ears()),

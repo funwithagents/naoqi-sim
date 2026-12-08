@@ -89,6 +89,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612072307_window-touch.md](202612072307_window-touch.md) | A double-click on a touch sensor in the sim window taps it: naoqi-viewer's `touch` event (pinned to `f800d2f`) handed by `SimWorld` to the touch input's `WindowTouch`, holder `window` (implements [touch-input.md](../specs/host/touch-input.md), [viewer.md](../specs/host/viewer.md)) | Done |
 | [202612080106_python-no-upper-bound.md](202612080106_python-no-upper-bound.md) | `requires-python` without an upper bound (`>=3.12`), as naoqi-viewer, re-locked, the fast tier run on 3.14 (implements [project.md](../specs/project.md)) | Done |
 | [202612081817_pepper-body-version.md](202612081817_pepper-body-version.md) | A Pepper's `RobotConfig/Body/Version` is `1.7.1`, as a real Pepper 1.8a says it, in place of its model file's `1.1.0`; the config keeps `1.8` ([status-service.md](../specs/container/status-service.md), [config.md](../specs/runtime/config.md)) | Done |
+| [202612082141_speech-recognition-2-8-feedback.md](202612082141_speech-recognition-2-8-feedback.md) | On 2.8 the recognition raises no `ListenOn`, as a NAO 6, and its hidden `_playBipStart`/`_playBipStop` follow the audio expression and the silent-next-bip switches ([speech-recognition.md](../specs/services/speech-recognition.md)) | Done |
 
 ## Status legend
 
