@@ -12,7 +12,7 @@ tests:
 
 # Touch input
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 

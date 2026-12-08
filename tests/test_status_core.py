@@ -220,6 +220,30 @@ def test_a_peppers_colour_keys_stay_as_its_model_file_has_them(tmp_path):
     assert pepper["RobotConfig/Head/Color"] == "0"
 
 
+PEPPER_VERSIONS_MODEL = """<ModulePreference>
+    <Preference memoryName="RobotConfig/Head/Version" description="" value="1.1.1" type="string" />
+    <Preference memoryName="RobotConfig/Body/Version" description="" value="1.1.0" type="string" />
+</ModulePreference>
+"""
+
+
+def test_a_value_read_on_a_real_robot_replaces_its_model_file_s(tmp_path):
+    """A real Pepper 1.8a's body says 1.7.1 where JULIETTEY20B2C.xml says 1.1.0; its head is the
+    file's. The same keys in another model file stay as that file has them."""
+    pepper = tmp_path / "JULIETTEY20B2C.xml"
+    pepper.write_text(PEPPER_VERSIONS_MODEL)
+    memory = FakeMemory()
+    core.Status(
+        memory.insert,
+        memory.raise_event,
+        env={**ENV, "NAOQI_SIM_ROBOT_MODEL_FILE": str(pepper)},
+    )
+    assert memory.data["RobotConfig/Body/Version"] == "1.7.1"
+    assert memory.data["RobotConfig/Head/Version"] == "1.1.1"
+    other = published(tmp_path, PEPPER_VERSIONS_MODEL)  # model.xml: no measured values
+    assert other["RobotConfig/Body/Version"] == "1.1.0"
+
+
 def test_every_colour_the_config_takes_has_a_naoqi_name():
     from naoqi_sim.config import ROBOT_COLORS
 

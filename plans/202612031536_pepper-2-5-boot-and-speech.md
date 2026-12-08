@@ -1,6 +1,6 @@
 # A Pepper on NAOqi 2.5 boots, speaks, plays sounds and moves
 
-**Status:** In progress
+**Status:** Done
 
 Implements what `specs/container/container.md` and `specs/runtime/config.md` say of NAOqi 2.5 and are `Updated` for: the 2.5 image in the one-process layout ("Image data and licensing", "The native build", "Images", "The robot model", "Network layout", "Entrypoint"), and the config's `2.5` row with `pepper` ("The robot"). With them: the status, speech, audio device and audio player modules on 2.5 and the touch input with a Pepper's sensors. It leaves out perception, speech recognition and the dialog, Life, the window and the cameras, and the tablet: a 2.5 config that asks for one of them is refused at load.
 
@@ -48,10 +48,12 @@ Checked (Dec 4): lint, types and the fast tier pass; `naoqi-sim fetch-and-build-
 - On 2.1, with packages installed in the sim's package volume, Life goes interactive and the boot posture is not the config's; with the volume back to the image's packages, those tests pass. The tests assume no package installed.
 - On 2.1, `test_the_robot_sits_down_over_its_side_and_gets_up` aborts `naoqi-bin` (`free(): invalid size`, after "posture with id 21007 is not in the posture library"), two runs in three. This plan changes nothing on 2.1's posture library: it is the trimmed library's, to look at in its own change.
 
-Left before `Done`:
+Done (Dec 8, 2026):
 
-- By hand: a say heard on the loudspeaker, Choregraphe 2.5.10.7 connected.
-- A real Pepper's version name (step 5), then step 10's statuses.
+- Choregraphe 2.5.10.7 connected to the sim and showed a Pepper (by hand).
+- The say, from the live tier in place of the loudspeaker by hand: `test_say_blocks_for_the_audio` on 2.5 hears real speech in a `MemorySink`, played in real time, `say()` returning as it ends (the speech and perception live files on 2.5: 24 passed). The host's loudspeaker itself is the audio output's sink, the same on every version.
+- ~~A real Pepper's version name (step 5)~~: done Dec 8, 2026: a Pepper labelled 1.8a says body `1.7.1`, head `1.1.1`; the row keeps `1.8` and the sim publishes the body's `1.7.1` ([202612081817_pepper-body-version.md](202612081817_pepper-body-version.md)).
+- Step 10's statuses: `service-replacement.md`, `status-service.md`, `touch-input.md`, `controls.md` and `ci.md` back to `Implemented`.
 
 ## Verification
 

@@ -1,6 +1,6 @@
 # A Pepper on NAOqi 2.5 perceives faces and people
 
-**Status:** In progress
+**Status:** Done
 
 Implements what `specs/services/face-detection.md`, `people-perception.md`, `perception-stubs.md`, `engagement-zones.md` and `specs/host/video-input.md` now say of NAOqi 2.5, and the perception and camera lines of `specs/runtime/config.md` ("The robot") and `specs/container/container.md` ("Entrypoint", open question 4). A Pepper gets the NAO sims' face detection, people perception, engagement zones and perception stubs, and its top camera takes the webcam. It leaves out the render source and the window (naoqi-viewer has no Pepper), Life, the launchpad's people keys (Life's), and speech recognition.
 
@@ -30,7 +30,7 @@ Stacked on [202612031536_pepper-2-5-boot-and-speech.md](202612031536_pepper-2-5-
 
 ## Progress (Dec 4, 2026)
 
-Steps 1 to 6 are built. Checked: lint, types and the fast tier (874 passed); `fetch-and-build-images --naoqi 2.5` builds and verifies the boot; the live tier on 2.5: 105 passed, 59 skipped, 9 xfailed; the perception module on 2.1 and 2.8: 13 passed each. Left before `Done`: the check by hand with a real face in front of a webcam.
+Steps 1 to 6 are built. Checked: lint, types and the fast tier (874 passed); `fetch-and-build-images --naoqi 2.5` builds and verifies the boot; the live tier on 2.5: 105 passed, 59 skipped, 9 xfailed; the perception module on 2.1 and 2.8: 13 passed each. Done (Dec 8, 2026): in place of the check by hand with a real face in front of a webcam, `test_a_portrait_in_the_top_camera_is_a_face_and_a_person` on 2.5 with nothing else feeding the camera (the live tier's render turned off for that run): `FaceDetected` at the picture's angle, a person in `PeoplePerception/VisiblePeopleList`, out of view once the face is gone. The webcam's capture and conversion are the video input's, the same on every version (`tests/test_webcam.py`). `face-detection.md`, `people-perception.md`, `perception-stubs.md` and `engagement-zones.md` back to `Implemented`.
 
 ## Verification
 

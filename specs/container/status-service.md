@@ -21,7 +21,7 @@ tests:
 
 # NaoqiSim status service and healthcheck
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -78,7 +78,8 @@ A robot's NAOqi publishes what the robot is under `RobotConfig/` (`RobotConfig/B
 | `RobotConfig/Body/Version`, `RobotConfig/Head/Version` | `4.0.0` | `5.0.0` | `6.0.0` |
 | `RobotConfig/Body/BaseVersion`, `RobotConfig/Head/BaseVersion` (deprecated, the files say) | `V4.0` | `V5.0` | Not in the file |
 
-- **A Pepper on 2.5** (`JULIETTEY20B2C.xml`): `RobotConfig/Body/Type` and `RobotConfig/Head/Type` are `Juliette`, Aldebaran's name for a Pepper, `RobotConfig/Body/BaseVersion` `B2C`, `RobotConfig/Body/Version` `1.1.0` and `RobotConfig/Head/Version` `1.1.1`; a real Pepper's own values are to read on one ([config.md](../runtime/config.md), open question 2).
+- **A Pepper on 2.5** (`JULIETTEY20B2C.xml`): `RobotConfig/Body/Type` and `RobotConfig/Head/Type` are `Juliette`, Aldebaran's name for a Pepper, `RobotConfig/Body/BaseVersion` `B2C`, `RobotConfig/Body/Version` `1.7.1` and `RobotConfig/Head/Version` `1.1.1`. A real Pepper 1.8a on 2.5.10.7 says those types and versions (read Dec 8, 2026); its model file says `1.1.0` for the body, which the module replaces (below). Its base version, cameras and colours are not read yet ([config.md](../runtime/config.md), open question 2).
+- **A value read on a real robot replaces the file's**: where a real robot of a model says another value than its model file, the module publishes the robot's, from a table keyed by the model file's name. One entry so far: `JULIETTEY20B2C.xml`'s `RobotConfig/Body/Version`, `1.7.1`. A client that tells Peppers apart by that key reads the same value on the sim as on the robot.
 - These are the robot's own names, not `NaoqiSim/` ones: a client reads which robot it is on the same way on a NAO and on naoqi-sim, and `NaoqiSim/` stays for what only a simulator has. Nothing under `NaoqiSim/` repeats them.
 - **Everything the file lists**, not a chosen few: the hardware versions (`RobotConfig/Body/Device/Hand/Left/Version`, `.../Legs/Version`, `RobotConfig/Head/Device/Camera/Version`...), `RobotConfig/Body/SoftwareRequirement` and, on a V4 or V5, the file's placeholder identity: `RobotConfig/Head/HeadId` `0000`, `Device/DeviceList/ChestBoard/BodyId` `00000ALDR1008E000000` and `Device/DeviceList/ChestBoard/BodyNickName` `Nao0000` (the Get Body ID box reads the body id). The V6 file has no identity and no `BaseVersion`.
 - A commented-out entry is not published. Without the variable or the file (the module run outside the entrypoint), no robot key is published and the module loads all the same.
