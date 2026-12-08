@@ -289,8 +289,9 @@ def test_word_spotting_marks_both_sides_and_names_its_grammar(rig):
 
 
 def listening_again(r: Rig, mark: int):
+    """ActiveListening true: the sign on every version (a NAO 6 raises no ListenOn)."""
     r.trace.wait(
-        lambda items: ("ALSpeechRecognition/Status", "ListenOn") in items[mark:]
+        lambda items: ("ALSpeechRecognition/ActiveListening", True) in items[mark:]
     )
 
 
@@ -549,6 +550,100 @@ def test_a_naos_28_recognition_leaves_its_feedback_to_signs_and_feedback(rig):
     handlers["_playBipStart"](r.rec)
     handlers["_startEyesRotation"](r.rec)
     assert r.trace.items[-2:] == [("bip", "begin"), ("leds", "eyes on")]
+
+
+def test_a_nao6s_recognition_raises_no_listen_on(rig):
+    """A NAO 6 raises no status when it starts listening, nor when it listens again after an
+    utterance, recognised or not: ActiveListening true is the sign."""
+    r = rig("2.8")
+    r.rec.set_vocabulary(["yes"], False)
+    r.rec.subscribe("Test")
+    m = r.mark()
+    r.hear(SPEECH, final("yes", 0.9))
+    listening_again(r, m)
+    m = r.mark()
+    r.hear(SPEECH, {"speech": False, "final": {"phrase": "", "text": "no"}})
+    listening_again(r, m)
+    r.rec.pause(True)
+    m = r.mark()
+    r.rec.pause(False)
+    listening_again(r, m)
+    statuses = [v for k, v in r.trace.items if k == "ALSpeechRecognition/Status"]
+    assert "ListenOn" not in statuses
+    assert statuses.count("EndOfProcess") == 2 and "Stop" in statuses
+    active = [v for k, v in r.trace.items if k == "ALSpeechRecognition/ActiveListening"]
+    assert active.count(True) == 4  # subscribe, after each utterance, after the pause
+
+
+def _hidden(version):
+    return {name: h for name, _, _, h in core.methods(version)}
+
+
+def bips(r: Rig, mark: int) -> list[str]:
+    return [v for k, v in r.since(mark) if k == "bip"]
+
+
+def test_a_nao6s_hidden_bips_are_silent_with_the_audio_expression_off(rig):
+    r = rig("2.8")
+    h = _hidden("2.8")
+    m = r.mark()
+    h["_playBipStart"](r.rec)
+    h["_playBipStop"](r.rec)
+    assert bips(r, m) == ["begin", "end"]
+    r.rec.audio_expression = (
+        False  # setAudioExpression(False): Life's stop gesture, sleep
+    )
+    m = r.mark()
+    h["_playBipStart"](r.rec)
+    h["_playBipStop"](r.rec)
+    assert bips(r, m) == []
+
+
+def test_a_nao6s_silent_next_bip_holds_until_listening_next_starts_or_stops(rig):
+    r = rig("2.8")
+    h = _hidden("2.8")
+    r.rec.set_vocabulary(["yes"], False)
+    h["_silentNextBipOn"](r.rec)
+    h["_silentNextBipOff"](r.rec)
+    m = r.mark()
+    h["_playBipStart"](r.rec)
+    h["_playBipStop"](r.rec)
+    h["_playBipStart"](r.rec)  # still silenced: only listening consumes the switch
+    assert bips(r, m) == []
+    # listening starts: the begin switch is consumed, the end one stays
+    r.rec.subscribe("Test")
+    m = r.mark()
+    h["_playBipStart"](r.rec)
+    h["_playBipStop"](r.rec)
+    assert bips(r, m) == ["begin"]
+    # listening stops at the end of an utterance: the end switch is consumed
+    m = r.mark()
+    r.hear(SPEECH, final("yes", 0.9))
+    listening_again(r, m)
+    m = r.mark()
+    h["_playBipStop"](r.rec)
+    assert bips(r, m) == ["end"]
+    # pause clears both, whatever comes after
+    h["_silentNextBipOn"](r.rec)
+    h["_silentNextBipOff"](r.rec)
+    r.rec.pause(True)
+    m = r.mark()
+    h["_playBipStart"](r.rec)
+    h["_playBipStop"](r.rec)
+    assert bips(r, m) == ["begin", "end"]
+
+
+def test_on_2_1_the_silent_next_bip_switches_change_nothing(rig):
+    r = rig("2.1")
+    h = _hidden("2.1")
+    r.rec.set_vocabulary(["yes"], False)
+    h["_silentNextBipOn"](r.rec)
+    h["_silentNextBipOff"](r.rec)
+    m = r.mark()
+    r.rec.subscribe("Test")
+    r.rec.unsubscribe("Test")
+    assert bips(r, m) == ["begin", "end"]
+    assert ("ALSpeechRecognition/Status", "ListenOn") in r.since(m)
 
 
 def test_the_beamformer_is_on_while_the_dialog_says_so(rig):

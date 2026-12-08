@@ -19,6 +19,7 @@ from naoqi_sim.config import SetupSettings
 
 SUBSCRIBER = "test_speech_recognition_live"
 STATUS = "ALSpeechRecognition/Status"
+ACTIVE = "ALSpeechRecognition/ActiveListening"
 LOG_CATEGORY = "audio.alspeechrecognition"  # NAOqi's log, a NAO's category
 # The methods a dialog calls on the module, hidden ones included (measured with a recording
 # module): a missing one stops the dialog without a word, so each must be there.
@@ -134,6 +135,7 @@ class Events:
         "SpeechDetected",
         STATUS,
         "ALSpeechRecognition/IsRunning",
+        ACTIVE,
         "Dialog/LastInput",
         "Dialog/Answered",
     )
@@ -214,6 +216,21 @@ def listening(asr, phrases, spotting=False) -> Iterator[None]:
         asr.unsubscribe(SUBSCRIBER)
 
 
+def listening_again(items: list) -> bool:
+    """Listening stopped, then started again: ActiveListening false then true, the sign on
+    every version (a NAO 6 raises no ListenOn)."""
+    active = [v for _, k, v in items if k == ACTIVE]
+    return False in active and True in active[active.index(False) :]
+
+
+def check_listen_on(nao, statuses: list) -> None:
+    """ListenOn marks each start of listening on 2.1 and 2.5; a NAO 6 raises no status then."""
+    if nao.version.name == "2.8":
+        assert "ListenOn" not in statuses, statuses
+    else:
+        assert "ListenOn" in statuses, statuses
+
+
 def in_order(values: list, expected: list) -> bool:
     """`expected` appear in `values` in this order. Only for statuses far enough apart: a qi
     subscriber may receive two events raised within a few milliseconds the other way round (the
@@ -226,11 +243,7 @@ def test_a_spoken_phrase_is_recognised_with_a_naos_events(nao, asr, events, sent
     with listening(asr, ["hello robot", "what time is it"]):
         mark = events.mark()
         say_to_the_robot(nao, sentences, "what time is it")
-        events.wait(
-            mark,
-            lambda items: any(k == STATUS and v == "ListenOn" for _, k, v in items[3:]),
-            what="listening again",
-        )
+        events.wait(mark, listening_again, what="listening again")
         events.wait_word(mark)
         [(phrase, confidence)] = events.words(mark)
         assert phrase == "what time is it" and 0.0 < confidence <= 1.0
@@ -238,9 +251,8 @@ def test_a_spoken_phrase_is_recognised_with_a_naos_events(nao, asr, events, sent
         assert grammar == ["what time is it", confidence, "modifiable_grammar"]
         statuses = events.since(mark, STATUS)
         assert in_order(statuses, ["SpeechDetected", "ListenOff"])
-        assert {"EndOfProcess", "ListenOn"} <= set(
-            statuses[statuses.index("ListenOff") :]
-        )
+        assert "EndOfProcess" in statuses[statuses.index("ListenOff") :]
+        check_listen_on(nao, statuses[statuses.index("ListenOff") :])
         assert in_order(events.since(mark, "SpeechDetected"), [1, 0])
         assert (
             nao.service("ALMemory").getData("LastWordRecognized")[0]
@@ -312,7 +324,8 @@ def test_pause_stops_the_listening_and_its_end_resumes_it(nao, asr, events, sent
         assert events.words(mark) == []  # paused: deaf
         mark = events.mark()
         asr.pause(False)
-        assert events.since(mark, STATUS)[:1] == ["ListenOn"]
+        events.wait(mark, lambda items: (ACTIVE, True) in [(k, v) for _, k, v in items])
+        check_listen_on(nao, events.since(mark, STATUS))
         say_to_the_robot(nao, sentences, "hello robot")
         events.wait_word(mark)
 
@@ -367,6 +380,28 @@ def test_the_bips_are_played_on_2_1_and_2_5_unless_the_audio_expression_is_off(
     ] == []
 
 
+def test_a_naos_28_hidden_bips_are_silent_with_the_audio_expression_off(nao, asr):
+    """On 2.8 signs-and-feedback plays the bips through the recognition's hidden methods,
+    which follow the audio expression, as a NAO 6's do."""
+    if nao.version.name != "2.8":
+        pytest.skip("on 2.1 and 2.5 the recognition plays its bips itself")
+    after = time.monotonic()
+    asr._playBipStart()
+    time.sleep(0.5)
+    played = [
+        p for p in nao.sink.playbacks if p.started_at >= after and p.stream != "speech"
+    ]
+    assert len(played) == 1 and 0.08 < played[0].duration_s < 0.2
+    asr.setAudioExpression(False)
+    after = time.monotonic()
+    asr._playBipStart()
+    asr._playBipStop()
+    time.sleep(0.5)
+    assert [
+        p for p in nao.sink.playbacks if p.started_at >= after and p.stream != "speech"
+    ] == []
+
+
 def test_a_hand_loaded_dialog_topic_answers_a_spoken_sentence(
     nao, asr, events, sentences, tmp_path: Path
 ):
@@ -402,9 +437,10 @@ def test_a_hand_loaded_dialog_topic_answers_a_spoken_sentence(
             )
             events.wait(
                 answered,
-                lambda items: (STATUS, "ListenOn") in [(k, v) for _, k, v in items],
+                lambda items: (ACTIVE, True) in [(k, v) for _, k, v in items],
                 what="listening again",
             )
+            check_listen_on(nao, events.since(answered, STATUS))
             assert [p for p, _ in events.words(mark)] == ["hello robot"]
             # NAOqi's log tells the listening and the result, with its confidence and the
             # dialog's threshold, as a NAO's own log does
