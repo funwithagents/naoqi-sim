@@ -47,7 +47,7 @@ Each gap with the open question that owns it; the question stays in its spec.
 - **2.5**
   - A real Pepper's main dialog, a store package, not public: on the sim an activity the user installs takes Life to `interactive` ([autonomous-life.md](container/autonomous-life.md), open question 9); the dialog running without an activity (open question 10).
   - A Pepper's other robot packages, `boot-config` and `sleep-reactions` ([container.md](container/container.md), open question 5), and the built-ins it autoloads after the dialog; the tablet's later steps: the dialog's and awareness's calls, the video's sound, the tablet in the sim window ([tablet.md](services/tablet.md), "Steps" and open questions).
-  - A real Pepper's version name ([config.md](runtime/config.md), "The robot").
+  - A real Pepper's base version, cameras' keys and colour keys, not read yet ([config.md](runtime/config.md), open question 2).
   - How the image compares with a real Pepper ([naoqi-fidelity.md](container/naoqi-fidelity.md) covers the NAO images only).
 - **2.8**
   - A NAO's web server (applications' pages, `QiSession` in a page): not designed; [tablet.md](services/tablet.md) builds a Pepper's.

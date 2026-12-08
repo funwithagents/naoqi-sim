@@ -12,9 +12,10 @@ from naoqi_sim.config import RobotSettings
 # Each NAOqi version's default robot, as its model file says it, and its default colour.
 DEFAULT = {"2.1": "5.0.0", "2.8": "6.0.0"}
 COLOR = {"2.1": "RedP185C", "2.8": "Grey"}
-# A Pepper, in Aldebaran's own name for it; body and head have each their version, and the colour
-# keys stay as the model file has them (status-service.md).
-PEPPER = ["Juliette", "Juliette", "1.1.0", "1.1.1"]
+# A Pepper, in Aldebaran's own name for it; body and head have each their version, the body's as a
+# real Pepper 1.8a says it (the model file says 1.1.0), and the colour keys stay as the model file
+# has them (status-service.md).
+PEPPER = ["Juliette", "Juliette", "1.7.1", "1.1.1"]
 COLOR_KEYS = ["RobotConfig/Body/Color", "RobotConfig/Head/Color"]
 KEYS = [
     "RobotConfig/Body/Type",

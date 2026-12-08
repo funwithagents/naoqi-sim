@@ -47,6 +47,13 @@ COLORS = {
 }
 COLOR_KEYS = ("RobotConfig/Body/Color", "RobotConfig/Head/Color")
 
+# A robot's own values where they differ from its model file's, as read on a real one, by model
+# file (specs/container/status-service.md, "The robot's keys"). A Pepper 1.8a on 2.5.10.7 says
+# body 1.7.1 where JULIETTEY20B2C.xml says 1.1.0; its head's 1.1.1 is the file's (Dec 8, 2026).
+MEASURED = {
+    "JULIETTEY20B2C.xml": {"RobotConfig/Body/Version": "1.7.1"},
+}
+
 
 def model_keys(path):
     """The ALMemory keys the suite's model file at `path` gives the robot, with their values, in
@@ -65,8 +72,10 @@ def model_keys(path):
 def robot_keys(path, color=None):
     """The robot's own keys, which a robot's NAOqi publishes and the desktop one does not: the
     model file's (`RobotConfig/Body/Type`, `RobotConfig/Body/Version` and the rest), then, for a
-    known `color`, its name in both colour keys, in place of any the file gives."""
-    keys = model_keys(path)
+    known `color`, its name in both colour keys, in place of any the file gives. A value read on a
+    real robot of that model (`MEASURED`) replaces the file's."""
+    measured = MEASURED.get(os.path.basename(path or ""), {})
+    keys = [(key, measured.get(key, value)) for key, value in model_keys(path)]
     name = COLORS.get(color or "")
     if name is None:
         return keys
