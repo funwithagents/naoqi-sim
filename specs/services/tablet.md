@@ -217,7 +217,10 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - The network's gateway moves to `198.18.0.254`; otherwise Docker gives the network's first address to its gateway.
   - The tablet loads `http://198.18.0.1/apps/...` as is, with no rewriting, and nginx's rule for the tablet's address applies unchanged. `robotIp()` answers `198.18.0.1`.
 - **A second network of the 2.5 service.** The 2.5 service keeps its default network, on which it reaches the engines by name (`tts`, `perception`, `asr`: [container.md](../container/container.md), "Network layout"). The `tablet` container is on the tablet's network only.
-- **If the range is taken.** `198.18.0.0/15` is reserved for network benchmarks, so it is normally free, but some VPN and proxy tools use it for their own addresses (open question 8). Where the network cannot be created, the tablet maps `198.18.0.1` to the 2.5 container itself (Playwright's routing), with the same result for pages.
+- **If the range is taken.** `198.18.0.0/15` is reserved for network benchmarks, so it is normally free. Decided Dec 9, 2026 (open question 8):
+  - What refuses the network is another Docker network on these addresses: Docker says "Pool overlaps". `NaoqiSim.start()` then fails with a `BootError` naming the addresses and the way out: remove that network, or run the Pepper with its tablet unplugged (`--no-tablet`).
+  - A VPN or proxy using the range on the host does not stop Docker: inside Docker Desktop's virtual machine it is not seen, and on Linux the tablet's network is a narrower route than theirs. The robot's addresses keep working for the tablet, and only those addresses of the VPN are out of reach from the host while the sim runs.
+  - So the routing fallback the first design had (the tablet mapping `198.18.0.1` to the head) is not built: it would answer a collision that is not met, at the price of a second way the tablet reaches its pages.
 - **The tablet connects to the head**, as a Pepper's tablet does.
   - It connects to the hidden `_NaoqiSimTablet` service, on a port of the 2.5 container on that network, with the host link's framing ([devices.md](../host/devices.md), "The host link"). It retries every second until the head answers.
   - On each connection the head sends the tablet's whole state, and the newest connection wins.
@@ -303,7 +306,17 @@ The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a c
   - The mouse, touches and keys are sent back.
   - It is fine for pages, images and dialogs; a video is less smooth than in a desktop player.
 - **Any number of viewers, one tablet.** Each sees the same screen and any can touch it; a page runs once, in the tablet. Closing every viewer changes nothing for the robot.
-- **On `127.0.0.1` only**, with the controls' guards against other sites' requests ([controls.md](../host/controls.md), "Local only"). A viewer on another machine, or on a real touch tablet on the network, is a later option, opted into, since it has no login (open question 9).
+- **On `127.0.0.1` only by default**, with the controls' guards against other sites' requests ([controls.md](../host/controls.md), "Local only"), since the tablet obeys whoever reaches it. The tablet's server checks each request:
+  - its `Host` must be this machine's own name for the port (`127.0.0.1` or `localhost`), which a site's own name pointing at `127.0.0.1` is not;
+  - a request that changes something (a `POST`, the viewer's WebSocket) must come from no page or from the viewer's own (`Origin`);
+  - a `POST`'s body must be JSON, which another site's form cannot send without the browser asking.
+
+  The container's own requests (Chromium loading the shell, the healthcheck) come from `127.0.0.1` inside it and pass.
+- **Shared on the network, opted into** (`tablet.share`): another machine, or a real touch tablet beside the user, watches and touches the tablet. Decided Dec 9, 2026:
+  - the viewer is published on every address of the machine, and naoqi-sim prints its address there;
+  - it has no login, so each run draws a token, and every request needs it: in the address's query (the viewer's page, which keeps it in a cookie), the cookie or a header (`sim.tablet`'s requests). The `Host` is not checked, since the viewer is reached by the machine's address; the `Origin` and JSON checks still apply;
+  - the DevTools port is never shared: it is the browser's whole control.
+- **The controls page links to it**, when the robot has a tablet ([controls.md](../host/controls.md)).
 
 ### In the sim window
 
@@ -315,14 +328,16 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 
 ### On the host
 
-- **Config**: a `tablet` block, `{ "enabled": true, "port": 9565, "open": false }`.
+- **Config**: a `tablet` block, `{ "enabled": true, "port": 9565, "open": false, "share": false }`.
   - `enabled` defaults to true on a Pepper, whose tablet is part of the robot, and false elsewhere; true on a NAO is a `ConfigError`.
   - `enabled: false` on a Pepper is a Pepper whose tablet is unplugged: no `tablet` container, no `ALTabletService` and no `_ALAutonomousTablet`, as on a robot whose tablet is disconnected, the case every Tablet box handles. The head's web server still serves `/apps/`.
   - `port` is the viewer's.
   - `open` opens the viewer in the default browser once the robot is ready, as the controls' `open` does ([controls.md](../host/controls.md)). `naoqi-sim run --tablet` sets it.
+  - `share` puts the viewer on the network with a token ("The viewer", above).
 - **`NaoqiSim`**:
   - Step 1 checks that the viewer's port and the web server's 9566 are free, along with the others.
-  - `tablet_url` is the viewer's address (`None` without a tablet). It is logged at start and printed by `naoqi-sim run`, and the controls page links to it.
+  - `tablet_url` is the viewer's address (`None` without a tablet), with its token when it is shared. It is logged at start and printed by `naoqi-sim run`, and the controls page links to it.
+  - `tablet_network_url` is the shared viewer's address on the network, this machine's address there with the token (`None` unless `share`). It is logged and printed too.
 - **`sim.tablet`**, for Python and the tests, works over the tablet's HTTP API on the viewer's port, with no browser and no Playwright on the host:
   - `state()`, what the tablet shows;
   - `screenshot()`, an RGB array, 1280×800;
@@ -493,8 +508,8 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
    - on a real robot, `adb shell screencap` through the head (the login it needs, the rate it gives), or nothing.
 6. **The video's sound**: played through the audio output as a `tablet` stream (the host's loudspeakers, but not the robot's), or left silent.
 7. **Unplugging the tablet while the sim runs** (`sim.tablet.unplug()` and back), as a real tablet drops and restarts. `enabled: false` covers the tablet unplugged from the start.
-8. **The tablet's network on the user's machine**: whether `198.18.0.0/24` collides with a VPN or proxy in practice (some use `198.18.0.0/15` for their own addresses), and so whether the routing fallback should be the default.
-9. **A viewer elsewhere**: the viewer on the network (another machine, a real touch tablet), opted into, and what guards it then needs.
+8. **The tablet's network on the user's machine** (settled Dec 9, 2026: a clear error when another Docker network takes the addresses, no fallback; "The tablet's link").
+9. **A viewer elsewhere** (settled Dec 9, 2026: `tablet.share`, with a token per run; "The viewer").
 10. **The robot's settings page** (`/`, the robot image's `robotsgate`): taken from the robot image as the bridge is, once it is known what it needs of the head to work.
 11. **The tablet's language**: after the language is changed in the robot's settings page, the tablet's locale (`persist.sys.locale` and `persist.sys.language` through `adb`) and the web view's `navigator.language` and `Accept-Language`. That says whether the sim's tablet should follow `setTabletLanguage` or the robot's language.
 12. **The idle screen in each state**:

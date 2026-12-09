@@ -185,3 +185,98 @@ def test_the_tablet_waits_for_the_head_and_comes_back_after_it():
     finally:
         stop.set()
         t.join(5)
+
+
+# --- who may use the viewer and the API (specs/services/tablet.md, "The viewer") ---------------
+
+
+def refusal(
+    access,
+    method="GET",
+    path="/api/state",
+    peer="172.17.0.1",
+    query=None,
+    cookies=None,
+    **headers,
+) -> tuple[int, str]:
+    """The refusal of a request from `peer` (by default, the host through Docker's port), or
+    (0, "") when it is served."""
+    sent = {
+        "Host": "127.0.0.1:9600",
+        **{k.replace("_", "-"): v for k, v in headers.items()},
+    }
+    return access.refusal(method, path, sent, query or {}, cookies or {}, peer) or (
+        0,
+        "",
+    )
+
+
+def test_a_local_viewer_serves_this_machine_and_its_own_pages_only():
+    local = driver.Access(public_port=9600)
+    # the viewer, its API and its WebSocket from its own page, by either local name
+    assert refusal(local)[0] == 0
+    assert refusal(local, Host="localhost:9600")[0] == 0
+    assert refusal(local, "GET", "/ws", Origin="http://127.0.0.1:9600")[0] == 0
+    assert refusal(local, "POST", "/api/touch", Content_Type="application/json")[0] == 0
+    assert refusal(
+        local,
+        "POST",
+        "/api/touch",
+        Origin="http://localhost:9600",
+        Host="localhost:9600",
+        Content_Type="application/json",
+    ) == (0, "")
+    # a site's own name pointing at 127.0.0.1 (DNS rebinding) is refused, even to read
+    assert refusal(local, Host="evil.example:9600")[0] == 403
+    # another site's page may not touch the tablet, nor open the viewer's WebSocket
+    assert (
+        refusal(
+            local,
+            "POST",
+            "/api/touch",
+            Origin="http://evil.example",
+            Content_Type="application/json",
+        )[0]
+        == 403
+    )
+    assert refusal(local, "GET", "/ws", Origin="http://evil.example")[0] == 403
+    # nor post a form, which needs no permission from the browser
+    assert refusal(local, "POST", "/api/type", Content_Type="text/plain")[0] == 415
+    # the container's own requests (Chromium's shell, the healthcheck) on its own port
+    assert refusal(local, Host="127.0.0.1:9565")[0] == 0
+    assert refusal(local, Host="anything", peer="127.0.0.1")[0] == 0
+
+
+def test_a_shared_viewer_needs_its_token_from_any_address():
+    shared = driver.Access(public_port=9600, token="s3cret")
+    lan = {"Host": "192.168.1.20:9600"}
+    # the viewer's address carries the token, its page keeps it in a cookie, sim.tablet a header
+    assert refusal(shared, path="/", query={"token": "s3cret"}, **lan)[0] == 0
+    assert refusal(shared, cookies={driver.TOKEN_COOKIE: "s3cret"}, **lan)[0] == 0
+    assert refusal(
+        shared, **{driver.TOKEN_HEADER.replace("-", "_"): "s3cret"}, **lan
+    ) == (0, "")
+    # without it, or with another, nothing: from the network or this machine
+    assert refusal(shared, **lan)[0] == 403
+    assert refusal(shared, query={"token": "guess"}, **lan)[0] == 403
+    assert refusal(shared)[0] == 403
+    # with it, another site's page still may not use it
+    assert (
+        refusal(
+            shared,
+            "GET",
+            "/ws",
+            Origin="http://evil.example",
+            cookies={driver.TOKEN_COOKIE: "s3cret"},
+            **lan,
+        )[0]
+        == 403
+    )
+    assert refusal(
+        shared,
+        "GET",
+        "/ws",
+        Origin="http://192.168.1.20:9600",
+        cookies={driver.TOKEN_COOKIE: "s3cret"},
+        **lan,
+    ) == (0, "")

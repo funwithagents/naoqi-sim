@@ -31,6 +31,10 @@ log = logging.getLogger("naoqi_sim_tablet")
 APP = Path(__file__).resolve().parent
 HEAD = os.environ.get("NAOQI_SIM_TABLET_HEAD", "198.18.0.1:9568")
 HTTP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_HTTP_PORT", "9565"))
+# The viewer's port on the host (tablet.port), which the Host of a request from there names, and
+# the token a viewer on the network needs (tablet.share), empty when it is local only
+PUBLIC_PORT = int(os.environ.get("NAOQI_SIM_TABLET_PORT") or HTTP_PORT)
+TOKEN = os.environ.get("NAOQI_SIM_TABLET_TOKEN", "")
 CDP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_CDP_PORT", "9567"))
 CHROMIUM = os.environ.get("NAOQI_SIM_TABLET_CHROMIUM", "/usr/bin/chromium")
 SHELL_URL = f"http://127.0.0.1:{HTTP_PORT}/shell"
@@ -93,6 +97,69 @@ def touch_report(phase: str, x: float, y: float, frame: str) -> dict[str, Any]:
         "y": round(y, 1),
         "view": frame,
     }
+
+
+TOKEN_COOKIE = "naoqi_sim_tablet"
+TOKEN_HEADER = "X-Naoqi-Sim-Token"
+
+
+class Access:
+    """Who may use the viewer and the API (specs/services/tablet.md, "The viewer"): the tablet
+    obeys whoever reaches it, so a page of another site must not.
+
+    - **Local only** (no token): a request's Host must be this machine's own name for the port
+      (127.0.0.1 or localhost), which a site's own name pointing at 127.0.0.1 is not; a request
+      that changes something (a POST, the viewer's WebSocket) must come from no page or from
+      the viewer's own (Origin); a POST's body must be JSON, which a form of another site
+      cannot send without asking.
+    - **Shared** (a token, `tablet.share`): any Host, since the viewer is reached by the
+      machine's address on the network, but every request needs the token, from the address's
+      query (the viewer's page, which keeps it in a cookie), the cookie or a header (sim.tablet);
+      a request that changes something must come from no page or the viewer's own.
+
+    The container's own requests (Chromium loading the shell, the healthcheck) come from
+    127.0.0.1 and pass."""
+
+    def __init__(self, public_port: int, token: str = "", own_port: int = HTTP_PORT):
+        self.token = token
+        self.hosts = {
+            f"{name}:{port}"
+            for name in ("127.0.0.1", "localhost")
+            for port in {public_port, own_port}
+        }
+
+    def refusal(
+        self,
+        method: str,
+        path: str,
+        headers: Any,
+        query: Any,
+        cookies: Any,
+        peer: str | None,
+    ) -> tuple[int, str] | None:
+        """(status, reason) when the request is refused, None when it is served."""
+        if peer == "127.0.0.1":
+            return None
+        host = headers.get("Host", "")
+        if self.token:
+            given = (
+                query.get("token")
+                or cookies.get(TOKEN_COOKIE)
+                or headers.get(TOKEN_HEADER)
+            )
+            if given != self.token:
+                return 403, "the tablet's viewer needs its address with the token"
+        elif host not in self.hosts:
+            return 403, f"refused Host {host!r}"
+        changes = method == "POST" or path == "/ws"
+        origin = headers.get("Origin")
+        if changes and origin is not None and origin != f"http://{host}":
+            return 403, f"refused origin {origin}"
+        if method == "POST":
+            kind = (headers.get("Content-Type") or "").split(";")[0].strip()
+            if kind != "application/json":
+                return 415, "the body must be application/json"
+        return None
 
 
 class Link:
@@ -491,7 +558,31 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         tablet.viewers.discard(ws)
         return ws
 
-    app = web.Application()
+    access = Access(PUBLIC_PORT, TOKEN)
+
+    @web.middleware
+    async def guard(request: Any, handler: Any) -> Any:
+        refused = access.refusal(
+            request.method,
+            request.path,
+            request.headers,
+            request.query,
+            request.cookies,
+            request.remote,
+        )
+        if refused is not None:
+            status, reason = refused
+            log.info("refused %s %s: %s", request.method, request.path, reason)
+            return web.json_response({"error": reason}, status=status)
+        response = await handler(request)
+        if access.token and request.path == "/":
+            # the viewer's page keeps the token for its own requests (its state, its WebSocket)
+            response.set_cookie(
+                TOKEN_COOKIE, access.token, httponly=True, samesite="Strict"
+            )
+        return response
+
+    app = web.Application(middlewares=[guard])
     app.add_routes(
         [
             web.get("/", lambda _: web.FileResponse(APP / "viewer.html")),

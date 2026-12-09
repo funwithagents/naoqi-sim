@@ -104,10 +104,15 @@ def engagement_zones(config: NaoqiSimConfig) -> str:
     return ",".join(repr(float(v)) for v in values)
 
 
-def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
+# A Pepper's link between its head and its tablet, the robot's addresses (docker/compose.yaml)
+TABLET_SUBNET = "198.18.0.0/24"
+
+
+def compose_env(config: NaoqiSimConfig, tablet_token: str = "") -> dict[str, str]:
     """The environment every compose call of a run gets, from the config: the installed
     languages, which robot it is, its state at boot and engagement zones, and the perception and speech recognition engines' URLs, each empty when its
-    engine is off so the NAOqi modules reach none (compose keeps an empty value as is)."""
+    engine is off so the NAOqi modules reach none (compose keeps an empty value as is); with a
+    shared tablet viewer, its run's token."""
     return {
         **files.compose_env(),
         # The robot's language packs, its language at boot first (the containers read it there)
@@ -135,10 +140,13 @@ def compose_env(config: NaoqiSimConfig) -> dict[str, str]:
         # A Pepper's tablet: ALTabletService in NAOqi, and the viewer's port on the host.
         "NAOQI_SIM_TABLET": "1" if config.tablet.enabled else "0",
         "NAOQI_SIM_TABLET_PORT": str(config.tablet.port),
+        # Shared on the network (tablet.share): published on every address, with a token.
+        "NAOQI_SIM_TABLET_BIND": "0.0.0.0" if config.tablet.share else "127.0.0.1",
+        "NAOQI_SIM_TABLET_TOKEN": tablet_token if config.tablet.share else "",
     }
 
 
-def up(config: NaoqiSimConfig) -> None:
+def up(config: NaoqiSimConfig, tablet_token: str = "") -> None:
     """Start the engines the config runs and the version's NAOqi service from the verified
     images."""
     images = IMAGES[config.naoqi.version]
@@ -149,9 +157,16 @@ def up(config: NaoqiSimConfig) -> None:
         "--no-build",
         *services(config),
         timeout=300,
-        env=compose_env(config),
+        env=compose_env(config, tablet_token),
     )
     if res.returncode != 0:
+        if config.tablet.enabled and "overlaps" in res.stderr:
+            raise BootError(
+                f"a Pepper's tablet needs the network {TABLET_SUBNET}, its robot's addresses, "
+                "and another Docker network already takes them: remove that network "
+                "(`docker network ls`, `docker network inspect <name>`), or run the Pepper "
+                f"with its tablet unplugged (`--no-tablet`):\n{res.stderr[-1000:]}"
+            )
         raise BootError(
             f"docker compose up failed for NAOqi {images.version}:\n{res.stderr[-3000:]}"
         )

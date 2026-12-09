@@ -89,6 +89,8 @@ FAKE_DOCKER = textwrap.dedent(
             state["up_perception_url"] = os.environ.get("NAOQI_SIM_PERCEPTION_URL")
             state["up_asr_url"] = os.environ.get("NAOQI_SIM_ASR_URL")
             state["up_tablet"] = os.environ.get("NAOQI_SIM_TABLET")
+            state["up_tablet_bind"] = os.environ.get("NAOQI_SIM_TABLET_BIND")
+            state["up_tablet_token"] = os.environ.get("NAOQI_SIM_TABLET_TOKEN")
             for s in services:
                 name = state["services"][s]["container"]
                 if s in ("tts", "perception", "asr", "tablet"):

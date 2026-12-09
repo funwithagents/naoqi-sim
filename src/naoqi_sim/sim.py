@@ -8,6 +8,7 @@ cancelled one and `stop()` share one teardown, run in reverse.
 
 import asyncio
 import logging
+import secrets
 import sys
 import threading
 import webbrowser
@@ -43,7 +44,7 @@ from naoqi_sim.stack import (
     WEB_SERVER_VERSIONS,
     NaoqiSimStatus,
 )
-from naoqi_sim.tablet import TabletClient
+from naoqi_sim.tablet import TabletClient, network_address
 from naoqi_sim.touch_input import Touch, TouchInput, WindowTouch
 from naoqi_sim.video_input import FrameSource, RenderSource, VideoInput
 from naoqi_sim.viewer import SimProps, SimWorld, needs_viewer, viewer_config
@@ -86,6 +87,8 @@ class NaoqiSim:
         self._window_touch: WindowTouch | None = None
         self._controls: Controls | None = None
         self._tablet: TabletClient | None = None
+        # A shared tablet viewer's token, one per NaoqiSim (specs/services/tablet.md, "The viewer")
+        self._tablet_token = secrets.token_urlsafe(16) if config.tablet.share else ""
         self._undo: list[tuple[str, Callable[[], None]]] = []
         self._running = False
         self._busy = asyncio.Lock()
@@ -184,6 +187,14 @@ class NaoqiSim:
         if not self._config.tablet.enabled:
             return None
         return self.tablet.url
+
+    @property
+    def tablet_network_url(self) -> str | None:
+        """The tablet's viewer for another machine or a touch tablet on the network, with its
+        token, when the config shares it (`tablet.share`); None otherwise."""
+        if not (self._config.tablet.enabled and self._config.tablet.share):
+            return None
+        return self.tablet.network_url(network_address())
 
     async def cover_camera(self, camera: str) -> None:
         """Put a hand over a head camera (`top` or `bottom`): it sees dark until uncovered
@@ -407,18 +418,24 @@ class NaoqiSim:
         )
         # Registered first: a failed `up` may have started some of them.
         self._undo.append(("containers", lambda: stack.down(version)))
-        stack.up(self._config)
+        stack.up(self._config, self._tablet_token)
 
     def _start_tablet(self) -> None:
         """Until the robot is connected to its tablet (ALTabletService answers with it); then
         the viewer opened in the browser when the config asks."""
         settings = self._config.tablet
-        tablet = TabletClient(settings.port)
+        tablet = TabletClient(settings.port, token=self._tablet_token)
         log.info("%s: waiting for the robot to connect to its tablet", self._label)
         tablet.wait_connected(self._config.naoqi.ready_timeout_s)
         self._undo.append(("tablet", self._forget_tablet))
         self._tablet = tablet
         log.info("%s: the tablet is at %s", self._label, tablet.url)
+        if settings.share:
+            log.info(
+                "%s: the tablet is shared on the network at %s",
+                self._label,
+                tablet.network_url(network_address()),
+            )
         if settings.open:
             webbrowser.open(tablet.url)
 
@@ -539,6 +556,7 @@ class NaoqiSim:
             ),  # the robot's buttons, relayed to NAOqi on a session of its own
             mic=self._mic(),
             player=self._sink if isinstance(self._sink, DevicePlayer) else None,
+            tablet_url=self._tablet.url if self._tablet is not None else None,
         )
         # Registered last, so the teardown stops it first and its holds are released.
         self._undo.append(("controls", self._stop_controls))

@@ -75,6 +75,13 @@ class StandIn:
         return f"http://127.0.0.1:{self.config.tablet.port}/"
 
     @property
+    def tablet_network_url(self):
+        tablet = self.config.tablet
+        if not (tablet.enabled and tablet.share):
+            return None
+        return f"http://192.168.1.20:{tablet.port}/?token=tok"
+
+    @property
     def controls_url(self):
         controls = self.config.controls
         return f"http://127.0.0.1:{controls.port}/" if controls.enabled else None
@@ -127,6 +134,22 @@ def test_run_says_where_a_peppers_tablet_is(stand_in, signals, capsys):
     send_once_running()
     assert cli.main(["run", "--naoqi", "2.5", "--no-tablet"]) == 0
     assert "tablet at" not in capsys.readouterr().out
+
+
+def test_run_says_where_a_shared_tablet_is_on_the_network(
+    stand_in, signals, capsys, tmp_path
+):
+    path = tmp_path / "pepper.json"
+    path.write_text(
+        json.dumps({"naoqi": {"version": "2.5"}, "tablet": {"share": True}})
+    )
+    send_sigint_after(0.3)
+    assert cli.main(["run", "--config", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "NAOqi 2.5 (sim): tablet shared on the network at "
+        "http://192.168.1.20:9565/?token=tok"
+    ) in out
 
 
 def test_run_starts_until_ctrl_c_then_stops(signals, stand_in, tmp_path, capsys):

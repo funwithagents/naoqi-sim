@@ -763,8 +763,10 @@ class TabletSettings(_Loaders):
     tablet unplugged."""
 
     enabled: bool | None = None
-    port: int = 9565  # the viewer's, on 127.0.0.1 only
+    port: int = 9565  # the viewer's, on 127.0.0.1 unless shared
     open: bool = False  # open the viewer in the default browser once the robot is ready
+    # the viewer on the network too, for another machine or a touch tablet, with a token
+    share: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -782,7 +784,12 @@ class TabletSettings(_Loaders):
             cls,
             data,
             path,
-            {"enabled": _as_optional_bool, "port": _as_int, "open": _as_bool},
+            {
+                "enabled": _as_optional_bool,
+                "port": _as_int,
+                "open": _as_bool,
+                "share": _as_bool,
+            },
         )
 
 

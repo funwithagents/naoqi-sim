@@ -238,6 +238,7 @@ class Controls:
         robot: Robot | None = None,
         mic: MicSource | None = None,
         player: DevicePlayer | None = None,
+        tablet_url: str | None = None,
     ):
         self.port = port
         self.version: NaoqiVersion = version
@@ -246,6 +247,9 @@ class Controls:
         self.robot = robot
         self.mic = mic  # the microphone the user can mute, with the `mic` source
         self.player = player  # the loudspeakers the user can mute, in `play` mode
+        self.tablet_url = (
+            tablet_url  # a Pepper's tablet's viewer, which the page links to
+        )
         self.sleep = sleep
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -305,6 +309,8 @@ class Controls:
         }
         if self.robot is not None:
             state["robot"] = self.robot.state()
+        if self.tablet_url is not None:
+            state["tablet"] = {"url": self.tablet_url}
         state["audio"] = {
             "input": {
                 "mutable": self.mic is not None,

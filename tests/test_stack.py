@@ -4,6 +4,7 @@ replaced; the live tier covers it."""
 
 import asyncio
 import socket
+import subprocess
 import threading
 import time
 
@@ -21,7 +22,7 @@ from naoqi_sim.config import (
     SetupSettings,
     SpeechRecognitionSettings,
 )
-from naoqi_sim.errors import DockerUnavailableError, NaoqiSimError
+from naoqi_sim.errors import BootError, DockerUnavailableError, NaoqiSimError
 from naoqi_sim.stack import ContainerState, NaoqiSimStatus
 
 STATUS = NaoqiSimStatus("0.0.1", "2.1.4.13", True, "none", "none", "engine")
@@ -127,8 +128,24 @@ def test_the_services_and_environment_follow_the_engines_switches():
     # a Pepper on 2.5: both engines, its tablet, and the entrypoint told the robot
     pepper = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5"))
     assert stack.services(pepper) == ["tts", "perception", "asr", "tablet", "naoqi25"]
-    env = stack.compose_env(pepper)
+    env = stack.compose_env(pepper, "tok")
     assert (env["NAOQI_SIM_TABLET"], env["NAOQI_SIM_TABLET_PORT"]) == ("1", "9565")
+    # the viewer on 127.0.0.1 with no token, unless the config shares it
+    assert (env["NAOQI_SIM_TABLET_BIND"], env["NAOQI_SIM_TABLET_TOKEN"]) == (
+        "127.0.0.1",
+        "",
+    )
+    shared = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.5"}, "tablet": {"share": True}}
+    )
+    env_shared = stack.compose_env(shared, "tok")
+    assert (
+        env_shared["NAOQI_SIM_TABLET_BIND"],
+        env_shared["NAOQI_SIM_TABLET_TOKEN"],
+    ) == (
+        "0.0.0.0",
+        "tok",
+    )
     unplugged = NaoqiSimConfig.from_dict(
         {"naoqi": {"version": "2.5"}, "tablet": {"enabled": False, "port": 9600}}
     )
@@ -150,6 +167,30 @@ def test_the_services_and_environment_follow_the_engines_switches():
     assert (
         stack.compose_env(deaf)["NAOQI_SIM_PERCEPTION_URL"] == "http://perception:8080"
     )
+
+
+def test_a_tablet_network_another_takes_says_so(monkeypatch):
+    """A Pepper's tablet needs the robot's addresses, 198.18.0.0/24 (specs/services/tablet.md,
+    "The tablet's link"): when another Docker network takes them, the start says which network
+    and how to go on, not Docker's words only."""
+    overlap = (
+        "network naoqi-sim_tablet: Error response from daemon: invalid pool request: "
+        "Pool overlaps with other one on this address space"
+    )
+    monkeypatch.setattr(
+        stack,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 1, "", overlap),
+    )
+    pepper = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5"))
+    with pytest.raises(BootError, match=r"198\.18\.0\.0/24.*--no-tablet"):
+        stack.up(pepper)
+    unplugged = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.5"}, "tablet": {"enabled": False}}
+    )
+    with pytest.raises(BootError, match="docker compose up failed") as e:
+        stack.up(unplugged)
+    assert "--no-tablet" not in str(e.value)
 
 
 def test_the_setup_block_reaches_the_entrypoint():

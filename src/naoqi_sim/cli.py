@@ -330,6 +330,11 @@ async def _run(sim: NaoqiSim) -> int:
             print(f"{label}: controls at {sim.controls_url}", flush=True)
         if sim.tablet_url is not None:
             print(f"{label}: tablet at {sim.tablet_url}", flush=True)
+        if sim.tablet_network_url is not None:
+            print(
+                f"{label}: tablet shared on the network at {sim.tablet_network_url}",
+                flush=True,
+            )
         await stop.wait()
         await sim.stop()
         return 0

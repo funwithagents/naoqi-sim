@@ -231,6 +231,26 @@ def test_stop_releases_the_controls_holds(touch, video, memory):
         request(server, "GET", "/api/state")
 
 
+def test_a_peppers_controls_link_to_its_tablet(touch, video):
+    """The controls page links to the tablet's viewer (specs/services/tablet.md, "On the host"):
+    its address is in the state the page polls, and absent on a robot without one."""
+    controls = Controls(
+        free_port(), "2.5", touch, video, tablet_url="http://127.0.0.1:9565/"
+    )
+    controls.start()
+    try:
+        status, state = request(controls, "GET", "/api/state")
+        assert status == 200 and state["tablet"] == {"url": "http://127.0.0.1:9565/"}
+        _, page = request(controls, "GET", "/")
+        assert 'id="tablet"' in page.decode() and "s.tablet.url" in page.decode()
+    finally:
+        controls.stop()
+
+
+def test_a_robot_without_a_tablet_has_no_link(server):
+    assert "tablet" not in request(server, "GET", "/api/state")[1]
+
+
 def test_the_page_names_every_sensor_and_calls_the_api(server):
     status, page = request(server, "GET", "/")
     assert status == 200
