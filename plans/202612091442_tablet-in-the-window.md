@@ -20,9 +20,9 @@ Implements [tablet.md](../specs/services/tablet.md) ("In the sim window", open q
 
 1. naoqi-viewer: the display on its Pepper's tablet and `set_screen` (its own plan, `202612091435_tablet-screen.md` there).
 2. The tablet: the frame counter and condition, `/api/frame` waiting up to 10 s, the decode cached per frame and size.
-3. The host: `TabletClient.frame`, `TabletInWindow` asking for each newer frame at 640 × 400, at most 10 a second, stopping when the window closes or has no screen.
+3. The host: `TabletClient.frame`, `TabletInWindow` asking for each newer frame at 640 × 400, at most 6 a second, stopping when the window closes or has no screen.
 4. `NaoqiSim.start()`: after the world, with a window and a tablet; stopped first at teardown.
-5. The cost measured (Dec 9, 2026: the tablet container's CPU per process, the idle screen's rate, the screencast on and off, the window's rate): the idle screen on a timer at 6 frames a second instead of a frame loop at 15, the screencast only while watched, the window at 3 pictures a second.
+5. The cost measured (Dec 9, 2026: the tablet container's CPU per process, the idle screen's rate, the screencast on and off, the window's rate): the idle screen on a timer at 6 frames a second instead of a frame loop at 15, the screencast only while watched, the window at 6 pictures a second (every idle frame; 10 cost a video page 12% more of a core for no visible gain), its picture decoded straight at half size.
 6. Specs.
 
 ## Verification

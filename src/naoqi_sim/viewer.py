@@ -246,7 +246,7 @@ class TabletInWindow:
 
     WIDTH, HEIGHT = 640, 400  # the window's texture: half the tablet's 1280 x 800
 
-    def __init__(self, tablet: Any, world: Any, max_fps: float = 3.0):
+    def __init__(self, tablet: Any, world: Any, max_fps: float = 6.0):
         self._tablet = tablet
         self._world = world
         self._period = 1.0 / max_fps
