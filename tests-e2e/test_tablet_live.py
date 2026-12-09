@@ -339,12 +339,16 @@ def test_life_clears_the_tablet_as_on_a_pepper(pepper):
         life.setState(before)
 
 
-def test_a_page_outlives_the_activity_start_and_not_its_end(pepper, tmp_path):
+def test_a_page_an_activity_shows_stays_until_its_end(pepper, tmp_path):
     """The live tier's launcher activity (an interactive activity with a launcher's condition):
-    a person walks up, Life goes interactive and starts it. As on a Pepper, whose run_dialog is
-    installed, the activity's start leaves the tablet as it is ("Don't display app screen"), and
-    `getCurrentLifeActivity` names it. The person leaves, the activity ends, Life is solitary
-    again and the idle screen is back over the page."""
+    a person walks up, Life goes interactive and starts it, showing no screen of its own ("Don't
+    display app screen", as on a Pepper, whose run_dialog is installed), and
+    `getCurrentLifeActivity` names it. A page shown once it runs stays; the person leaves, the
+    activity ends, Life is solitary again and the idle screen is back over the page.
+
+    The page is shown once the activity runs, as an application shows its own: whether a page
+    shown before the start outlives it is a race in NAOqi's Life (tablet.md, "Life calls
+    _ALAutonomousTablet on its transitions"), lost on a loaded runner."""
     nao = pepper.nao
     life = nao.service("ALAutonomousLife")
     pm = nao.service("PackageManager")
@@ -356,13 +360,18 @@ def test_a_page_outlives_the_activity_start_and_not_its_end(pepper, tmp_path):
     try:
         life.setState("solitary")
         pepper.screen.wait_for("idle", 15)
-        assert pepper.tablet.showWebview(PAGE) is True
-        pepper.screen.wait_for("web", 5)
         camera_z = nao.service("ALMotion").getPosition("CameraTop", 2, True)[2]
         face = nao.sim.props.spawn("face", (1.0, 0.0, camera_z), frame="robot")
         wait_until(lambda: life.getState() == "interactive", 20, "Life interactive")
-        assert life.focusedActivity() == f"{LAUNCHER}/."
+        wait_until(
+            lambda: life.focusedActivity() == f"{LAUNCHER}/.",
+            10,
+            "the activity focused",
+        )
         assert pepper.tablet.getCurrentLifeActivity() == f"{LAUNCHER}/."
+        time.sleep(1.0)  # Life's rule before the activity, if it ran, has run
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
         time.sleep(2.0)
         assert pepper.screen.state()["view"] == "web"
         nao.sim.props.despawn(face.name)
@@ -420,8 +429,13 @@ def test_a_switch_of_activity_hides_the_page_before_it_not_after(pepper, tmp_pat
             lambda: life.focusedActivity() == second, 10, "the second activity focused"
         )
         time.sleep(3.0)
-        # a page shown once NextActivity names the next one: it stays
+        # a page shown once Life's rule has hidden the one before, as the next activity
+        # starts: it stays. Not shown as soon as NextActivity names the next one: the rule
+        # comes a few milliseconds after, and a loaded runner can deliver it after the page.
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
         switch(first)
+        pepper.screen.wait_for("idle", 5)
         assert pepper.tablet.showWebview(PAGE) is True
         pepper.screen.wait_for("web", 5)
         wait_until(

@@ -218,11 +218,14 @@ def test_a_window_touch_taps_the_sensor(device, memory):
 
 
 def test_a_second_window_touch_extends_the_tap(device, memory):
-    window = WindowTouch(device, tap_s=0.15)
+    # Margins a loaded runner's late sleeps cannot cross: the second touch lands 0.3 to 1 s into
+    # the first tap, and the check comes 0.1 s past the first tap's end, before the second's.
+    window = WindowTouch(device, tap_s=1.0)
+    first = time.monotonic()
     window.touch("Head/Touch/Front")
-    time.sleep(0.1)
+    time.sleep(0.3)
     window.touch("Head/Touch/Front")  # still pressed: no second 1.0
-    time.sleep(0.1)  # past the first tap's end
+    time.sleep(max(0.0, first + 1.1 - time.monotonic()))  # past the first tap's end
     assert device.pressed() == ["Head/Touch/Front"]
     wait_until(lambda: device.pressed() == [])
     assert memory.values() == [(FRONT, 1.0), (FRONT, 0.0)]

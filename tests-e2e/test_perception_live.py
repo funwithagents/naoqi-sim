@@ -319,9 +319,13 @@ def test_awareness_raises_the_head_to_a_face_above_the_camera(nao, standing):
             8.0,
             "the head raised toward the face",
         )
-        time.sleep(2.0)  # settled
-        yaw, pitch = angles_to(motion, state.pos)
-        assert abs(pitch) < 0.1 and abs(yaw) < 0.1, "the face on the camera's axis"
+
+        def on_axis() -> bool:
+            yaw, pitch = angles_to(motion, state.pos)
+            return abs(pitch) < 0.1 and abs(yaw) < 0.1
+
+        # the head settles as fast as the runner lets the tracking loop run
+        wait_until(on_axis, 10.0, "the face on the camera's axis")
     finally:
         awareness.stopAwareness()
         nao.sim.props.despawn(state.name)
