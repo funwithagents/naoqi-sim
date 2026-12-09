@@ -1,6 +1,6 @@
 # A Pepper's tablet on the robot in the sim window
 
-**Status:** In progress
+**Status:** Done
 
 Implements [tablet.md](../specs/services/tablet.md) ("In the sim window", open question 5) and [viewer.md](../specs/host/viewer.md): the tablet's screen, each time it changes, painted on the Pepper drawn in naoqi-viewer's window, through naoqi-viewer's `set_screen` (its `screen.md`, commit `7407eb8`). Sim only, window only.
 
