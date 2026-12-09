@@ -91,6 +91,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612081817_pepper-body-version.md](202612081817_pepper-body-version.md) | A Pepper's `RobotConfig/Body/Version` is `1.7.1`, as a real Pepper 1.8a says it, in place of its model file's `1.1.0`; the config keeps `1.8` ([status-service.md](../specs/container/status-service.md), [config.md](../specs/runtime/config.md)) | Done |
 | [202612082141_speech-recognition-2-8-feedback.md](202612082141_speech-recognition-2-8-feedback.md) | On 2.8 the recognition raises no `ListenOn`, as a NAO 6, and its hidden `_playBipStart`/`_playBipStop` follow the audio expression and the silent-next-bip switches ([speech-recognition.md](../specs/services/speech-recognition.md)) | Done |
 | [202612082241_speech-recognition-2-8-listen-on.md](202612082241_speech-recognition-2-8-listen-on.md) | `ListenOn` raised again on 2.8: the 2.8 dialog says "Listening" on it and signs-and-feedback bips on that; a live check of the main dialog's begin bip under Life ([speech-recognition.md](../specs/services/speech-recognition.md)) | Done |
+| [202612091409_alsystem.md](202612091409_alsystem.md) | `ALSystem` added on 2.1, 2.5 and 2.8: the robot's version, name, `systemInfo`, time zone, memory and disk, so Follow Me and a Pepper's settings page run; `reboot`, `shutdown` and the other machine actions refused ([system.md](../specs/services/system.md)) | Done |
 
 ## Status legend
 

@@ -34,6 +34,7 @@ The three engines (voice, faces, speech recognition) are shared by every version
 | Touch sensors | 13 | 8 | 13 |
 | Motion | ✓ | ✓, 17 joints and 3 wheels: `moveTo` moves the base | ✓ |
 | Postures at start (`setup.posture`) | crouch, stand, sit | crouch, stand | crouch, stand, sit |
+| The robot's system service (`ALSystem`): NAOqi version, robot's name; no reboot or shutdown | ✓ | ✓ | ✓ |
 | Robot packages installed | `animations` | `animations`, tactile gestures, signs and feedback | `animations`, tactile gestures, signs and feedback |
 | The robot's web server: applications' pages at `http://127.0.0.1:9566/apps/<package>/`, `QiSession` in a page | *not yet* | ✓ | *not yet* |
 | Tablet (`ALTabletService`), seen and touched in your browser (`--tablet`) | – | ✓ | – |

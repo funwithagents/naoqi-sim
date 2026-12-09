@@ -219,6 +219,7 @@ STUBS = {  # the perception stubs each version serves (specs/services/perception
 }
 ADDED = {
     v: [
+        "ALSystem",
         "ALAudioDevice",
         "_NaoqiSimAudioRelay",
         "_NaoqiSimTextToSpeech",
@@ -254,13 +255,14 @@ SERVICES = " ".join(
     ]
 )
 MODULES = {
-    "2.1": "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
+    "2.1": "naoqi_sim_status_almodule naoqi_sim_system_almodule naoqi_sim_speech_almodule "
     "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule "
     "naoqi_sim_speech_recognition_almodule "
     "naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
     "naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule "
     "naoqi_sim_perception_stubs_almodule naoqi_sim_posture_library_almodule",
-    "2.8": "naoqi_sim_status_qiservice naoqi_sim_life_qiservice naoqi_sim_speech_qiservice "
+    "2.8": "naoqi_sim_status_qiservice naoqi_sim_system_qiservice naoqi_sim_life_qiservice "
+    "naoqi_sim_speech_qiservice "
     "naoqi_sim_audio_device_qiservice naoqi_sim_audio_player_qiservice "
     "naoqi_sim_speech_recognition_qiservice "
     "naoqi_sim_face_detection_qiservice naoqi_sim_people_perception_qiservice "
@@ -551,6 +553,7 @@ def test_sequence_on_2_1(fakes):
 
 # 2.5 loads the four modules a Pepper has so far, and the launcher's three services itself.
 ADDED_25 = [
+    "ALSystem",
     "ALAudioDevice",
     "_NaoqiSimAudioRelay",
     "_NaoqiSimTextToSpeech",
@@ -627,7 +630,7 @@ def test_sequence_on_2_5(fakes):
         "autonomousmoves\nautonomouslife\ndialog\n"
     )
     assert fakes.naoqi_bin("modules") == (
-        "naoqi_sim_status_almodule naoqi_sim_speech_almodule "
+        "naoqi_sim_status_almodule naoqi_sim_system_qiservice naoqi_sim_speech_almodule "
         "naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule "
         "naoqi_sim_speech_recognition_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule "
         "naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule "

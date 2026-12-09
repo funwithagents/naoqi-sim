@@ -107,6 +107,8 @@ class Status(object):
         insert(PREFIX + "Perception/Stubs", "")
         # ALSpeechRecognition overwrites it at its load (specs/services/speech-recognition.md)
         insert(PREFIX + "SpeechRecognition/Source", NONE)
+        # ALSystem overwrites it at its load: `stub`, ours (specs/services/system.md)
+        insert(PREFIX + "System/Source", NONE)
         # What robot software inside the container reaches on 127.0.0.1:9559: `naoqi` as on a robot,
         # `gateway` on a 2.8 host that refused the entrypoint's redirect (container.md, "Network layout")
         insert(PREFIX + "Loopback9559", env.get("NAOQI_SIM_LOOPBACK_9559") or UNKNOWN)

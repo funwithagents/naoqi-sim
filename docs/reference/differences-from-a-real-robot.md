@@ -12,7 +12,8 @@ What each version has, and what it does not have yet, is in [versions-and-robots
 
 ### Hardware that is not there
 
-- **The services of the robot's hardware and system are absent**: `ALSystem`, sound localization, photo and video capture, landmark and barcode detection, infrared, laser, among others. A program that needs the NAOqi version reads it from the `NaoqiSim` service.
+- **The services of the robot's hardware are absent**: sound localization, photo and video capture, landmark and barcode detection, infrared, laser, among others.
+- **`ALSystem` cannot reboot or shut down the robot.** It gives the NAOqi version and the robot's name as a robot's does, but `reboot`, `shutdown`, `upgrade`, `factoryReset` and `changePassword` raise an error; `setRobotName` answers `False` (the name is the config's `robot.name`), and `setTimezone` changes only what `timezone` answers. To tell the sim from a robot, look for the `NaoqiSim` service.
 - **LEDs cannot be read back.** `ALLeds` accepts every command, but there is no LED state behind it: `getIntensity` fails.
 
 ### Senses

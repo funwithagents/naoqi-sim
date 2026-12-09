@@ -31,9 +31,10 @@ What this means for a program, service by service, is in [differences-from-a-rea
 | `ALRobotPosture`'s postures | without lying | kept | without lying | The lying postures removed (below) | [posture-library.md](../../specs/services/posture-library.md) |
 | Basic awareness, expressiveness, blinking, autonomous moves | loaded | loaded, awareness kept | kept | In the suite but not started by it; a robot starts them | [naoqi-fidelity.md](../../specs/container/naoqi-fidelity.md) |
 | `ALTabletService` and the web server | – | added | – | A Pepper's tablet in your browser | [tablet.md](../../specs/services/tablet.md) |
+| `ALSystem` | stubbed | stubbed | stubbed | The NAOqi version, the robot's name, memory and disk; refuses `reboot` and `shutdown` | [system.md](../../specs/services/system.md) |
 | `NaoqiSim` | added | added | added | Says the target is naoqi-sim and which NAOqi version; publishes the robot's `RobotConfig/` keys | [status-service.md](../../specs/container/status-service.md) |
 
-`NaoqiSim/Perception/Stubs` in ALMemory lists the stubs a running sim has loaded.
+`NaoqiSim/Perception/Stubs` in ALMemory lists the perception stubs a running sim has loaded, and `NaoqiSim/System/Source` is `stub` for its `ALSystem`.
 
 ### What a stub does
 
@@ -41,7 +42,6 @@ A stub answers the robot module's methods as a robot that sees nothing would. It
 
 ### What stays absent
 
-- **`ALSystem`**, on purpose: its absence is one way a program tells it is not on a robot. The NAOqi version comes from the `NaoqiSim` service.
 - **The robot's hardware services**: sound localization, photo and video capture, landmark and barcode detection, infrared, laser, among others. The suites do not have them, and nothing would feed them.
 
 A NAO V5 on 2.1 has 117 public services, and the 2.1 sim has 87; the 77 they share have the same methods. A Pepper has not been compared yet.
