@@ -2,8 +2,6 @@
 
 ![A simulated NAO V5 on NAOqi 2.1 dancing in the 3D window under Autonomous Life, then stopped from the controls page](docs/images/nao-life-and-controls.gif)
 
-*A NAO on NAOqi 2.1: Autonomous Life runs a dance, and the controls page stops it with the head sensors. NAO meshes © Aldebaran, CC BY-NC-ND 4.0.*
-
 naoqi-sim is a simulated NAOqi robot on your computer, one of:
 
 - **NAOqi 2.1** (2.1.4.13): a NAO V5, or a NAO V4
