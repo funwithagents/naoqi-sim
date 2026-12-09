@@ -34,6 +34,9 @@ for path in "$@"; do
     *) cp -r /usr/lib/python2.7/dist-packages/"$path" "$out/site-packages/" ;;
   esac
 done
+# Debian's own suffix on C modules (Ubuntu 16.04: multiarray.x86_64-linux-gnu.so), which only Debian's
+# interpreter looks for: the suite's finds them by their plain name
+find "$out" -name '*.x86_64-linux-gnu.so' | while read -r so; do mv "$so" "${so%.x86_64-linux-gnu.so}.so"; done
 if [ -d "$out/site-packages/PIL" ]; then
   for module in "$out"/site-packages/PIL/Image*.py; do
     name=$(basename "$module" .py)
