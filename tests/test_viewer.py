@@ -280,7 +280,7 @@ class Window:
 def test_the_tablets_frames_go_to_the_window_each_once_at_most_10_a_second():
     screen, window = Screen(changes=3), Window()
     started = time.monotonic()
-    pump = viewer.TabletInWindow(screen, window)
+    pump = viewer.TabletInWindow(screen, window, max_fps=10)
     pump.start()
     try:
         end = time.monotonic() + 5

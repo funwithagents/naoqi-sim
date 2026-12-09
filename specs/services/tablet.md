@@ -292,7 +292,7 @@ The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a c
   - The tablet's driver is one client of that port; a test's Playwright is another.
   - Site isolation is off (`--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process`). With it, the web view's frame (another origin than the tablet's page) runs in its own process, and a client that connects later does not see it. The tablet's 2015 engine had no site isolation.
 - **The screen is 1280×800**, with the tablet's layers in one page of ours:
-  - the idle screen, with one look per `_setOpenGLState` state, the screen off and asleep, and a reaction to a touch;
+  - the idle screen, with one look per `_setOpenGLState` state, the screen off and asleep, and a reaction to a touch. Its bubbles drift and swell slowly, drawn 6 times a second on a timer: slow motion looks alive at a low rate, and each frame drawn costs (Dec 9, 2026, on Apple silicon: about 1.5% of a core per frame a second to paint and composite with no GPU, as much again for the screencast while one runs). A timer, not a frame loop, which kept Chromium's compositor ticking 60 times a second even with nothing drawn. Only a touch's ripple runs at the display's pace, for its 0.6 s. Each state its colour, brightness and pace, so a still frame tells it too: neutral grey-white, the excited states brighter, larger and faster. First drawn 15 times a second on a frame loop, which cost the container about 30% of a core with nobody watching;
   - the web view, a frame laying pages out on 1707×1067 CSS pixels at a scale of 0.75;
   - the image, letterboxed on the background colour, with GIFs animated;
   - the video player;
@@ -327,6 +327,7 @@ A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page
 
 - **A page the tablet serves**, published on the host as `127.0.0.1:<tablet.port>` (9565 by default).
   - It shows the tablet's screen in a bezel, scaled to the window, from Chromium's screencast: a JPEG frame each time the screen changes.
+  - The screencast runs only while someone uses its frames, a viewer or the sim window: each of its frames is captured and encoded, watched or not. It starts with the first watcher, with a picture of the screen at once (it may have changed while nobody watched), and stops 5 s after the last one leaves, so a viewer that reloads or the window between two requests does not restart it.
   - The tablet keeps the last frame for a viewer that connects while nothing changes.
   - The mouse, touches and keys are sent back.
   - It is fine for pages, images and dialogs; a video is less smooth than in a desktop player.
@@ -348,7 +349,7 @@ A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page
 naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: its camera display already draws each head camera's images in the window ([viewer.md](../host/viewer.md), "The camera display"). Decided Dec 9, 2026 (open question 5): the window shows the tablet's screen **on the robot's own tablet**, in the sim only.
 
 - **On the robot's chest, not beside it.** naoqi-viewer's Pepper has a display over its tablet's screen, kept with Aldebaran's meshes and laid at load on the tablet drawn (naoqi-viewer's `screen.md`, from its commit `8748114`). The window shows what the robot shows, in a demo or a recording, where a separate picture would only repeat the browser viewer, which stays the place to watch closely and touch the tablet.
-- **From the tablet's own frames.** naoqi-sim asks the tablet for its screen each time it changes (`/api/frame`, waiting up to a second for a frame newer than the last; the tablet sends none while its screen is still), at the window texture's 640 × 400, as raw RGB the tablet decodes from its screencast, and sends it to the window (`NaoqiViewer.set_screen`). At most 10 pictures a second: a video plays smoothly enough on a screen that size, and a still tablet costs nothing.
+- **From the tablet's own frames.** naoqi-sim asks the tablet for its screen each time it changes (`/api/frame`, waiting up to a second for a frame newer than the last; the tablet sends none while its screen is still), at the window texture's 640 × 400, as raw RGB the tablet decodes from its screencast, and sends it to the window (`NaoqiViewer.set_screen`). At most 3 pictures a second, whatever the tablet's own rate: the window draws the tablet small, and a picture there costs the tablet a decode and the host a copy (Dec 9, 2026: forwarding at 3 or 6 a second costs nothing measurable over the tablet's own drawing, at 10 a few percent of a core). A still tablet sends none.
 - **The window only.** A headless viewer gets no picture, and the head cameras' renders show none: the robot's cameras never see its own chest.
 - **Never from a real robot.** NAOqi offers no picture of a tablet's screen; only `adb shell screencap`, through the head, a few megabytes a picture on the tablet's slow processor, which would slow down the tablet the robot is using.
 
@@ -382,7 +383,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 
 - **A current Chromium, not the tablet's 2015 Crosswalk on a slow processor.** A page that relies on that engine's quirks, or is too heavy for the tablet, is not caught by the sim.
 - **No Android.** Android packages, the Android launcher (`_launchApk("jp.softbank.rb.rald")`) and the tablet's own settings do not exist. The members that use them answer as for a tablet with nothing installed.
-- **The idle screen is our own drawing**, in the robot's states.
+- **The idle screen is our own drawing**, in the robot's states, drawn 6 times a second where a Pepper's moves smoothly.
 - **The tablet's language** is kept and not applied to pages (open question 11).
 - **The tablet's sound comes from the robot's loudspeakers' place**, mixed with its voice, where on a Pepper it comes from the tablet's own, a little lower on its chest.
 - **A drag a page pans** ends, for the head, where the pan began: Chromium cancels the pointer there, while Android reports the finger's moves and up whatever the page does with them.

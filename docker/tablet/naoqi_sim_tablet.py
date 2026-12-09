@@ -402,6 +402,46 @@ INIT_SCRIPT = r"""
 """.replace("__SHELL__", SHELL_URL)
 
 
+class Screencast:
+    """Chromium's screencast while someone uses its frames: a viewer, or the sim window asking for
+    the screen. Each frame of it is captured and encoded, so it costs whether watched or not; it is
+    started for the first watcher and stopped `linger_s` after the last one leaves (a viewer that
+    reloads, the window between two requests). `start` and `stop` drive Chromium."""
+
+    def __init__(
+        self,
+        start: Callable[[], Awaitable[None]],
+        stop: Callable[[], Awaitable[None]],
+        linger_s: float = 5.0,
+    ):
+        self._start, self._stop = start, stop
+        self.linger_s = linger_s
+        self.watchers = 0
+        self.on = False
+        self._stopping: asyncio.Task | None = None
+
+    async def watch(self) -> None:
+        self.watchers += 1
+        if self._stopping is not None:
+            self._stopping.cancel()
+            self._stopping = None
+        if not self.on:
+            self.on = True
+            await self._start()
+
+    async def unwatch(self) -> None:
+        self.watchers = max(0, self.watchers - 1)
+        if self.watchers == 0 and self.on and self._stopping is None:
+            self._stopping = asyncio.ensure_future(self._stop_later())
+
+    async def _stop_later(self) -> None:
+        await asyncio.sleep(self.linger_s)
+        self._stopping = None
+        if self.watchers == 0 and self.on:
+            self.on = False
+            await self._stop()
+
+
 class Tablet:
     """The browser, its shell page and the head's link."""
 
@@ -415,6 +455,7 @@ class Tablet:
             None  # the last one decoded
         )
         self.viewers: set[Any] = set()
+        self.screencast = Screencast(self.start_screencast, self.stop_screencast)
         self.link = Link(HEAD, self.on_head, self.on_connect)
         self.page: Any = None
         self.cdp: Any = None
@@ -583,7 +624,11 @@ class Tablet:
         await self.cdp.send(
             "Page.screencastFrameAck", {"sessionId": params["sessionId"]}
         )
-        self.last_frame = base64.b64decode(params["data"])
+        await self.new_frame(base64.b64decode(params["data"]))
+
+    async def new_frame(self, jpeg: bytes) -> None:
+        """The screen's newest picture, to the viewers and whoever waits for it."""
+        self.last_frame = jpeg
         self.frame_seq += 1
         if self.frame_changed is not None:
             async with self.frame_changed:
@@ -601,16 +646,19 @@ class Tablet:
         raw RGB at `width` x `height`, with its number; None when nothing newer came."""
         if self.frame_changed is None:
             self.frame_changed = asyncio.Condition()
-        async with self.frame_changed:
-            try:
+        await self.screencast.watch()
+        try:
+            async with self.frame_changed:
                 await asyncio.wait_for(
                     self.frame_changed.wait_for(
                         lambda: self.frame_seq > after and self.last_frame is not None
                     ),
                     wait_s,
                 )
-            except TimeoutError:
-                return None
+        except TimeoutError:
+            return None
+        finally:
+            await self.screencast.unwatch()
         seq, jpeg = self.frame_seq, self.last_frame
         assert jpeg is not None
         key = (seq, width, height)
@@ -618,6 +666,24 @@ class Tablet:
             rgb = await asyncio.to_thread(decode_picture, jpeg, width, height)
             self._picture = (key, rgb)
         return seq, self._picture[1]
+
+    async def start_screencast(self) -> None:
+        """Frames of the screen as it changes; and one of it now, should Chromium send none at
+        once: the screen may have changed while nobody watched."""
+        seq = self.frame_seq
+        await self.cdp.send(
+            "Page.startScreencast",
+            {"format": "jpeg", "quality": 75, "maxWidth": WIDTH, "maxHeight": HEIGHT},
+        )
+        await asyncio.sleep(0.3)
+        if self.frame_seq == seq:
+            shot = await self.cdp.send(
+                "Page.captureScreenshot", {"format": "jpeg", "quality": 75}
+            )
+            await self.new_frame(base64.b64decode(shot["data"]))
+
+    async def stop_screencast(self) -> None:
+        await self.cdp.send("Page.stopScreencast")
 
     async def touch(self, phase: str, x: float, y: float) -> None:
         kind = {"down": "touchStart", "move": "touchMove", "up": "touchEnd"}[phase]
@@ -839,22 +905,26 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         tablet.viewers.add(ws)
+        await tablet.screencast.watch()  # its first frame comes as it starts
         if tablet.last_frame is not None:
             await ws.send_bytes(tablet.last_frame)  # nothing may change for a while
-        async for msg in ws:
-            if msg.type != WSMsgType.TEXT:
-                continue
-            try:
-                m = json.loads(msg.data)
-                if m.get("type") == "touch":
-                    await tablet.touch(m["phase"], float(m["x"]), float(m["y"]))
-                elif m.get("type") == "key":
-                    await tablet.page.keyboard.press(m["key"])
-                elif m.get("type") == "text":
-                    await tablet.page.keyboard.type(m["text"])
-            except Exception as e:  # noqa: BLE001  (a key the browser does not know, a bad message)
-                log.debug("viewer message ignored: %s", e)
-        tablet.viewers.discard(ws)
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    m = json.loads(msg.data)
+                    if m.get("type") == "touch":
+                        await tablet.touch(m["phase"], float(m["x"]), float(m["y"]))
+                    elif m.get("type") == "key":
+                        await tablet.page.keyboard.press(m["key"])
+                    elif m.get("type") == "text":
+                        await tablet.page.keyboard.type(m["text"])
+                except Exception as e:  # noqa: BLE001  (a key the browser does not know, a bad message)
+                    log.debug("viewer message ignored: %s", e)
+        finally:
+            tablet.viewers.discard(ws)
+            await tablet.screencast.unwatch()
         return ws
 
     access = Access(PUBLIC_PORT, TOKEN)
@@ -975,10 +1045,7 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     tablet.cdp.on(
         "Page.screencastFrame", lambda p: asyncio.ensure_future(tablet.on_frame(p))
     )
-    await tablet.cdp.send(
-        "Page.startScreencast",
-        {"format": "jpeg", "quality": 75, "maxWidth": WIDTH, "maxHeight": HEIGHT},
-    )
+    # the screencast runs while someone watches (Screencast): none at boot
     tablet.ready.set()
     log.info(
         "ready: the viewer on %d, DevTools on %d, the head at %s",

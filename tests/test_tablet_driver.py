@@ -3,10 +3,8 @@ tablet's link"): its framing against the host's, Chromium's errors as Android's 
 touches it reports, and its link against the real head, ALTabletService's core, in one process."""
 
 import asyncio
-import subprocess
-
-
 import base64
+import subprocess
 import threading
 import time
 
@@ -421,8 +419,9 @@ def test_an_unplugged_tablet_leaves_the_head_until_it_is_plugged_back():
 
 
 def test_a_frame_is_given_once_newer_than_the_one_asked(monkeypatch):
-    """`/api/frame`'s wait: the newest screencast frame once newer than `after`, decoded once
-    for its size; nothing when the screen stays still."""
+    """`/api/frame`'s wait: the screencast started for it, a picture of the screen at once (it
+    may have changed while nobody watched), then each newer frame, decoded once for its size;
+    nothing while the screen stays still."""
     decoded: list[tuple] = []
 
     def decode(jpeg, width, height):
@@ -432,20 +431,58 @@ def test_a_frame_is_given_once_newer_than_the_one_asked(monkeypatch):
     monkeypatch.setattr(driver, "decode_picture", decode)
 
     class Cdp:
+        def __init__(self):
+            self.sent: list[str] = []
+
         async def send(self, method, params=None):
-            pass
+            self.sent.append(method)
+            if method == "Page.captureScreenshot":
+                return {"data": base64.b64encode(b"shot").decode()}
+            return {}
 
     async def go():
         tablet = driver.Tablet()
-        tablet.cdp = Cdp()
-        assert await tablet.picture(0, 640, 400, 0.05) is None  # no frame yet
-        waiting = asyncio.ensure_future(tablet.picture(0, 640, 400, 2.0))
+        cdp = Cdp()
+        tablet.cdp = cdp
+        # the first asker starts the screencast and gets the screen as it is
+        assert await tablet.picture(0, 640, 400, 0.05) == (1, b"shotshot")
+        assert cdp.sent[:2] == ["Page.startScreencast", "Page.captureScreenshot"]
+        waiting = asyncio.ensure_future(tablet.picture(1, 640, 400, 2.0))
         await asyncio.sleep(0.05)
         frame = base64.b64encode(b"jpeg1").decode()
         await tablet.on_frame({"sessionId": 1, "data": frame})
-        assert await waiting == (1, b"jpeg1jpeg1")
-        assert await tablet.picture(0, 640, 400, 0.05) == (1, b"jpeg1jpeg1")
-        assert await tablet.picture(1, 640, 400, 0.05) is None  # still: nothing newer
+        assert await waiting == (2, b"jpeg1jpeg1")
+        assert await tablet.picture(1, 640, 400, 0.05) == (2, b"jpeg1jpeg1")
+        assert await tablet.picture(2, 640, 400, 0.05) is None  # still: nothing newer
         return decoded
 
-    assert asyncio.run(go()) == [(b"jpeg1", 640, 400)]  # decoded once
+    assert asyncio.run(go()) == [(b"shot", 640, 400), (b"jpeg1", 640, 400)]  # once each
+
+
+def test_the_screencast_runs_only_while_someone_watches():
+    """Each frame of Chromium's screencast is captured and encoded: it starts with the first
+    watcher (a viewer, the window's request) and stops a while after the last one leaves, not
+    when a viewer reloads or the window comes back for its next frame."""
+    calls: list[str] = []
+
+    async def start():
+        calls.append("start")
+
+    async def stop():
+        calls.append("stop")
+
+    async def go():
+        cast = driver.Screencast(start, stop, linger_s=0.1)
+        await cast.watch()
+        await cast.watch()  # a second viewer: nothing more
+        await cast.unwatch()
+        await cast.unwatch()
+        await asyncio.sleep(0.05)
+        await cast.watch()  # back within the linger: it never stopped
+        await cast.unwatch()
+        await asyncio.sleep(0.2)
+        assert (cast.on, cast.watchers) == (False, 0)
+        await cast.watch()  # a new watcher after it stopped
+        return list(calls)
+
+    assert asyncio.run(go()) == ["start", "stop", "start"]
