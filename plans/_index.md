@@ -96,6 +96,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612091423_tablet-sound.md](202612091423_tablet-sound.md) | A Pepper's tablet's sound: what it plays (a video's, a page's) captured with PulseAudio in the `tablet` container and played by the host's audio output as the `tablet` stream, while it sounds, at the tablet's volume ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612091427_tablet-unplug.md](202612091427_tablet-unplug.md) | A Pepper's tablet unplugged and plugged back while the sim runs: `sim.tablet.unplug()`/`plug()`, `ALTabletService` leaving NAOqi's service directory with the tablet and coming back, the tablet starting over when it boots again ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612091442_tablet-in-the-window.md](202612091442_tablet-in-the-window.md) | A Pepper's tablet on the robot in the sim window: the tablet's frames (`/api/frame`) sent to naoqi-viewer's `set_screen` each time the screen changes, at most 10 a second, window only ([tablet.md](../specs/services/tablet.md), [viewer.md](../specs/host/viewer.md)) | Done |
+| [202612091541_robot-python-packages.md](202612091541_robot-python-packages.md) | The Python packages of each robot's system (NAO 2.1, Pepper 2.5, NAO 6 2.8) in each image at the robot's versions, from PyPI (pinned) and the base's Ubuntu, for robot packages' services; the system's plumbing left out ([container.md](../specs/container/container.md)) | In progress |
 
 ## Status legend
 

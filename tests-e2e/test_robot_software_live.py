@@ -66,6 +66,45 @@ def test_a_robot_packages_service_runs_with_the_robots_python(nao, robot_service
     assert nao.run_in_naoqi(FROM_THE_ROBOT) == ["/usr/bin/python2", "from the robot"]
 
 
+# The modules of the robot's system its packages may import, the sim's image has (container.md, "Robot
+# software in the image"): its third-party packages, not the system's plumbing (dbus, gstreamer, ROS...).
+ROBOT_MODULES = {
+    "2.1": "requests chardet dns serial dateutil simplejson vobject xmpp netaddr setuptools "
+    "pkg_resources tornado tornadio2 lockfile numpy Crypto pycurl cv2 sqlite3 yaml",
+    "2.5": "requests chardet six setuptools pkg_resources dns serial sh vobject xmpp dateutil PIL "
+    "Image numpy Crypto pycurl cv2 sqlite3 yaml simplejson tornado tornadio2",
+    "2.8": "requests urllib3 idna certifi chardet six setuptools pkg_resources dateutil serial "
+    "simplejson tornado tornadio2 vobject enum ipaddress singledispatch backports_abc ply "
+    "pycparser socks pyasn1 asn1crypto ndg OpenSSL numpy cffi cryptography Crypto cv2 PIL Image "
+    "sqlite3 yaml",
+}
+
+
+def in_naoqi(call: str) -> str:
+    return FROM_THE_ROBOT.replace(
+        'return [service.where(), service.echo("from the robot")]', "return " + call
+    )
+
+
+def test_a_robot_packages_service_has_its_robots_python_modules(nao, robot_service):
+    """A robot's packages import its system's Python packages (container.md, "Robot software in
+    the image"): on each version's image a package's service imports them, and they work."""
+    names = ROBOT_MODULES[nao.version.name].split()
+    failed = {
+        name: error
+        for name, error in nao.run_in_naoqi(
+            in_naoqi(f"service.imports({names!r})")
+        ).items()
+        if error
+    }
+    assert failed == {}
+    assert nao.run_in_naoqi(in_naoqi("service.modules()")) == {
+        "numpy": 6.0,
+        "dateutil": "2027-01-09T10:00:00",
+        "sqlite3": 42,
+    }
+
+
 def test_2_8_the_host_reaches_a_service_registered_on_the_robots_port(
     nao, robot_service
 ):
