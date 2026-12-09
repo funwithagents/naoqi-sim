@@ -337,6 +337,11 @@ def test_the_last_subscriber_leaving_clears_the_population(nao, standing):
         "ALBasicAwareness"
     ).stopAwareness()  # 2.8's life runs it: no other subscriber
     perception = nao.service("ALPeoplePerception")
+    # ALBasicAwareness drops its subscription while it turns the head to someone and, stopped
+    # then, subscribes again as it stops and stays: an earlier test stopping it as the head
+    # reaches the face leaves it subscribed. Not ours to keep, so taken out of this test's way.
+    for name, *_ in perception.getSubscribersInfo():
+        perception.unsubscribe(name)
     assert perception.getSubscribersInfo() == []
     memory = nao.service("ALMemory")
     state = nao.sim.props.spawn("face", face_ahead(nao), frame="robot")
