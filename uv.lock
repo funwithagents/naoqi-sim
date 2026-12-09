@@ -184,7 +184,7 @@ wheels = [
 
 [[package]]
 name = "naoqi-sim"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
@@ -213,7 +213,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "naoqi-viewer", marker = "extra == 'viewer'", git = "https://github.com/funwithagents/naoqi-viewer?rev=a150aef4140ac9f0c27999cc377fbc05dfec365f" },
+    { name = "naoqi-viewer", marker = "extra == 'viewer'", git = "https://github.com/funwithagents/naoqi-viewer?rev=afd3a8f6202b44e7329e21c4cc0190d95ef00287" },
     { name = "numpy" },
     { name = "opencv-python-headless", marker = "extra == 'webcam'" },
     { name = "platformdirs" },
@@ -234,8 +234,8 @@ dev = [
 
 [[package]]
 name = "naoqi-viewer"
-version = "0.1.0"
-source = { git = "https://github.com/funwithagents/naoqi-viewer?rev=a150aef4140ac9f0c27999cc377fbc05dfec365f#a150aef4140ac9f0c27999cc377fbc05dfec365f" }
+version = "1.0.0"
+source = { git = "https://github.com/funwithagents/naoqi-viewer?rev=afd3a8f6202b44e7329e21c4cc0190d95ef00287#afd3a8f6202b44e7329e21c4cc0190d95ef00287" }
 dependencies = [
     { name = "mujoco" },
     { name = "numpy" },
