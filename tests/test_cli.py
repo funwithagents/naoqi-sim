@@ -143,7 +143,7 @@ def test_run_says_where_a_shared_tablet_is_on_the_network(
     path.write_text(
         json.dumps({"naoqi": {"version": "2.5"}, "tablet": {"share": True}})
     )
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--config", str(path)]) == 0
     out = capsys.readouterr().out
     assert (
