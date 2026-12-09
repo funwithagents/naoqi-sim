@@ -1,6 +1,6 @@
 # A Pepper's tablet: who reaches its viewer
 
-**Status:** In progress
+**Status:** Done
 
 Implements [tablet.md](../specs/services/tablet.md) ("The viewer", "The tablet's link", "On the host") and [controls.md](../specs/host/controls.md) ("The page"): the tablet's viewer and API guarded as the controls are, shared on the network when the config asks (`tablet.share`, a token per run), the controls page linking to the viewer, and a clear error when another Docker network takes the tablet's addresses. Open questions 8 and 9 of tablet.md are settled by it. The tablet in the sim window (open question 5), its video's sound and its unplugging are later plans.
 
