@@ -80,6 +80,9 @@ class Viewer:
         self.config = None
         self.launch_fails = False
         self.touch = None  # the world's touch handler, as NaoqiSim set it
+        self.screens: list[
+            tuple
+        ] = []  # the shapes of the pictures sent to the window's tablet
 
     def viewer_config(self, settings, url, robot):
         self.config = (settings, url, robot)
@@ -102,6 +105,10 @@ class Viewer:
 
             def set_touch(self, handler):
                 viewer.touch = handler
+
+            def set_screen(self, image):
+                viewer.screens.append(image.shape)
+                return True
 
             props = "the world's props"
 
@@ -138,6 +145,12 @@ class Tablet(TabletClient):
 
     waits: ClassVar[list[float]] = []
     never = False
+
+    def frame(self, after=0, width=640, height=400, wait=2.0):
+        if after == 0:
+            return 1, np.zeros((height, width, 3), np.uint8)
+        time.sleep(0.05)
+        return None  # the screen still
 
     def wait_connected(self, timeout: float = 30.0) -> None:
         Tablet.waits.append(timeout)
@@ -1037,6 +1050,26 @@ def test_a_peppers_controls_link_to_its_tablet(env):
             assert json.load(r)["tablet"] == {"url": naoqisim.tablet_url}
     finally:
         asyncio.run(naoqisim.stop())
+
+
+def test_a_peppers_tablet_is_on_the_robot_in_the_window(env):
+    """In a window, the tablet's screen is sent to the robot drawn there (tablet.md, "In the
+    sim window"), at the window's texture size; a headless viewer gets none."""
+    config = dataclasses.replace(pepper(), viewer=WINDOW)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        end = time.monotonic() + 5
+        while env.viewer.screens != [(400, 640, 3)]:
+            assert time.monotonic() < end, env.viewer.screens
+            time.sleep(0.02)
+    finally:
+        asyncio.run(naoqisim.stop())
+    env.viewer.screens.clear()
+    headless = sim.NaoqiSim(pepper(), sink=MemorySink())
+    asyncio.run(headless.start())
+    asyncio.run(headless.stop())
+    assert env.viewer.screens == []
 
 
 def test_a_taken_tablet_port_fails_before_anything_starts(env):

@@ -15,8 +15,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Playwright (Apache-2.0) drives that Chromium over the DevTools protocol, with no browser of its
-# own; aiohttp (Apache-2.0) serves the viewer and the API.
-RUN pip install --no-cache-dir playwright==1.49.1 aiohttp==3.11.11
+# own; aiohttp (Apache-2.0) serves the viewer and the API; Pillow (MIT-CMU) decodes the screen's
+# frames for a picture of it in the sim window.
+RUN pip install --no-cache-dir playwright==1.49.1 aiohttp==3.11.11 pillow==11.0.0
 
 WORKDIR /app
 COPY naoqi_sim_tablet.py shell.html viewer.html /app/

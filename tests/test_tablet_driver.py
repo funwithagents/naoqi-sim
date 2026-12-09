@@ -4,6 +4,9 @@ touches it reports, and its link against the real head, ALTabletService's core, 
 
 import asyncio
 import subprocess
+
+
+import base64
 import threading
 import time
 
@@ -415,3 +418,34 @@ def test_an_unplugged_tablet_leaves_the_head_until_it_is_plugged_back():
         asyncio.run(go())
     finally:
         head.core.close()
+
+
+def test_a_frame_is_given_once_newer_than_the_one_asked(monkeypatch):
+    """`/api/frame`'s wait: the newest screencast frame once newer than `after`, decoded once
+    for its size; nothing when the screen stays still."""
+    decoded: list[tuple] = []
+
+    def decode(jpeg, width, height):
+        decoded.append((jpeg, width, height))
+        return jpeg * 2
+
+    monkeypatch.setattr(driver, "decode_picture", decode)
+
+    class Cdp:
+        async def send(self, method, params=None):
+            pass
+
+    async def go():
+        tablet = driver.Tablet()
+        tablet.cdp = Cdp()
+        assert await tablet.picture(0, 640, 400, 0.05) is None  # no frame yet
+        waiting = asyncio.ensure_future(tablet.picture(0, 640, 400, 2.0))
+        await asyncio.sleep(0.05)
+        frame = base64.b64encode(b"jpeg1").decode()
+        await tablet.on_frame({"sessionId": 1, "data": frame})
+        assert await waiting == (1, b"jpeg1jpeg1")
+        assert await tablet.picture(0, 640, 400, 0.05) == (1, b"jpeg1jpeg1")
+        assert await tablet.picture(1, 640, 400, 0.05) is None  # still: nothing newer
+        return decoded
+
+    assert asyncio.run(go()) == [(b"jpeg1", 640, 400)]  # decoded once

@@ -6,6 +6,7 @@ import logging
 import math
 import sys
 import threading
+import time
 
 import naoqi_viewer
 import numpy as np
@@ -243,3 +244,60 @@ def test_a_touch_in_the_window_goes_to_the_touch_handler(fake_viewer):
     on_event(event)  # after it stopped: dropped
     assert touched == ["Head/Touch/Front", "LHand/Touch/Back"]
     world.close()
+
+
+# --- a Pepper's tablet in the window (tablet.md, "In the sim window") -----------------------------
+
+
+class Screen:
+    """The tablet's frames: one at each change of `changes`, none in between."""
+
+    def __init__(self, changes: int):
+        self.changes = changes
+        self.asked: list[int] = []
+
+    def frame(self, after=0, width=640, height=400, wait=2.0):
+        self.asked.append(after)
+        if after >= self.changes:
+            time.sleep(0.01)
+            return None
+        return after + 1, np.full((height, width, 3), after + 1, np.uint8)
+
+
+class Window:
+    def __init__(self, shown=True, closes_after=None):
+        self.pictures: list[int] = []
+        self.shown = shown
+        self.closes_after = closes_after
+
+    def set_screen(self, image):
+        if self.closes_after is not None and len(self.pictures) >= self.closes_after:
+            raise viewer.WorldClosed("closed")
+        self.pictures.append(int(image[0, 0, 0]))
+        return self.shown
+
+
+def test_the_tablets_frames_go_to_the_window_each_once_at_most_10_a_second():
+    screen, window = Screen(changes=3), Window()
+    started = time.monotonic()
+    pump = viewer.TabletInWindow(screen, window)
+    pump.start()
+    try:
+        end = time.monotonic() + 5
+        while window.pictures != [1, 2, 3]:
+            assert time.monotonic() < end, window.pictures
+            time.sleep(0.01)
+        assert time.monotonic() - started >= 0.2  # three frames, 0.1 s apart at least
+        time.sleep(0.1)
+        assert window.pictures == [1, 2, 3]  # the screen still: nothing sent again
+        assert screen.asked[:3] == [0, 1, 2]  # each time, only what is newer
+    finally:
+        pump.stop()
+
+
+@pytest.mark.parametrize("window", [Window(shown=False), Window(closes_after=1)])
+def test_it_stops_with_a_window_that_has_no_screen_or_is_closed(window):
+    pump = viewer.TabletInWindow(Screen(changes=5), window)
+    pump.start()
+    pump._thread.join(timeout=5)
+    assert not pump._thread.is_alive() and window.pictures == [1]

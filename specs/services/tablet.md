@@ -16,6 +16,7 @@ code:
   - src/naoqi_sim/config.py
   - src/naoqi_sim/cli.py
   - src/naoqi_sim/docker_images.py
+  - src/naoqi_sim/viewer.py
   - docker/tablet/Dockerfile
   - docker/tablet/naoqi_sim_tablet.py
   - docker/tablet/shell.html
@@ -27,6 +28,7 @@ tests:
   - tests/test_sim.py
   - tests/test_tablet.py
   - tests/test_tablet_driver.py
+  - tests/test_viewer.py
   - tests/test_config.py
   - tests/test_cli.py
   - tests/test_stack.py
@@ -343,11 +345,12 @@ A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page
 
 ### In the sim window
 
-naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: its camera display already draws each head camera's images in the window ([viewer.md](../host/viewer.md), "The camera display").
+naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: its camera display already draws each head camera's images in the window ([viewer.md](../host/viewer.md), "The camera display"). Decided Dec 9, 2026 (open question 5): the window shows the tablet's screen **on the robot's own tablet**, in the sim only.
 
-- **A tablet display.** The tablet's frames are on its HTTP API, so naoqi-viewer can show them the same way, beside the camera display, from a source it polls as it polls the cameras. A click in it can come back as a touch, as the window's touches on the robot's sensors do.
-- **On the robot's own tablet.** naoqi-viewer draws a Pepper since its commit `727e136`, naoqi-sim's pin. Its model has the tablet's screen as a part of its own (`tablet_screen`, a plain dark material today). The frame would become that part's texture, uploaded as it changes, so the window and the rendered cameras show what the tablet shows.
-- **On a real robot**, NAOqi offers no picture of the tablet's screen. The head reaches the tablet with `adb`, and `adb shell screencap` would give a picture, through a login on the head (open question 5).
+- **On the robot's chest, not beside it.** naoqi-viewer's Pepper has a display over its tablet's screen, kept with Aldebaran's meshes and laid at load on the tablet drawn (naoqi-viewer's `screen.md`, from its commit `7407eb8`). The window shows what the robot shows, in a demo or a recording, where a separate picture would only repeat the browser viewer, which stays the place to watch closely and touch the tablet.
+- **From the tablet's own frames.** naoqi-sim asks the tablet for its screen each time it changes (`/api/frame`, waiting up to a second for a frame newer than the last; the tablet sends none while its screen is still), at the window texture's 640 × 400, as raw RGB the tablet decodes from its screencast, and sends it to the window (`NaoqiViewer.set_screen`). At most 10 pictures a second: a video plays smoothly enough on a screen that size, and a still tablet costs nothing.
+- **The window only.** A headless viewer gets no picture, and the head cameras' renders show none: the robot's cameras never see its own chest.
+- **Never from a real robot.** NAOqi offers no picture of a tablet's screen; only `adb shell screencap`, through the head, a few megabytes a picture on the tablet's slow processor, which would slow down the tablet the robot is using.
 
 ### On the host
 
@@ -408,7 +411,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
    A launcher's menu (a page that lists the applications and starts them) is the launcher's to test, with the same means: a `NaoqiSim` on 2.5, `PackageManager.install`, `sim.tablet` and Playwright over `cdp_url`. The live tier checks the features it relies on: a touch on the idle screen (`onTouchDownRatio` naming `OpenGLActivity`), a page's `QiSession`, and Life clearing the tablet when the activity ends.
 
    Steps 1 to 4 are built.
-5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the tablet in the sim window. The tablet's sound and its unplugging are built (Dec 9, 2026).
+5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages. The tablet's sound, its unplugging and the tablet in the sim window are built (Dec 9, 2026).
 
 ### Tests
 
@@ -534,9 +537,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
    - the coordinates `onTouchDown` gives on the web view, an image and the idle screen;
    - what `ALTabletBinding` holds besides `raiseEvent` (`Object.keys`), whether a page sees `Naoqi`, what `getToken` returns and what `closeWindow` does.
 4. **The tablet's user agent**: whether the tablet's Chromium should say it is the robot's browser, since some pages may test for it.
-5. **The tablet in naoqi-viewer**:
-   - a tablet display beside the camera display, or painted on the model's `tablet_screen`;
-   - on a real robot, `adb shell screencap` through the head (the login it needs, the rate it gives), or nothing.
+5. **The tablet in naoqi-viewer** (settled Dec 9, 2026: on the robot's own tablet, from the tablet's frames, in the sim's window only; "In the sim window").
 6. **The video's sound** (settled Dec 9, 2026: the `tablet` stream of the audio output, at the tablet's volume; "The tablet's sound").
 7. **Unplugging the tablet while the sim runs** (settled Dec 9, 2026: `sim.tablet.unplug()` and `plug()`, the service going and coming with the tablet; "Unplugging the tablet").
 8. **The tablet's network on the user's machine** (settled Dec 9, 2026: a clear error when another Docker network takes the addresses, no fallback; "The tablet's link").

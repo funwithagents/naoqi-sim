@@ -166,6 +166,21 @@ class Access:
         return None
 
 
+def decode_picture(jpeg: bytes, width: int, height: int) -> bytes:
+    """A screencast frame (JPEG) as raw RGB bytes at `width` x `height`, for a picture of the
+    screen elsewhere (the sim window's robot: specs/services/tablet.md, "In the sim window")."""
+    import io
+
+    from PIL import Image
+
+    with Image.open(io.BytesIO(jpeg)) as image:
+        return (
+            image.convert("RGB")
+            .resize((width, height), Image.Resampling.BILINEAR)
+            .tobytes()
+        )
+
+
 # --- the tablet's sound (specs/services/tablet.md, "The tablet's sound") --------------------------
 
 SOUND_RATE, SOUND_CHANNELS = 48000, 2
@@ -394,6 +409,11 @@ class Tablet:
         self.state: dict[str, Any] = {"view": "idle", "gl_state": -1, "screen_on": True}
         self.connected = False
         self.last_frame: bytes | None = None
+        self.frame_seq = 0  # screencast frames received
+        self.frame_changed: asyncio.Condition | None = None  # made in the running loop
+        self._picture: tuple[tuple[int, int, int], bytes] | None = (
+            None  # the last one decoded
+        )
         self.viewers: set[Any] = set()
         self.link = Link(HEAD, self.on_head, self.on_connect)
         self.page: Any = None
@@ -564,11 +584,40 @@ class Tablet:
             "Page.screencastFrameAck", {"sessionId": params["sessionId"]}
         )
         self.last_frame = base64.b64decode(params["data"])
+        self.frame_seq += 1
+        if self.frame_changed is not None:
+            async with self.frame_changed:
+                self.frame_changed.notify_all()
         for ws in list(self.viewers):
             try:
                 await ws.send_bytes(self.last_frame)
             except Exception:  # noqa: BLE001  (the tablet runs on whatever a page or the browser does)
                 self.viewers.discard(ws)
+
+    async def picture(
+        self, after: int, width: int, height: int, wait_s: float
+    ) -> tuple[int, bytes] | None:
+        """The screen's newest frame once it is newer than `after` (waiting up to `wait_s`), as
+        raw RGB at `width` x `height`, with its number; None when nothing newer came."""
+        if self.frame_changed is None:
+            self.frame_changed = asyncio.Condition()
+        async with self.frame_changed:
+            try:
+                await asyncio.wait_for(
+                    self.frame_changed.wait_for(
+                        lambda: self.frame_seq > after and self.last_frame is not None
+                    ),
+                    wait_s,
+                )
+            except TimeoutError:
+                return None
+        seq, jpeg = self.frame_seq, self.last_frame
+        assert jpeg is not None
+        key = (seq, width, height)
+        if self._picture is None or self._picture[0] != key:
+            rgb = await asyncio.to_thread(decode_picture, jpeg, width, height)
+            self._picture = (key, rgb)
+        return seq, self._picture[1]
 
     async def touch(self, phase: str, x: float, y: float) -> None:
         kind = {"down": "touchStart", "move": "touchMove", "up": "touchEnd"}[phase]
@@ -751,6 +800,30 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         await tablet.touch("up", *points[-1])
         return web.json_response({"ok": True})
 
+    async def frame(request: Any) -> Any:
+        """`/api/frame?after=N&width=W&height=H&wait=S`: the screen's newest frame once newer
+        than N, waiting up to S seconds (at most 10), raw RGB with its number in `X-Seq`; 204
+        when none came."""
+        q = request.query
+        try:
+            after = int(q.get("after", "0"))
+            width = int(q.get("width", str(WIDTH)))
+            height = int(q.get("height", str(HEIGHT)))
+            wait_s = min(float(q.get("wait", "2")), 10.0)
+        except ValueError:
+            return web.json_response({"error": "bad frame request"}, status=400)
+        if not (0 < width <= WIDTH and 0 < height <= HEIGHT):
+            return web.json_response({"error": "bad picture size"}, status=400)
+        got = await tablet.picture(after, width, height, wait_s)
+        if got is None:
+            return web.Response(status=204)
+        seq, rgb = got
+        return web.Response(
+            body=rgb,
+            content_type="application/octet-stream",
+            headers={"X-Seq": str(seq), "X-Width": str(width), "X-Height": str(height)},
+        )
+
     async def plug(request: Any) -> Any:
         if (await request.json()).get("plugged", True):
             tablet.plug()
@@ -817,6 +890,7 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
             web.get("/health", health),
             web.get("/api/state", state),
             web.get("/api/screenshot", screenshot),
+            web.get("/api/frame", frame),
             web.post("/api/touch", touch),
             web.post("/api/type", type_text),
             web.post("/api/plug", plug),
