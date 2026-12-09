@@ -1,6 +1,6 @@
 [project]
 name = "naoqi-sim"
-version = "0.1.0"
+version = "1.0.0"
 description = "A simulated NAOqi robot on your computer: Aldebaran's NAOqi in Docker with host-side devices (audio, video, touch) and a viewer."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -68,7 +68,7 @@ explicit = true  # only the packages pinned to it below come from it
 [tool.uv.sources]
 qi = { index = "libqi" }
 # naoqi-viewer is not on PyPI yet (specs/project.md, open question 1): its repository, pinned.
-naoqi-viewer = { git = "https://github.com/funwithagents/naoqi-viewer", rev = "a150aef4140ac9f0c27999cc377fbc05dfec365f" }
+naoqi-viewer = { git = "https://github.com/funwithagents/naoqi-viewer", rev = "afd3a8f6202b44e7329e21c4cc0190d95ef00287" }
 
 [tool.ruff]
 target-version = "py312"  # keep in sync with requires-python

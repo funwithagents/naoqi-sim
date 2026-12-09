@@ -148,11 +148,11 @@ A `NaoqiSim` takes a NAOqi version or a full config (`NaoqiSim.from_json_file("m
 
 ## Compatibility
 
-| naoqi-sim | NAOqi | Robots | Python | `qi` |
-|---|---|---|---|---|
-| 0.1 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12 or later | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
-| | 2.5.10.7 | Pepper 1.8 | | |
-| | 2.8.7.4 | NAO V6 | | |
+| naoqi-sim | naoqi-viewer | NAOqi | Robots | Python | `qi` |
+|---|---|---|---|---|---|
+| 1.0 | 1.0 | 2.1.4.13 | NAO V5 (default), NAO V4 | 3.12 or later | 3.1.8 or later, from [funwithagents/libqi-python](https://github.com/funwithagents/libqi-python) |
+| | | 2.5.10.7 | Pepper 1.8 | | |
+| | | 2.8.7.4 | NAO V6 | | |
 
 What works on each version, side by side: [docs/reference/versions-and-robots.md](docs/reference/versions-and-robots.md). naoqi-viewer comes pinned to the commit naoqi-sim is tested with.
 
