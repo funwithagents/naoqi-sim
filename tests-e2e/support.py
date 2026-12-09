@@ -42,6 +42,12 @@ REQUIRED = os.environ.get("NAOQI_SIM_E2E_VERSION") or None  # CI: this version m
 # "loopback": the default audio output and input are wired to each other (CI's PulseAudio null
 # sink), so the tests that use real sound devices run; without it they skip.
 AUDIO = os.environ.get("NAOQI_SIM_E2E_AUDIO") or None
+# Watching a live test (specs/testing/testing.md): "1" opens the viewer's window, the
+# meshes if fetched, with the people and the cameras drawn in it; the tests run the same.
+WINDOW = os.environ.get("NAOQI_SIM_E2E_WINDOW") == "1"
+# "1": what is said to the robot and what it plays are heard on the loudspeakers too; the tests
+# still hear and assert on the fake source and the MemorySink.
+LISTEN = os.environ.get("NAOQI_SIM_E2E_LISTEN") == "1"
 
 
 @dataclass(frozen=True)
@@ -269,6 +275,10 @@ def recorded_sentences() -> dict[str, np.ndarray]:
 def say_to_the_robot(nao, sentences, text: str) -> None:
     """Plays a sentence into the fake room and waits for its end."""
     nao.audio.play(sentences[text], 16000)
+    if LISTEN:
+        import sounddevice as sd
+
+        sd.play(sentences[text], 16000)
     time.sleep(len(sentences[text]) / 16000)
 
 
