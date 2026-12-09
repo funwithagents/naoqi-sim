@@ -25,7 +25,9 @@ from collections.abc import Iterator
 import pytest
 import qi
 from support import (
+    LISTEN,
     VERSIONS,
+    WINDOW,
     Container,
     Version,
     check_audio_setting,
@@ -38,6 +40,7 @@ from support import (
 )
 
 from naoqi_sim import FakeAudioSource, MemorySink, NaoqiSim
+from naoqi_sim.audio_output import DevicePlayer
 from naoqi_sim.config import (
     AudioInputSettings,
     AudioOutputSettings,
@@ -79,7 +82,7 @@ def pytest_configure(config):
 def live_config(version: str, **blocks) -> NaoqiSimConfig:
     """Headless and silent, with the render camera on naoqi-viewer's empty scene (the tests spawn
     what the cameras look at, as props), the fake audio source and the controls: what the live
-    tier runs, unless a test asks for something else."""
+    tier runs, unless a test asks for something else. NAOQI_SIM_E2E_WINDOW=1 opens the window."""
     cameras = VideoInputSettings(
         top=CameraSettings(source="render"),
         bottom=CameraSettings(source="render", fps=5),
@@ -87,7 +90,11 @@ def live_config(version: str, **blocks) -> NaoqiSimConfig:
     settings = {
         "naoqi": NaoqiSettings(version=version),  # type: ignore[arg-type]
         "audio_output": AudioOutputSettings(mode="silent"),
-        "viewer": ViewerSettings(headless=True, variant="placeholder"),
+        "viewer": ViewerSettings(
+            headless=False, variant="auto", people_display=True, cameras_display=True
+        )
+        if WINDOW
+        else ViewerSettings(headless=True, variant="placeholder"),
         # The bottom camera slow: a CI runner renders in software, and its renders are what
         # the live tier's timing tests compete with for the CPU (ci.md).
         "video_input": cameras,
@@ -98,13 +105,33 @@ def live_config(version: str, **blocks) -> NaoqiSimConfig:
     return NaoqiSimConfig(**settings)
 
 
+class HeardSink(MemorySink):
+    """A MemorySink that also plays the robot's audio on the loudspeakers (NAOQI_SIM_E2E_LISTEN)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._device = DevicePlayer()
+
+    def begin(self, rate: int, channels: int) -> None:
+        super().begin(rate, channels)
+        self._device.begin(rate, channels)
+
+    def feed(self, chunk: bytes) -> None:
+        super().feed(chunk)
+        self._device.feed(chunk)
+
+    def end(self, interrupted: bool) -> None:
+        super().end(interrupted)
+        self._device.end(interrupted)
+
+
 class Nao:
     """A running simulated NAO of one version, and a qi session to it."""
 
     def __init__(self, version: Version, runner: asyncio.Runner):
         self.version = version
         self.runner = runner
-        self.sink = MemorySink()
+        self.sink = HeardSink() if LISTEN else MemorySink()
         self.sim = NaoqiSim(live_config(version.name), sink=self.sink)
         self.container = Container(version)
         self._session: qi.Session | None = None

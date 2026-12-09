@@ -348,6 +348,8 @@ def test_a_page_outlives_the_activity_start_and_not_its_end(pepper, tmp_path):
     nao = pepper.nao
     life = nao.service("ALAutonomousLife")
     pm = nao.service("PackageManager")
+    if pm.hasPackage(LAUNCHER):  # left by an interrupted run: the volume keeps it
+        pm.removePkg(LAUNCHER)
     nao.container.copy_in(build(LAUNCHER, tmp_path), f"/tmp/{LAUNCHER}.pkg")
     assert pm.install(f"/tmp/{LAUNCHER}.pkg")
     face = None

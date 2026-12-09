@@ -37,6 +37,8 @@ def test_packages_survive_a_restart(nao, tmp_path):
     make_package(pkg)
     nao.container.copy_in(pkg, f"/tmp/{UUID}.pkg")
     pm = nao.service("PackageManager")
+    if pm.hasPackage(UUID):  # left by an interrupted run: the volume keeps it
+        pm.removePkg(UUID)
     assert pm.install(f"/tmp/{UUID}.pkg")
     # A system package missing from the store comes back from the image at the next boot.
     pm.removePkg("animations")

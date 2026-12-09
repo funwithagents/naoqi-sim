@@ -42,12 +42,26 @@ def build(name: str, dest: Path) -> Path:
     return pkg
 
 
-def install(nao, tmp_path: Path) -> list[str]:
-    names = [DIALOG, APP] + ([LAUNCHER] if nao.version.name in ("2.1", "2.5") else [])
+def remove(nao, names: list[str]) -> None:
     pm = nao.service("PackageManager")
     for name in names:
-        nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
-        assert pm.install(f"/tmp/{name}.pkg"), name
+        if pm.hasPackage(name):
+            pm.removePkg(name)
+
+
+def install(nao, tmp_path: Path) -> list[str]:
+    """Installs our packages, after removing any left by a run that was cut short (the package
+    store is a volume, which outlives the robot); an install that fails removes them again."""
+    names = [DIALOG, APP] + ([LAUNCHER] if nao.version.name in ("2.1", "2.5") else [])
+    pm = nao.service("PackageManager")
+    remove(nao, names)
+    try:
+        for name in names:
+            nao.container.copy_in(build(name, tmp_path), f"/tmp/{name}.pkg")
+            assert pm.install(f"/tmp/{name}.pkg"), name
+    except BaseException:
+        remove(nao, names)
+        raise
     return names
 
 
@@ -127,9 +141,7 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
     finally:
         nao.sim.props.clear()
         life.setState("disabled")
-        pm = nao.service("PackageManager")
-        for name in names:
-            pm.removePkg(name)
+        remove(nao, names)
     # at rest again: not awake, the stiffness off, crouched (Life crouches a robot
     # whose posture family reads Standing: autonomous-life.md, "Tests"; posture-library.md)
     motion = nao.service("ALMotion")
