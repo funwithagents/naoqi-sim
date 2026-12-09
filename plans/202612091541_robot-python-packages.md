@@ -1,6 +1,6 @@
 # The Python packages robot packages import, in each image
 
-**Status:** In progress
+**Status:** Done
 
 Implements [container.md](../specs/container/container.md) ("Robot software in the image"): the Python packages of a robot's system that robot packages import, in each sim image, so their services run. It comes from running a real Pepper's applications on the 2.5 sim (packages kept locally, never committed): their services exited at the first import of a module the robot's system has. Only what real robot packages import is added; a robot's other system packages are left out until one is found importing them.
 
@@ -22,6 +22,6 @@ Implements [container.md](../specs/container/container.md) ("Robot software in t
 
 ## Verification
 
-- Each image rebuilt and verified.
-- `uv run pytest tests-e2e/test_robot_software_live.py` on 2.1, 2.5 and 2.8.
+- Each image rebuilt and verified; in each, the five import and work with the suite's interpreter (2.1 and 2.5: numpy 1.8.2, Pillow 2.3.0, OpenCV 2.4.8; 2.8: numpy 1.14.5, Pillow 3.1.2, OpenCV 3.4.3).
+- `uv run pytest tests-e2e/test_robot_software_live.py` passes on 2.1, 2.5 and 2.8 (the four 2.8-only tests skipped elsewhere); `tests-e2e/test_tablet_live.py` passes on 2.5 with these images (17).
 - `uv run ruff check .`, `uv run ruff format .`, `uv run pyright`, `uv run pytest` (the project map's test included).
