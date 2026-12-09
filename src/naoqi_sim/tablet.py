@@ -21,6 +21,9 @@ from naoqi_sim.errors import NaoqiSimError
 
 WIDTH, HEIGHT = 1280, 800  # the tablet's screen, in pixels
 TOKEN_HEADER = "X-Naoqi-Sim-Token"  # a shared viewer's token (tablet.share)
+SERVICE_BACK_S = (
+    0.5  # how long ALTabletService takes to come back after the tablet connects
+)
 
 
 def network_address() -> str:
@@ -145,9 +148,12 @@ class TabletClient:
     def plug(self, timeout: float = 30.0) -> None:
         """The cable back: the tablet boots, the robot connects to it and `ALTabletService` is
         back, starting over from the idle screen with its settings kept. Returns once the
-        robot is connected to it again."""
+        robot is connected to it again and serves `ALTabletService`."""
         self._json("/api/plug", {"plugged": True})
         self.wait_connected(timeout)
+        # the robot registers the service again at its next look at the tablet, within 0.2 s of
+        # the connection (specs/services/tablet.md, "Unplugging the tablet")
+        time.sleep(SERVICE_BACK_S)
 
     @staticmethod
     def _check_point(x: float, y: float) -> None:
