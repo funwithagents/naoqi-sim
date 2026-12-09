@@ -15,9 +15,9 @@
 
 LEFT_OUT="audioout peopleperception sittingpeopledetection engagementzones gazeanalysis wavingdetection" # ALTextToSpeech's and ALAudioPlayer's library; ALPeoplePerception's and the four modules chained to its graph (specs/services/perception-stubs.md)
 OURS="naoqi_sim_audio_device_relay,naoqi_sim_loader,naoqi_sim_speech_front,naoqi_sim_audio_player_front"
-MODULES="naoqi_sim_status_almodule naoqi_sim_speech_almodule naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule naoqi_sim_speech_recognition_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule naoqi_sim_perception_stubs_almodule naoqi_sim_brightness_statistics_qiservice" # ours, loaded by the loader in order
+MODULES="naoqi_sim_status_almodule naoqi_sim_system_qiservice naoqi_sim_speech_almodule naoqi_sim_audio_device_almodule naoqi_sim_audio_player_almodule naoqi_sim_speech_recognition_almodule naoqi_sim_face_detection_almodule naoqi_sim_people_perception_almodule naoqi_sim_engagement_zones_almodule naoqi_sim_launchpad_people_almodule naoqi_sim_perception_stubs_almodule naoqi_sim_brightness_statistics_qiservice" # ours, loaded by the loader in order
 REPLACED="ALTextToSpeech ALAudioPlayer ALPeoplePerception" # the built-in names our modules take
-ADDED="ALAudioDevice _NaoqiSimAudioRelay _NaoqiSimTextToSpeech _NaoqiSimAudioPlayer ALSpeechRecognition ALFaceDetection ALEngagementZones ALGazeAnalysis ALSittingPeopleDetection ALWavingDetection _UserIdentification _NaoqiSimPerceptionSources _NaoqiSimLaunchpadPeople _ALBrightnessStatistics" # names no built-in holds, which we register (after ALEngagementZones: stubs)
+ADDED="ALSystem ALAudioDevice _NaoqiSimAudioRelay _NaoqiSimTextToSpeech _NaoqiSimAudioPlayer ALSpeechRecognition ALFaceDetection ALEngagementZones ALGazeAnalysis ALSittingPeopleDetection ALWavingDetection _UserIdentification _NaoqiSimPerceptionSources _NaoqiSimLaunchpadPeople _ALBrightnessStatistics" # names no built-in holds, which we register (after ALEngagementZones: stubs)
 # The services naoqi-bin holds in the suite's layout, loaded here in naoqi-service, and their names.
 LAUNCHER_ENTRIES="launcher:logmanager.LogManager,packagemanager.PackageManager,servicemanager.ALServiceManager"
 LAUNCHER="LogManager PackageManager ALServiceManager"

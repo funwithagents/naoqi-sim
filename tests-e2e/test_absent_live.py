@@ -1,16 +1,14 @@
 """Services the Choregraphe boxes call that a NAO has and naoqi-sim does not: the desktop suites do
-not ship them (perception, recognition, photo and video capture, infrared, the tablet), or they are
-left out on purpose (`ALSystem`, whose absence tells a client the target is not a robot;
-specs/container/naoqi-fidelity.md, "Matching a real NAOqi robot's modules"). A client calling one gets an error, as
-on any target without it. A box that needs one cannot run on naoqi-sim
+not ship them (perception, recognition, photo and video capture, infrared, the tablet). A client
+calling one gets an error, as on any target without it. A box that needs one cannot run on naoqi-sim
 (plans/202610132100_api-coverage-from-boxes.md). `ALFaceDetection` is not among them since
 Oct 29, 2026: naoqi-sim adds it (specs/services/face-detection.md); nor `ALSpeechRecognition` since
-Nov 21, 2026 (specs/services/speech-recognition.md)."""
+Nov 21, 2026 (specs/services/speech-recognition.md); nor `ALSystem` since Dec 9, 2026
+(specs/services/system.md)."""
 
 import pytest
 
 ABSENT = {
-    "ALSystem",
     "ALFaceCharacteristics",
     "ALLandMarkDetection",
     "ALVisionRecognition",
@@ -40,4 +38,4 @@ def test_the_services_a_nao_has_and_naoqi_sim_does_not(nao):
 
 def test_calling_an_absent_service_fails(nao):
     with pytest.raises(RuntimeError):
-        nao.service("ALSystem")
+        nao.service("ALSoundLocalization")

@@ -47,6 +47,7 @@ def test_publishes_versions_and_idle_sources_at_load():
         "NaoqiSim/Perception/Source": "none",
         "NaoqiSim/Perception/Stubs": "",
         "NaoqiSim/SpeechRecognition/Source": "none",
+        "NaoqiSim/System/Source": "none",
         "NaoqiSim/Loopback9559": "naoqi",
     }
 
