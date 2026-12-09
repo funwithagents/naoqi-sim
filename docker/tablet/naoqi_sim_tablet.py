@@ -286,6 +286,18 @@ class Link:
         self.retry_s = retry_s
         self.writer: asyncio.StreamWriter | None = None
         self.connected = asyncio.Event()
+        self.plugged = asyncio.Event()  # cleared: the tablet unplugged, no connection
+        self.plugged.set()
+
+    def unplug(self) -> None:
+        """The cable out: the connection closes and none is made until `plug()`."""
+        self.plugged.clear()
+        writer = self.writer
+        if writer is not None:
+            writer.close()
+
+    def plug(self) -> None:
+        self.plugged.set()
 
     async def send(self, header: dict) -> bool:
         writer = self.writer
@@ -301,6 +313,7 @@ class Link:
     async def run(self) -> None:
         first = True
         while True:
+            await self.plugged.wait()
             try:
                 reader, writer = await asyncio.open_connection(self.host, self.port)
             except OSError as e:
@@ -324,8 +337,8 @@ class Link:
             try:
                 while True:
                     await self.on_message(await read_message(reader))
-            except (asyncio.IncompleteReadError, ConnectionError, OSError):
-                pass
+            except (asyncio.IncompleteReadError, ConnectionError, OSError, ValueError):
+                pass  # the head gone, or the cable pulled (a read on a closed connection)
             self.writer = None
             self.connected.clear()
             writer.close()
@@ -388,6 +401,9 @@ class Tablet:
         self.ready = asyncio.Event()
         self.loading = False
         self.resync = False
+        self.fresh = (
+            True  # the tablet's app just started: the head is told at the connection
+        )
         self.sound = SoundRelay(SOUNDCARD) if SOUNDCARD else None
 
     # --- what the head sends ---
@@ -397,6 +413,28 @@ class Tablet:
         self.resync = (
             connected  # the head's first state: the page it names is loaded again
         )
+        if connected and self.fresh:
+            # a tablet that boots: it starts over, and tells the head, which starts its
+            # screen over too after a first boot (specs/services/tablet.md, "Unplugging")
+            self.fresh, self.resync = False, False
+            await self.report({"type": "booted"})
+
+    async def unplug(self) -> None:
+        """The tablet's cable pulled: the head loses it, the screen goes dark, the page stops."""
+        self.link.unplug()
+        self.fresh = True
+        self.state = {**self.state, "screen_on": False, "unplugged": True}
+        if self.page is not None:
+            await self.page.evaluate("(s) => window.shell.apply(s)", self.state)
+            frame = self.webview()
+            if frame is not None:
+                await frame.goto("about:blank")
+        if self.sound is not None:
+            await self.sound.close()
+
+    def plug(self) -> None:
+        """The cable back: the tablet boots, connects, and shows what the head says."""
+        self.link.plug()
 
     async def report(self, header: dict) -> None:
         await self.link.send(header)
@@ -673,6 +711,7 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         return web.json_response(
             {
                 "head": tablet.connected,
+                "plugged": tablet.link.plugged.is_set(),
                 "state": tablet.state,
                 "web_url": url,
                 "cdp_port": CDP_PORT,
@@ -710,6 +749,13 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
             await asyncio.sleep(0.016)
             await tablet.touch("move", *p)
         await tablet.touch("up", *points[-1])
+        return web.json_response({"ok": True})
+
+    async def plug(request: Any) -> Any:
+        if (await request.json()).get("plugged", True):
+            tablet.plug()
+        else:
+            await tablet.unplug()
         return web.json_response({"ok": True})
 
     async def type_text(request: Any) -> Any:
@@ -773,6 +819,7 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
             web.get("/api/screenshot", screenshot),
             web.post("/api/touch", touch),
             web.post("/api/type", type_text),
+            web.post("/api/plug", plug),
         ]
     )
     runner = web.AppRunner(app)

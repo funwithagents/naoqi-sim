@@ -98,13 +98,14 @@ class TabletClient:
     def state(self) -> dict[str, Any]:
         """What the tablet shows: `view` (`idle`, `web`, `image`, `video`), `url`, `image`,
         `video`, `dialog`, `gl_state` (the idle screen's) and the rest of ALTabletService's
-        state, plus `web_url`, the page the web view has, and `connected`, whether the robot
-        is connected to it."""
+        state, plus `web_url`, the page the web view has, `connected`, whether the robot
+        is connected to it, and `plugged`, whether its cable is in (`unplug()`)."""
         answer = self._json("/api/state")
         return {
             **answer.get("state", {}),
             "web_url": answer.get("web_url", ""),
             "connected": bool(answer.get("head")),
+            "plugged": bool(answer.get("plugged", True)),
         }
 
     def screenshot(self) -> np.ndarray:
@@ -132,6 +133,21 @@ class TabletClient:
     def type(self, text: str) -> None:
         """Typed on the tablet's keyboard: into the focused field of the page or the dialog."""
         self._json("/api/type", {"text": text})
+
+    # --- its cable ----------------------------------------------------------------------
+
+    def unplug(self) -> None:
+        """Pull the tablet's cable, as a Pepper's tablet drops: the robot loses it and with it
+        `ALTabletService`, which callers no longer find, and the screen goes dark. `plug()`
+        puts it back."""
+        self._json("/api/plug", {"plugged": False})
+
+    def plug(self, timeout: float = 30.0) -> None:
+        """The cable back: the tablet boots, the robot connects to it and `ALTabletService` is
+        back, starting over from the idle screen with its settings kept. Returns once the
+        robot is connected to it again."""
+        self._json("/api/plug", {"plugged": True})
+        self.wait_connected(timeout)
 
     @staticmethod
     def _check_point(x: float, y: float) -> None:

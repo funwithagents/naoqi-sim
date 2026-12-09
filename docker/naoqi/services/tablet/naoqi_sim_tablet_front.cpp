@@ -26,9 +26,12 @@
 #include <alvalue/alvalue.h>
 #include <boost/bind.hpp>
 #include <boost/shared_ptr.hpp>
+#include <boost/thread.hpp>
 #include <qi/anyfunction.hpp>
 #include <qi/anyobject.hpp>
 #include <qi/anyvalue.hpp>
+#include <qi/log.hpp>
+#include <qi/session.hpp>
 #include <qi/signature.hpp>
 
 #include "naoqi_sim_front_core.h"
@@ -173,6 +176,12 @@ class NaoqiSimTabletService : public AL::ALModule {
     addParam("name", "the signal");
     addParam("args", "its arguments, as a list");
     BIND_METHOD(NaoqiSimTabletService::_naoqiSimFire);
+    watcher_ = boost::thread(&NaoqiSimTabletService::watchPlug, this);
+  }
+
+  ~NaoqiSimTabletService() {
+    watcher_.interrupt();
+    watcher_.join();
   }
 
   // A Pepper's ALTabletService.version() is the tablet browser's version
@@ -220,8 +229,48 @@ class NaoqiSimTabletService : public AL::ALModule {
     }
   }
 
+  // A Pepper's tablet provides ALTabletService: it goes with the tablet and comes back with it
+  // (specs/services/tablet.md, "Unplugging the tablet"). The core knows whether a tablet is
+  // plugged; this asks it five times a second and takes the service out of the service directory,
+  // or puts it back, so callers find it exactly when a Pepper's would be there.
+  void watchPlug() {
+    bool served = true;  // NAOqi registers the module at its creation
+    while (true) {
+      try {
+        boost::this_thread::sleep(boost::posix_time::milliseconds(200));
+      } catch (const boost::thread_interrupted&) {
+        return;
+      }
+      bool plugged;
+      try {
+        plugged = core_.call<bool>("plugged");
+      } catch (...) {
+        continue;  // the core not loaded yet, or stopping
+      }
+      if (plugged == served) continue;
+      try {
+        qi::SessionPtr session = getParentBroker()->session();
+        if (plugged) {
+          session->registerService(getName(), asObject()).value();
+        } else {
+          const std::vector<qi::ServiceInfo> services = session->services().value();
+          for (std::size_t i = 0; i < services.size(); ++i)
+            if (services[i].name() == getName())
+              session->unregisterService(services[i].serviceId()).value();
+        }
+        served = plugged;
+        qiLogInfo("naoqisim.tablet") << (plugged ? "the tablet is back: ALTabletService registered"
+                                                 : "the tablet is gone: ALTabletService unregistered");
+      } catch (const std::exception& e) {
+        qiLogWarning("naoqisim.tablet") << "ALTabletService " << (plugged ? "back" : "gone") << ": "
+                                        << e.what();
+      }
+    }
+  }
+
   naoqi_sim::Core core_;
   std::map<std::string, std::vector<std::string> > signals_;
+  boost::thread watcher_;
 };
 
 extern "C" {

@@ -68,6 +68,10 @@ class NaoqiSimTabletModule(ALModule):
         """One call of ALTabletService: its name and its arguments."""
         return core.plain(self.tablet.call(name, args))
 
+    def plugged(self):
+        """Whether ALTabletService is to be served (its tablet connected, or not seen yet)."""
+        return self.tablet.plugged()
+
 
 # The instance must be a global named like the module: the broker finds it by that name, in the
 # namespace the loader's `from <module> import *` fills, which skips a leading underscore without

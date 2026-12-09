@@ -382,3 +382,36 @@ def test_the_tablets_sound_starts_over_what_a_previous_run_left_and_never_stops_
     monkeypatch.setattr(driver.subprocess, "run", pulseaudio)
     assert driver.start_pulse() is False
     assert ran and ran[0][0] == "pulseaudio" and socket_dir.is_dir()
+
+
+def test_an_unplugged_tablet_leaves_the_head_until_it_is_plugged_back():
+    """`sim.tablet.unplug()`: the link closes and stays closed, so the head serves no
+    ALTabletService; plugged back, it connects again."""
+    head = Head()
+    head_link = head.core.link
+    assert head_link is not None
+
+    async def go():
+        async def on_message(m):
+            pass
+
+        link = driver.Link(f"127.0.0.1:{head.port}", on_message, retry_s=0.05)
+        task = asyncio.ensure_future(link.run())
+        try:
+            await asyncio.wait_for(link.connected.wait(), 5)
+            await asyncio.to_thread(wait_until, lambda: head_link.connected)
+            link.unplug()
+            await asyncio.to_thread(wait_until, lambda: not head.core.plugged())
+            await asyncio.sleep(0.3)  # several retries' time: it stays out
+            assert not head_link.connected
+            link.plug()
+            await asyncio.to_thread(wait_until, head.core.plugged)
+        finally:
+            task.cancel()
+            if link.writer is not None:
+                link.writer.close()
+
+    try:
+        asyncio.run(go())
+    finally:
+        head.core.close()

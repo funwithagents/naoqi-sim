@@ -47,7 +47,8 @@
   async function poll() {
     try {
       const s = await (await fetch('/api/state')).json();
-      setStatus(s.head ? 'Pepper’s tablet' : 'the tablet is up; the robot is not connected to it yet', !s.head);
+      setStatus(s.plugged === false ? 'the tablet is unplugged'
+        : s.head ? 'Pepper’s tablet' : 'the tablet is up; the robot is not connected to it yet', !s.head);
     } catch (e) { /* the WebSocket says it */ }
     setTimeout(poll, 2000);
   }
