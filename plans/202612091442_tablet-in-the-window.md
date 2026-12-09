@@ -2,7 +2,7 @@
 
 **Status:** Done
 
-Implements [tablet.md](../specs/services/tablet.md) ("In the sim window", open question 5) and [viewer.md](../specs/host/viewer.md): the tablet's screen, each time it changes, painted on the Pepper drawn in naoqi-viewer's window, through naoqi-viewer's `set_screen` (its `screen.md`, commit `7407eb8`). Sim only, window only.
+Implements [tablet.md](../specs/services/tablet.md) ("In the sim window", open question 5) and [viewer.md](../specs/host/viewer.md): the tablet's screen, each time it changes, painted on the Pepper drawn in naoqi-viewer's window, through naoqi-viewer's `set_screen` (its `screen.md`, commit `8748114`). Sim only, window only.
 
 ## Scope
 
@@ -11,7 +11,7 @@ Implements [tablet.md](../specs/services/tablet.md) ("In the sim window", open q
 - `src/naoqi_sim/tablet.py` — `TabletClient.frame(after, width, height, wait)`
 - `src/naoqi_sim/viewer.py` — `SimWorld.set_screen`, `TabletInWindow` (the forwarding thread)
 - `src/naoqi_sim/sim.py` — started after the world when a window shows a Pepper with its tablet
-- `pyproject.toml`, `uv.lock` — naoqi-viewer pinned to `7407eb8`
+- `pyproject.toml`, `uv.lock` — naoqi-viewer pinned to `8748114`
 - `tests/test_tablet_driver.py`, `tests/test_tablet.py`, `tests/test_viewer.py`, `tests/test_sim.py`
 - `specs/services/tablet.md`, `specs/host/viewer.md`
 
