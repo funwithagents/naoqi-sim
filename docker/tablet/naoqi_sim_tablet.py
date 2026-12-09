@@ -15,9 +15,11 @@ host's fast tier; aiohttp and Playwright are imported where the browser runs.
 
 import asyncio
 import base64
+import glob
 import json
 import logging
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -545,25 +547,44 @@ class Tablet:
 PULSE_SOCKET = "/tmp/naoqi-sim-pulse/native"
 
 
-def start_pulse() -> None:
+# What a PulseAudio that ran in this container before leaves behind (its pid file and runtime folder),
+# which a container restarted keeps, and which stop a new one from starting
+PULSE_LEFTOVERS = (
+    "/root/.config/pulse",
+    "/tmp/pulse-*",
+    "/run/pulse",
+    "/var/run/pulse",
+)
+
+
+def start_pulse() -> bool:
     """PulseAudio with one sink, the tablet's speakers, which Chromium plays into (it finds the
-    server through PULSE_SERVER) and whose monitor the relay reads. Nothing reaches a device."""
+    server through PULSE_SERVER) and whose monitor the relay reads. Nothing reaches a device.
+    False when it does not start: the tablet then runs silent rather than not at all."""
+    for pattern in (os.path.dirname(PULSE_SOCKET), *PULSE_LEFTOVERS):
+        for path in glob.glob(pattern):
+            shutil.rmtree(path, ignore_errors=True)
     os.makedirs(os.path.dirname(PULSE_SOCKET), exist_ok=True)
-    subprocess.run(
-        [
-            "pulseaudio",
-            "--daemonize=yes",
-            "--exit-idle-time=-1",
-            "--disallow-exit",
-            "--system=no",
-            "-n",  # no default configuration: only the modules below
-            "--load=module-null-sink sink_name=tablet rate=48000 channels=2",
-            f"--load=module-native-protocol-unix socket={PULSE_SOCKET} auth-anonymous=1",
-            "--load=module-always-sink",
-        ],
-        check=True,
-    )
+    try:
+        subprocess.run(
+            [
+                "pulseaudio",
+                "--daemonize=yes",
+                "--exit-idle-time=-1",
+                "--disallow-exit",
+                "--system=no",
+                "-n",  # no default configuration: only the modules below
+                "--load=module-null-sink sink_name=tablet rate=48000 channels=2",
+                f"--load=module-native-protocol-unix socket={PULSE_SOCKET} auth-anonymous=1",
+                "--load=module-always-sink",
+            ],
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as e:
+        log.warning("the tablet's sound did not start (%s): it plays silent", e)
+        return False
     os.environ["PULSE_SERVER"] = f"unix:{PULSE_SOCKET}"
+    return True
 
 
 async def pump_sound(relay: SoundRelay) -> None:  # pragma: no cover - the container's
@@ -626,8 +647,10 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     from playwright.async_api import async_playwright
 
     tablet = Tablet()
-    if tablet.sound is not None:
-        start_pulse()  # before Chromium, which finds it through the environment
+    if (
+        tablet.sound is not None and not start_pulse()
+    ):  # before Chromium, which finds it in the environment
+        tablet.sound = None
     chromium = start_chromium()
     for _ in range(100):
         try:

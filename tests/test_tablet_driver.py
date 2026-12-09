@@ -3,6 +3,7 @@ tablet's link"): its framing against the host's, Chromium's errors as Android's 
 touches it reports, and its link against the real head, ALTabletService's core, in one process."""
 
 import asyncio
+import subprocess
 import threading
 import time
 
@@ -356,3 +357,28 @@ def test_the_tablets_volume_is_its_streams(output):
     peak = np.abs(np.frombuffer(mix.pcm, "<i2")).max()
     assert peak == pytest.approx(8000 * 5 / 15, rel=0.02)
     assert driver.sound_volume(15) == 1.0 and driver.sound_volume(0) == 0.0
+
+
+def test_the_tablets_sound_starts_over_what_a_previous_run_left_and_never_stops_the_tablet(
+    tmp_path, monkeypatch
+):
+    """A tablet container restarted keeps the files its PulseAudio left (a pid file, a runtime
+    folder), which stop a new one from starting: they are cleared first; and if it still does
+    not start, the tablet runs silent, not dead."""
+    socket_dir = tmp_path / "pulse"
+    leftover = tmp_path / "pulse-runtime-1"
+    for folder in (socket_dir, leftover):
+        folder.mkdir()
+        (folder / "pid").write_text("17")
+    monkeypatch.setattr(driver, "PULSE_SOCKET", str(socket_dir / "native"))
+    monkeypatch.setattr(driver, "PULSE_LEFTOVERS", (str(tmp_path / "pulse-runtime-*"),))
+    ran: list[list[str]] = []
+
+    def pulseaudio(args, check):
+        ran.append(args)
+        assert not leftover.exists() and not (socket_dir / "pid").exists()
+        raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(driver.subprocess, "run", pulseaudio)
+    assert driver.start_pulse() is False
+    assert ran and ran[0][0] == "pulseaudio" and socket_dir.is_dir()

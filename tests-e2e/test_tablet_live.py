@@ -12,6 +12,7 @@ The content is our own package's (tests-e2e/packages/naoqi_sim_test_tablet): a p
 animated GIF, a video and the application. A launcher's menu, a page that starts applications, is
 the launcher's to test, with the same means: these tests check the features it relies on."""
 
+import subprocess
 import time
 
 import numpy as np
@@ -305,6 +306,17 @@ def test_a_videos_sound_plays_on_the_host_at_the_tablets_volume(pepper):
         assert quiet_peak == pytest.approx(loud_peak / 3, rel=0.25)
     finally:
         pepper.tablet.setVolume(10)
+
+
+def test_a_restarted_tablet_comes_back_with_its_sound(pepper):
+    """The tablet's container restarted (a crash, `docker restart`): it starts again, its sound
+    with it, and the robot connects to it (tablet.md, "The tablet's sound")."""
+    subprocess.run(["docker", "restart", "naoqi-sim-tablet"], check=True, timeout=60)
+    pepper.screen.wait_connected(60)
+    pepper.tablet = pepper.nao.service("ALTabletService")
+    stream, _ = tablet_sound(pepper, 15, time.monotonic())
+    assert np.abs(np.frombuffer(stream.pcm, "<i2")).max() > 3000
+    pepper.tablet.setVolume(10)
 
 
 # --- dialogs ---------------------------------------------------------------------------------

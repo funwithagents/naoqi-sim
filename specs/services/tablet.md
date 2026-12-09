@@ -308,6 +308,7 @@ A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page
 - **Only while it sounds.** The stream opens at the first chunk that is not silence and closes after half a second of silence, so a tablet that plays nothing holds no stream open and the mix is not kept running.
 - **At the tablet's volume.** The stream's gain is the tablet's volume over 15 (10 at boot, two thirds); `setVolume` changes a playing stream from its next tick. The robot's own volume does not change it, as on a Pepper.
 - **No audio output, no sound**: a tablet that cannot reach it plays silently and tries again at its next sound.
+- **A restarted tablet gets its sound back.** A container that restarts keeps what its PulseAudio left (a pid file, a runtime folder), which stops a new one from starting: the driver clears them first. If PulseAudio still does not start, the tablet runs silent rather than not at all.
 
 ### The viewer
 
