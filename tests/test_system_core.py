@@ -136,6 +136,40 @@ def test_disk_free_describes_the_user_data_partition_in_bytes(files):
         ]
 
 
+def test_disk_sizes_fit_2_1s_answers_as_doubles(files):
+    """A 2.1 ALModule answers integers in 32 bits: a 561 GB disk came back as 1.7 GB, its free
+    space larger than its size (measured Dec 9, 2026). A double holds them exactly."""
+
+    def big(path):
+        return SimpleNamespace(
+            f_blocks=137_000_000, f_bavail=121_000_000, f_frsize=4096
+        )
+
+    for env, kind in ((NAO_21, float), (NAO_28, int)):
+        s = core.System(
+            env=env, hostname="nao", mounts=str(files.dir / "mounts"), statvfs=big
+        )
+        [[_, _, size, free]] = s.call("diskFree", [False])
+        assert type(size) is kind and type(free) is kind
+        assert size == 137_000_000 * 4096 and free == 121_000_000 * 4096
+
+
+def test_without_zone_files_a_well_formed_zone_is_kept(files):
+    """2.8's image has no /usr/share/zoneinfo: a name of the zones' form is taken."""
+    s = core.System(env=NAO_28, hostname="nao", zoneinfo=str(files.dir / "none"))
+    assert s.call("setTimezone", ["America/Argentina/Buenos_Aires"]) is True
+    assert s.call("timezone", []) == "America/Argentina/Buenos_Aires"
+    for bad in [
+        "Paris",
+        "",
+        "../etc/passwd",
+        "/etc/passwd",
+        "Europe/",
+        "Europe/Paris\n",
+    ]:
+        assert s.call("setTimezone", [bad]) is False, bad
+
+
 def test_disk_free_on_the_root_filesystem_when_home_is_not_mounted(files):
     (files.dir / "mounts").write_text(
         "overlay / overlay rw 0 0\nproc /proc proc rw 0 0\n"

@@ -8,6 +8,7 @@ service). Kept importable under Python 3 so the host's fast tests cover it.
 """
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -24,6 +25,8 @@ PARTITIONS = "[(ssLL)<PartitionInfo,filesystem,path,size,free>]"
 
 DEFAULT_TIMEZONE = "Etc/Universal"  # what a Pepper's settings page sets for any language but Japanese
 ZONEINFO = "/usr/share/zoneinfo"
+# A zone's name, for an image without zone files (2.8's): Area/Location, as Europe/Paris
+ZONE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*)+\Z")
 USER_DATA = "/home/nao"  # the partition diskFree describes
 UNKNOWN = "unknown"
 
@@ -179,6 +182,8 @@ class System(object):
             return False
         if not zone or zone.startswith("/") or ".." in zone.split("/"):
             return False
+        if not os.path.isdir(self.zoneinfo):  # an image without zone files: a well-formed name
+            return ZONE_NAME.match(zone) is not None
         return os.path.isfile(os.path.join(self.zoneinfo, zone))
 
     def _memory(self, field):
@@ -200,6 +205,10 @@ class System(object):
         size = st.f_blocks * st.f_frsize
         free = st.f_bavail * st.f_frsize
         device, mount = self._mount_of(self.user_data)
+        if self.version == "2.1":
+            # An ALModule answers integers in 32 bits: a disk's bytes overflow them. A double
+            # holds them exactly (up to 2**53).
+            size, free = float(size), float(free)
         return [[device, mount, size, free]]
 
     def _mount_of(self, path):
