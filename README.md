@@ -1,5 +1,9 @@
 # naoqi-sim
 
+![A simulated NAO V5 on NAOqi 2.1 dancing in the 3D window under Autonomous Life, then stopped from the controls page](docs/images/nao-life-and-controls.gif)
+
+*A NAO on NAOqi 2.1: Autonomous Life runs a dance, and the controls page stops it with the head sensors. NAO meshes © Aldebaran, CC BY-NC-ND 4.0.*
+
 naoqi-sim is a simulated NAOqi robot on your computer, one of:
 
 - **NAOqi 2.1** (2.1.4.13): a NAO V5, or a NAO V4
@@ -7,10 +11,6 @@ naoqi-sim is a simulated NAOqi robot on your computer, one of:
 - **NAOqi 2.8** (2.8.7.4): a NAO V6
 
 It runs Aldebaran's own NAOqi in a Docker container and gives it what a desktop NAOqi lacks to behave like the robot: a voice on your loudspeaker, your microphone for ears, your webcam or a rendered scene for eyes, speech recognition, face detection and people perception, Autonomous Life with its dialog, touch sensors, and a 3D window showing the robot. It answers on `127.0.0.1:9559`, so Choregraphe, an existing script or any `qi` client connects to it exactly as to a real robot, with no naoqi-sim-specific code. A Pepper has most of what a NAO has: [what works on each version](docs/reference/versions-and-robots.md).
-
-![A simulated NAO V5 on NAOqi 2.1 dancing in the 3D window under Autonomous Life, then stopped from the controls page](docs/images/nao-life-and-controls.gif)
-
-*A NAO on NAOqi 2.1: Autonomous Life runs a dance, and the controls page stops it with the head sensors. NAO meshes © Aldebaran, CC BY-NC-ND 4.0.*
 
 > [!IMPORTANT]
 > **Unofficial.** naoqi-sim is an independent project. It is not affiliated with or endorsed by Aldebaran or Maxtronics; NAO, Pepper, NAOqi and Choregraphe are their trademarks. naoqi-sim contains none of their software: it downloads Aldebaran's publicly available NAOqi software to your machine and builds the images there, and they are never published.
