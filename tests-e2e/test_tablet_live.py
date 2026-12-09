@@ -319,10 +319,15 @@ def test_a_restarted_tablet_comes_back_with_its_sound(pepper):
         5,
         "ALTabletService back",
     )
+    # a new service object, and its signals: what was connected went with the old tablet
+    back = Pepper(nao)
+    try:
+        stream, _ = tablet_sound(back, 15, time.monotonic())
+        assert np.abs(np.frombuffer(stream.pcm, "<i2")).max() > 3000
+        back.tablet.setVolume(10)
+    finally:
+        back.close()
     pepper.tablet = nao.service("ALTabletService")
-    stream, _ = tablet_sound(pepper, 15, time.monotonic())
-    assert np.abs(np.frombuffer(stream.pcm, "<i2")).max() > 3000
-    pepper.tablet.setVolume(10)
 
 
 # --- dialogs ---------------------------------------------------------------------------------
