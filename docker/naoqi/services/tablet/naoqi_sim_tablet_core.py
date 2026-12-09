@@ -655,6 +655,7 @@ class Tablet(object):
         if not 0 <= value <= 15:
             return False
         self._set(volume=value)
+        self._show()  # the tablet plays its sounds at it
         return True
 
     def m_getAvailableKeyboards(self):

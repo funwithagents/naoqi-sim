@@ -15,7 +15,7 @@ tests:
 
 ## Purpose
 
-The robot's loudspeakers as a host device ([devices.md](devices.md)) the containers stream into. It plays PCM as it arrives, mixes the streams that play at once, and stops a stream on request. Its clients are the `tts` engine ([tts-engine.md](../container/tts-engine.md)) and the `ALAudioPlayer` replacement ([audio-player.md](../services/audio-player.md)).
+The robot's loudspeakers as a host device ([devices.md](devices.md)) the containers stream into. It plays PCM as it arrives, mixes the streams that play at once, and stops a stream on request. Its clients are the `tts` engine ([tts-engine.md](../container/tts-engine.md)), the `ALAudioPlayer` replacement ([audio-player.md](../services/audio-player.md)) and a Pepper's tablet, whose sound is its `tablet` stream ([tablet.md](../services/tablet.md), "The tablet's sound").
 
 On a NAO, the speech engine and the audio player are clients of the robot's sound server, which mixes every stream into the one stereo output of the ear loudspeakers; the microphones hear that mix. The audio output plays the sound server's part: one mixer, at the loudspeakers' format, and everything downstream (the device, a WAV file, memory, the fake microphone) gets what the loudspeakers would play.
 

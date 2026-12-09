@@ -208,6 +208,11 @@ services:
       # token a viewer on the network needs (tablet.share), empty when it is local only.
       NAOQI_SIM_TABLET_PORT: ${NAOQI_SIM_TABLET_PORT:-9565}
       NAOQI_SIM_TABLET_TOKEN: ${NAOQI_SIM_TABLET_TOKEN:-}
+      # The host audio output, where the tablet's sound (a video's, a page's) plays as its own
+      # `tablet` stream (specs/services/tablet.md, "The tablet's sound").
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # The viewer and sim.tablet's API (tablet.port): on 127.0.0.1, or on every address with a
       # token when the config shares it (tablet.share). Chromium's DevTools, for a test's own
