@@ -1,30 +1,41 @@
 #!/bin/sh
-# Lays out the Python packages of a robot's system (robot-python-<version>.txt) into a site-packages
-# folder, in a build stage (specs/container/container.md, "Robot software in the image"): each file
-# downloaded, checked against its SHA-256, and a wheel unpacked whole or the listed paths of a source
-# archive copied. Needs curl, unzip and tar.
-#   robot_python.sh <table> <site-packages>
+# The Python packages of a robot's system that robot packages import, from this base's Ubuntu (specs/
+# container/container.md, "Robot software in the image"), in the `native` stage: the Ubuntu packages are
+# installed there, their modules copied out to /tmp/robot-python-native/{site-packages,lib-dynload}, and
+# the Ubuntu packages of the libraries they link that the suite lacks listed in
+# /tmp/robot-python-native/libraries, for the final stage to install. Ubuntu's own interpreter stays in
+# this stage.
+#   robot_python.sh <ubuntu package>... -- <module path>...
+# A module path is a dist-packages entry (numpy, dateutil, PIL, cv2.so, six.py) or lib-dynload/<module>.
+# With PIL come its old top-level names (`import Image`), as a robot's pil_compat gives them.
 set -eu
-table=$1
-out=$2
-mkdir -p "$out" /tmp/robot-python
-grep -v '^#' "$table" | grep -v '^$' | while read -r dist robot taken sha url what; do
-  file=/tmp/robot-python/${url##*/}
-  curl -fsSL -o "$file" "$url"
-  echo "$sha  $file" | sha256sum -c - >/dev/null
-  case "$what" in
-    \*) unzip -q -o "$file" -d "$out" ;;
-    *)
-      dir=/tmp/robot-python/src
-      rm -rf "$dir" && mkdir -p "$dir"
-      case "$file" in
-        *.zip) unzip -q "$file" -d "$dir" ;;
-        *) tar -xzf "$file" -C "$dir" ;;
-      esac
-      for path in $what; do cp -r "$dir/$path" "$out/"; done
-      ;;
+packages=""
+while [ "$1" != "--" ]; do packages="$packages $1"; shift; done
+shift
+apt-get update
+# shellcheck disable=SC2086
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages
+out=/tmp/robot-python-native
+mkdir -p "$out/site-packages" "$out/lib-dynload"
+for path in "$@"; do
+  case "$path" in
+    lib-dynload/*)
+      name=${path#lib-dynload/}
+      cp /usr/lib/python2.7/lib-dynload/"$name".x86_64-linux-gnu.so "$out/lib-dynload/$name.so" ;;
+    *) cp -r /usr/lib/python2.7/dist-packages/"$path" "$out/site-packages/" ;;
   esac
-  echo "$dist $taken (the robot's $robot)"
 done
-# what a source archive brings and an interpreter does not need: tests and C sources
-find "$out" -name '*.c' -delete
+if [ -d "$out/site-packages/PIL" ]; then
+  for module in "$out"/site-packages/PIL/Image*.py; do
+    name=$(basename "$module" .py)
+    echo "from PIL.$name import *" > "$out/site-packages/$name.py"
+  done
+fi
+# The libraries they link that the suite does not ship (it has OpenCV, for one), as the Ubuntu packages
+# that hold them, through the alternatives' links (BLAS, LAPACK): but the C library, the compiler's and
+# Python's own, which the image has or must not take.
+find "$out" -name '*.so' -exec env LD_LIBRARY_PATH=/opt/naoqi/lib ldd {} \; \
+  | awk '$3 ~ /^\// && $3 !~ /^\/opt\/naoqi\// {print $3}' | sort -u \
+  | xargs -r readlink -f | xargs -r dpkg -S 2>/dev/null | cut -d: -f1 | sort -u \
+  | grep -v -E '^(libc6|libgcc1|libstdc\+\+6|libpython2\.7.*|python2\.7.*)$' > "$out/libraries" || true
+cat "$out/libraries"

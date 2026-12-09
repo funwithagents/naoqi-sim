@@ -1,31 +1,27 @@
-# The Python packages of each robot's system, in each image
+# The Python packages robot packages import, in each image
 
 **Status:** In progress
 
-Implements [container.md](../specs/container/container.md) ("Robot software in the image"): the third-party Python packages each robot's system has (NAO 2.1, Pepper 2.5, NAO 6 2.8), which robot packages import, in each sim image at the robot's versions. It comes from running a real Pepper's applications on the 2.5 sim (packages kept locally, never committed): their services exited at their first import of a module the robot's system has (numpy, dateutil, `sqlite3`), and each version's robot image has more such packages than the suite's interpreter. The system's plumbing (dbus, gstreamer, systemd, ROS...) stays out.
+Implements [container.md](../specs/container/container.md) ("Robot software in the image"): the Python packages of a robot's system that robot packages import, in each sim image, so their services run. It comes from running a real Pepper's applications on the 2.5 sim (packages kept locally, never committed): their services exited at the first import of a module the robot's system has. Only what real robot packages import is added; a robot's other system packages are left out until one is found importing them.
 
 ## Scope
 
-- `docker/naoqi/robot-python-2.1.txt`, `robot-python-2.5.txt`, `robot-python-2.8.txt` — per version: each package, the robot's version and the one taken, SHA-256, URL, what to copy
-- `docker/naoqi/robot_python.sh` — lays them out in a build stage (wheels unpacked, source archives' module paths copied)
-- `docker/naoqi/robot_python_native.sh` — the C ones without a wheel, from the base's Ubuntu in the `native` stage, and the Ubuntu packages of the libraries they link that the suite lacks
-- `docker/naoqi/Dockerfile.naoqi-2.1`, `-2.5`, `-2.8` — the `robotpy` stage, the native step, the final copies and libraries
+- `docker/naoqi/robot_python.sh` — in the `native` stage: the Ubuntu packages installed, their modules copied out, Pillow's old top-level names written, the libraries they link that the suite lacks listed
+- `docker/naoqi/Dockerfile.naoqi-2.1`, `-2.5`, `-2.8` — the native step with each version's packages, the final copies and libraries
 - `tests-e2e/packages/naoqi_sim_test_service/lib/naoqi_sim_test_service.py` — `modules()` (numpy, dateutil, sqlite3 each used once) and `imports(names)`
-- `tests-e2e/test_robot_software_live.py` — on every version, a package's service imports the robot's modules and uses numpy, dateutil and sqlite3
+- `tests-e2e/test_robot_software_live.py` — on every version, a package's service imports them and uses numpy, dateutil and sqlite3
 - `specs/container/container.md`, `AGENTS.md`
 
 ## Steps
 
 1. Run real Pepper applications on the 2.5 sim, started as Life starts them, and read their package services' error logs: they exit at the first import of a module the robot's system has.
-2. List each pinned robot image's Python folders (its root filesystem, read with debugfs) and ask each sim image's interpreter which of their top-level modules it imports.
-3. Sort the missing ones: third-party packages a package may import (added), the system's plumbing and ROS (left out).
-4. The tables: PyPI's file for the robot's version (a wheel, `cp27mu` for C, or the source archive's module paths), the nearest version where PyPI has none (dnspython 1.9.4 → 1.11.0, netaddr 0.7.6 → 0.7.10, Pillow 3.1.1 → 3.3.0, the first with a wheel).
-5. The C ones without a wheel from Ubuntu: numpy, pycrypto, pycurl, OpenCV's module (on the suite's own OpenCV 2.4.9 on 2.1 and 2.5), `_sqlite3`; their libraries the suite lacks installed in the image.
-6. Sizes measured; OpenCV 3.4.3's wheel on 2.8 kept: the robot's version, at +67 MB.
-7. The live test on every version; the specs.
+2. List each pinned robot image's Python folders (its root filesystem, read with debugfs) and what each sim image's interpreter imports of them: many are missing.
+3. Scan the real robot packages at hand (about 250, for the three robots) for what they import of those: numpy, `sqlite3`, dateutil, Pillow through its old top-level names, OpenCV's `cv2`; nothing else but copies a package brings itself.
+4. Those, per version where robot packages use them, from the base's Ubuntu: numpy 1.8.2, dateutil 1.5, Pillow 2.3, OpenCV 2.4.8's module on the suite's own OpenCV 2.4.9 (Ubuntu 14.04: 2.1, 2.5); numpy 1.11, dateutil 2.4.2 with six, Pillow 3.1.2 (Ubuntu 16.04: 2.8; numpy there too, as on the other two robots, though the 2.8 packages at hand do not import it); `_sqlite3` everywhere. Only the libraries the suite lacks are installed.
+5. The live test on every version; the specs.
 
 ## Verification
 
-- Each image rebuilt and verified; the listing again: every added module imports in each image.
+- Each image rebuilt and verified.
 - `uv run pytest tests-e2e/test_robot_software_live.py` on 2.1, 2.5 and 2.8.
 - `uv run ruff check .`, `uv run ruff format .`, `uv run pyright`, `uv run pytest` (the project map's test included).

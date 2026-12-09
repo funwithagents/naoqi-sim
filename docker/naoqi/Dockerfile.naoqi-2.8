@@ -38,10 +38,10 @@ ARG SDK=naoqi-sdk-2.8.7.4-linux64.tar.gz
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ python-yaml \
  && rm -rf /var/lib/apt/lists/*
-# The C extensions of the robot's system that PyPI has no wheel for, from this base's Ubuntu, and the
-# libraries they link (specs/container/container.md, "Robot software in the image").
-COPY robot_python_native.sh /tmp/
-RUN sh /tmp/robot_python_native.sh libpython2.7-stdlib -- lib-dynload/_sqlite3 \
+# The Python packages of the robot's system that robot packages import, from this base's Ubuntu, and
+# the libraries they link (specs/container/container.md, "Robot software in the image").
+COPY robot_python.sh /tmp/
+RUN sh /tmp/robot_python.sh python-numpy python-dateutil python-six python-pil libpython2.7-stdlib -- numpy dateutil six.py PIL lib-dynload/_sqlite3 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=image-data ${SDK} /tmp/sdk.tar.gz
 RUN mkdir -p /tmp/sdk && tar -xzf /tmp/sdk.tar.gz -C /tmp/sdk --strip-components=1 --wildcards '*/include' \
@@ -60,14 +60,6 @@ RUN cd /tmp/native \
     done
 
 
-# The pure Python packages of the robot's system, and the C ones PyPI has as cp27mu wheels, at the
-# robot's versions, pinned by SHA-256 (robot-python-2.8.txt; specs/container/container.md, "Robot
-# software in the image").
-FROM alpine:3.20 AS robotpy
-RUN apk add --no-cache -q curl unzip
-COPY robot_python.sh robot-python-2.8.txt /tmp/
-RUN sh /tmp/robot_python.sh /tmp/robot-python-2.8.txt /tmp/site-packages
-
 FROM suite
 # The naoqi-sim version the NaoqiSim service reports (compose passes ${NAOQI_SIM_VERSION:-dev}).
 ARG NAOQI_SIM_VERSION=dev
@@ -82,10 +74,9 @@ COPY --from=native /tmp/native/*.so /opt/naoqi/lib/naoqi/
 # `yaml` folder of this base's python-yaml, into the suite interpreter's site-packages
 # (specs/container/container.md, "Robot software in the image").
 COPY --from=native /usr/lib/python2.7/dist-packages/yaml /opt/naoqi/lib/python2.7/site-packages/yaml
-# The Python packages of the robot's system, which its packages' services import (specs/container/
-# container.md, "Robot software in the image"): from PyPI (the robotpy stage) and this base's Ubuntu
-# (the native stage), into the suite interpreter, with the libraries Ubuntu's modules link.
-COPY --from=robotpy /tmp/site-packages/ /opt/naoqi/lib/python2.7/site-packages/
+# The Python packages of the robot's system its packages import (specs/container/container.md,
+# "Robot software in the image"): this base's Ubuntu's, from the native stage, into the suite
+# interpreter, with the libraries they link that the suite lacks.
 COPY --from=native /tmp/robot-python-native/site-packages/ /opt/naoqi/lib/python2.7/site-packages/
 COPY --from=native /tmp/robot-python-native/lib-dynload/ /opt/naoqi/lib/python2.7/lib-dynload/
 COPY --from=native /tmp/robot-python-native/libraries /tmp/robot-python-libraries

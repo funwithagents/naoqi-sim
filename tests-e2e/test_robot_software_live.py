@@ -66,17 +66,12 @@ def test_a_robot_packages_service_runs_with_the_robots_python(nao, robot_service
     assert nao.run_in_naoqi(FROM_THE_ROBOT) == ["/usr/bin/python2", "from the robot"]
 
 
-# The modules of the robot's system its packages may import, the sim's image has (container.md, "Robot
-# software in the image"): its third-party packages, not the system's plumbing (dbus, gstreamer, ROS...).
+# The modules of the robot's system that robot packages import, which the sim's image has (container.md,
+# "Robot software in the image").
 ROBOT_MODULES = {
-    "2.1": "requests chardet dns serial dateutil simplejson vobject xmpp netaddr setuptools "
-    "pkg_resources tornado tornadio2 lockfile numpy Crypto pycurl cv2 sqlite3 yaml",
-    "2.5": "requests chardet six setuptools pkg_resources dns serial sh vobject xmpp dateutil PIL "
-    "Image numpy Crypto pycurl cv2 sqlite3 yaml simplejson tornado tornadio2",
-    "2.8": "requests urllib3 idna certifi chardet six setuptools pkg_resources dateutil serial "
-    "simplejson tornado tornadio2 vobject enum ipaddress singledispatch backports_abc ply "
-    "pycparser socks pyasn1 asn1crypto ndg OpenSSL numpy cffi cryptography Crypto cv2 PIL Image "
-    "sqlite3 yaml",
+    "2.1": "numpy dateutil sqlite3 yaml",
+    "2.5": "numpy dateutil sqlite3 PIL Image ImageDraw cv2 yaml",
+    "2.8": "numpy dateutil sqlite3 PIL Image ImageDraw yaml",
 }
 
 
@@ -98,11 +93,10 @@ def test_a_robot_packages_service_has_its_robots_python_modules(nao, robot_servi
         if error
     }
     assert failed == {}
-    assert nao.run_in_naoqi(in_naoqi("service.modules()")) == {
-        "numpy": 6.0,
-        "dateutil": "2027-01-09T10:00:00",
-        "sqlite3": 42,
-    }
+    worked = nao.run_in_naoqi(in_naoqi("service.modules()"))
+    assert (worked["dateutil"], worked["sqlite3"]) == ("2027-01-09T10:00:00", 42)
+    if "numpy" in names:
+        assert worked["numpy"] == 6.0
 
 
 def test_2_8_the_host_reaches_a_service_registered_on_the_robots_port(
