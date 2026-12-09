@@ -470,6 +470,13 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
   - A page of 1707 × 1067 CSS pixels fills the 1280 × 800 screen, so a box from Playwright is scaled by 1280 / 1707 for a `sim.tablet` touch.
   - `switchFocus` to an application whose manifest does not support the robot's language raises "Cannot switchFocus to: <package>/.: permission violation(s): language", and nothing gets the focus.
 
+**A real Pepper's applications**, Dec 9, 2026: a Pepper's store applications and a curated set prepared for Pepper, installed on the 2.5 sim and started as Life starts them, with the robot awake:
+- **The tablet is not what fails.** Every application with pages showed them, through Choregraphe's Tablet boxes and its own code (`loadApplication`, `showWebview`, `showImage`, `playVideo`), with the parameters the application adds to the address. Pages connected over QiMessaging 1.0 and 2, read ALMemory and called services. No member of `ALTabletService` was missing or answered otherwise than an application expected.
+- **What fails is the robot around the tablet**, each in its own spec: package services that need a Python module a Pepper's system has ([container.md](../container/container.md), "Robot software in the image"), and services or devices the desktop suite lacks.
+- **A page's own mistakes show as on the robot**: a file its package lacks is a 404 from the robot's own nginx configuration, a package without `index.html` a 403.
+- **Screens that are Android applications** (a package carrying APKs it installs and launches on the tablet, with an HTML loading page only) show that page and stop there, as on a tablet with nothing installed: out of the sim's reach by design ("Options set aside").
+- **The robot's settings web page**, a store package of its own, is a web application over QiMessaging 1.0 for a desktop browser at the robot's address. Served by the sim's nginx under `/apps/`, it loads and connects, and stops at the services that hold the robot's name, version and network: `ALSystem` and `ALStore` (open question 10).
+
 ## Specs this changes when it is built
 
 - [autonomous-life.md](../container/autonomous-life.md): the robot's Life configuration on 2.5, and `ALTabletService` no longer failing.
@@ -510,7 +517,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
 7. **Unplugging the tablet while the sim runs** (`sim.tablet.unplug()` and back), as a real tablet drops and restarts. `enabled: false` covers the tablet unplugged from the start.
 8. **The tablet's network on the user's machine** (settled Dec 9, 2026: a clear error when another Docker network takes the addresses, no fallback; "The tablet's link").
 9. **A viewer elsewhere** (settled Dec 9, 2026: `tablet.share`, with a token per run; "The viewer").
-10. **The robot's settings page** (`/`, the robot image's `robotsgate`): taken from the robot image as the bridge is, once it is known what it needs of the head to work.
+10. **The robot's settings page** (`/`, the robot image's `robotsgate`): taken from the robot image as the bridge is, once it is known what it needs of the head to work. Its store package needs `ALSystem` and `ALStore` (Dec 9, 2026, "As measured"): it waits for those services, not for the web server.
 11. **The tablet's language**: after the language is changed in the robot's settings page, the tablet's locale (`persist.sys.locale` and `persist.sys.language` through `adb`) and the web view's `navigator.language` and `Accept-Language`. That says whether the sim's tablet should follow `setTabletLanguage` or the robot's language.
 12. **The idle screen in each state**:
     - filmed on a Pepper in each of Life's states (`disabled`, `solitary`, `interactive`, `safeguard`), during the stop gesture and sleep, and touched;
