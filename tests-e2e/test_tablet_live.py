@@ -313,7 +313,13 @@ def test_a_restarted_tablet_comes_back_with_its_sound(pepper):
     with it, and the robot connects to it (tablet.md, "The tablet's sound")."""
     subprocess.run(["docker", "restart", "naoqi-sim-tablet"], check=True, timeout=60)
     pepper.screen.wait_connected(60)
-    pepper.tablet = pepper.nao.service("ALTabletService")
+    nao = pepper.nao
+    wait_until(  # the robot serves ALTabletService again once connected to its tablet
+        lambda: "ALTabletService" in {s["name"] for s in nao.session.services()},
+        5,
+        "ALTabletService back",
+    )
+    pepper.tablet = nao.service("ALTabletService")
     stream, _ = tablet_sound(pepper, 15, time.monotonic())
     assert np.abs(np.frombuffer(stream.pcm, "<i2")).max() > 3000
     pepper.tablet.setVolume(10)
