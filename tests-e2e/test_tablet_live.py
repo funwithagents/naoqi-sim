@@ -99,7 +99,9 @@ class Pepper:
                 signal.disconnect(link)
             except RuntimeError:  # its service went with an unplugged tablet
                 pass
-        # back to the tablet's defaults: awake, lit, the idle screen
+        # back to the tablet's defaults: awake, lit, the idle screen (the service again: a test
+        # may have unplugged the tablet, and with it the object it had)
+        self.tablet = self.nao.service("ALTabletService")
         self.tablet.setBrightness(1.0)
         self.tablet.wakeUp()
 
@@ -145,7 +147,7 @@ def test_an_unplugged_tablet_takes_its_service_and_comes_back_fresh(pepper):
     try:
         pepper.screen.unplug()
         wait_until(lambda: not served(), 5, "ALTabletService gone")
-        assert nao.service("ALMemory").getData("NaoqiSim/Tablet") is False
+        assert not nao.service("ALMemory").getData("NaoqiSim/Tablet")
         assert pepper.screen.state()["plugged"] is False
         assert color(shot(pepper), 400, 640) == (0, 0, 0)  # the screen dark
     finally:
