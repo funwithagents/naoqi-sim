@@ -39,7 +39,8 @@ RUN apt-get update \
 # The Python packages of the robot's system that robot packages import, from this base's Ubuntu, and
 # the libraries they link (specs/container/container.md, "Robot software in the image").
 COPY robot_python.sh /tmp/
-RUN sh /tmp/robot_python.sh python-numpy python-dateutil libpython2.7-stdlib -- numpy dateutil lib-dynload/_sqlite3 \
+RUN sh /tmp/robot_python.sh python-numpy python-dateutil python-imaging python-opencv libpython2.7-stdlib \
+      -- numpy dateutil PIL cv2.so lib-dynload/_sqlite3 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=image-data ${SDK} /tmp/sdk.tar.gz
 RUN mkdir -p /tmp/sdk && tar -xzf /tmp/sdk.tar.gz -C /tmp/sdk --strip-components=1 --wildcards '*/include' \

@@ -69,9 +69,8 @@ def test_a_robot_packages_service_runs_with_the_robots_python(nao, robot_service
 # The modules of the robot's system that robot packages import, which the sim's image has (container.md,
 # "Robot software in the image").
 ROBOT_MODULES = {
-    "2.1": "numpy dateutil sqlite3 yaml",
-    "2.5": "numpy dateutil sqlite3 PIL Image ImageDraw cv2 yaml",
-    "2.8": "numpy dateutil sqlite3 PIL Image ImageDraw yaml",
+    version: "numpy dateutil sqlite3 PIL Image ImageDraw cv2 yaml"
+    for version in ("2.1", "2.5", "2.8")
 }
 
 

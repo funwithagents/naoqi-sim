@@ -6,7 +6,9 @@
 # /tmp/robot-python-native/libraries, for the final stage to install. Ubuntu's own interpreter stays in
 # this stage.
 #   robot_python.sh <ubuntu package>... -- <module path>...
-# A module path is a dist-packages entry (numpy, dateutil, PIL, cv2.so, six.py) or lib-dynload/<module>.
+# A module path is a dist-packages entry (numpy, dateutil, PIL, cv2.so, six.py), lib-dynload/<module>, or
+# a wheel where Ubuntu's version is too far from the robot's, as <url>#sha256=<hash> (downloaded, checked,
+# unpacked whole: it carries its own libraries; curl and unzip among the Ubuntu packages then).
 # With PIL come its old top-level names (`import Image`), as a robot's pil_compat gives them.
 set -eu
 packages=""
@@ -19,6 +21,13 @@ out=/tmp/robot-python-native
 mkdir -p "$out/site-packages" "$out/lib-dynload"
 for path in "$@"; do
   case "$path" in
+    https://*)
+      url=${path%%#sha256=*}
+      sha=${path##*#sha256=}
+      wheel=/tmp/${url##*/}
+      curl -fsSL -o "$wheel" "$url"
+      echo "$sha  $wheel" | sha256sum -c - >/dev/null
+      unzip -q -o "$wheel" -d "$out/site-packages" ;;
     lib-dynload/*)
       name=${path#lib-dynload/}
       cp /usr/lib/python2.7/lib-dynload/"$name".x86_64-linux-gnu.so "$out/lib-dynload/$name.so" ;;
