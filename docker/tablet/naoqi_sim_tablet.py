@@ -496,7 +496,13 @@ class Screencast:
             self._stopping = None
         if not self.on:
             self.on = True
-            await self._start()
+            try:
+                await self._start()
+            except BaseException:
+                # not started: the next watcher starts it, not a screencast thought on forever
+                self.on = False
+                self.watchers = max(0, self.watchers - 1)
+                raise
 
     async def unwatch(self) -> None:
         self.watchers = max(0, self.watchers - 1)
@@ -750,7 +756,9 @@ class Tablet:
 
     async def start_screencast(self) -> None:
         """Frames of the screen as it changes; and one of it now, should Chromium send none at
-        once: the screen may have changed while nobody watched."""
+        once: the screen may have changed while nobody watched. A viewer can come before the
+        browser is (one left open across a restart reconnects at once): it waits for it."""
+        await self.ready.wait()
         seq = self.frame_seq
         await self.cdp.send(
             "Page.startScreencast",
@@ -764,7 +772,8 @@ class Tablet:
             await self.new_frame(base64.b64decode(shot["data"]))
 
     async def stop_screencast(self) -> None:
-        await self.cdp.send("Page.stopScreencast")
+        if self.cdp is not None:
+            await self.cdp.send("Page.stopScreencast")
 
     async def touch(self, phase: str, x: float, y: float) -> None:
         kind = {"down": "touchStart", "move": "touchMove", "up": "touchEnd"}[phase]
@@ -985,11 +994,11 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     async def viewer_ws(request: Any) -> Any:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
-        tablet.viewers.add(ws)
         await tablet.screencast.watch()  # its first frame comes as it starts
-        if tablet.last_frame is not None:
-            await ws.send_bytes(tablet.last_frame)  # nothing may change for a while
+        tablet.viewers.add(ws)
         try:
+            if tablet.last_frame is not None:
+                await ws.send_bytes(tablet.last_frame)  # nothing may change for a while
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue

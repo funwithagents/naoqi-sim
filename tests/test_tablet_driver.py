@@ -473,6 +473,7 @@ def test_a_frame_is_given_once_newer_than_the_one_asked(monkeypatch):
         tablet = driver.Tablet()
         cdp = Cdp()
         tablet.cdp = cdp
+        tablet.ready.set()
         # the first asker starts the screencast and gets the screen as it is
         assert await tablet.picture(0, 640, 400, 0.05) == (1, b"shotshot")
         assert cdp.sent[:2] == ["Page.startScreencast", "Page.captureScreenshot"]
@@ -515,3 +516,59 @@ def test_the_screencast_runs_only_while_someone_watches():
         return list(calls)
 
     assert asyncio.run(go()) == ["start", "stop", "start"]
+
+
+def test_a_screencast_that_fails_to_start_is_started_by_the_next_watcher():
+    """A start that raises leaves the screencast off and its watcher gone: the next watcher
+    starts it, where a screencast left marked on would never be started and the screen stay
+    black for every viewer until the container restarts."""
+    calls: list[str] = []
+
+    async def start():
+        calls.append("start")
+        if len(calls) == 1:
+            raise RuntimeError("no browser yet")
+
+    async def stop():
+        calls.append("stop")
+
+    async def go():
+        cast = driver.Screencast(start, stop, linger_s=0.05)
+        with pytest.raises(RuntimeError):
+            await cast.watch()
+        assert (cast.on, cast.watchers) == (False, 0)
+        await cast.watch()
+        return (cast.on, cast.watchers, list(calls))
+
+    assert asyncio.run(go()) == (True, 1, ["start", "start"])
+
+
+def test_a_viewer_before_the_browser_waits_for_it():
+    """A viewer left open across a restart reconnects before Chromium is driven: its watch
+    waits for the tablet to be ready, then starts the screencast."""
+
+    class Cdp:
+        def __init__(self):
+            self.sent: list[str] = []
+
+        async def send(self, method, params=None):
+            self.sent.append(method)
+            if method == "Page.captureScreenshot":
+                return {"data": base64.b64encode(b"shot").decode()}
+            return {}
+
+    async def go():
+        tablet = driver.Tablet()
+        watching = asyncio.ensure_future(tablet.screencast.watch())
+        await asyncio.sleep(0.05)
+        assert not watching.done()  # no browser yet: it waits, it does not fail
+        cdp = Cdp()
+        tablet.cdp = cdp
+        tablet.ready.set()
+        await asyncio.wait_for(watching, 2.0)
+        return cdp.sent, tablet.last_frame
+
+    assert asyncio.run(go()) == (
+        ["Page.startScreencast", "Page.captureScreenshot"],
+        b"shot",
+    )
