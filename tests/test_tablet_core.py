@@ -428,6 +428,30 @@ def test_reset_brings_the_idle_screen_back_and_keeps_the_settings(tablet):
     assert tablet.snapshot()["view"] == "image"
 
 
+def test_a_reset_unloads_the_web_views_page_after_the_state(tablet, connected):
+    """Life's reset (resetTablet, and wakeUp with it) takes the page away, as on a Pepper; a
+    page loaded after it comes after on the link, so it stays. A hide keeps the page."""
+    tablet.call("showWebview", ["http://198.18.0.1/apps/my-app/"])
+    tablet.call("hideWebview", [])
+    time.sleep(0.2)
+    assert connected.of_type("unload") == []
+    tablet.call("resetTablet", [])
+    wait_until(lambda: len(connected.of_type("unload")) == 1)
+    kinds = [h["type"] for h in connected.received]
+    assert (
+        kinds[kinds.index("unload") - 1] == "state"
+    )  # the idle screen, then the page goes
+    tablet.call("loadUrl", ["http://198.18.0.1/apps/my-app/next.html"])
+    kinds = [h["type"] for h in connected.received]
+    assert kinds[kinds.index("unload") :].count("load") == 1
+    tablet.call("wakeUp", [])
+    wait_until(lambda: len(connected.of_type("unload")) == 2)
+    tablet.call("_enableResetTablet", [False])
+    tablet.call("resetTablet", [])
+    time.sleep(0.2)
+    assert len(connected.of_type("unload")) == 2
+
+
 def test_settings_refuse_what_the_robot_refuses(tablet):
     assert tablet.call("setBackgroundColor", ["red"]) is False
     assert tablet.call("setBrightness", [1.5]) is False

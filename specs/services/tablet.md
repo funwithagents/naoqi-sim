@@ -259,6 +259,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - The device's getters answer a fixed tablet: a model the app is built for (`LPT_200AR`), with a real one's values read on the robot (open question 2).
 - **The idle screen and the language.**
   - `_setOpenGLState` and `resetTablet` change the idle screen.
+  - **`resetTablet` takes the web view's page away**, as a Pepper's tablet does when Life resets it (`showBubblesView()` and `wakeUp()` reset it; "As measured"). The core sends the tablet the new state, then `unload`, and the tablet loads its blank page into the web view: the page it hid no longer runs `executeJS` nor answers through `ALTabletBinding`, and `showWebview()` without an address afterwards shows the blank page. A page loaded just before the reset is cut the same way, and one loaded after it stays: the link carries the head's messages in order and the tablet handles them one at a time. With `_enableResetTablet(False)` nothing is reset or unloaded. `hideWebview()` and `hide()` only hide the web view, which keeps its page, running (open question 1).
   - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does. It answers True; a real Pepper whose tablet was already in French answered False to `setTabletLanguage("fr")` (Dec 7, 2026), and with that one answer it is not known what it accepts.
   - `getAvailableKeyboards` answers a real Pepper's two Android input methods, by their ids (`jp.co.omronsoft.iwnnime.ml/.standardcommon.IWnnLanguageSwitcher` and `com.android.inputmethod.latin/.LatinIME`, Dec 7, 2026), and `setKeyboard` takes one of them.
 - **The core holds the tablet's side**, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
@@ -392,6 +393,8 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 - **The tablet's language** is kept and not applied to pages (open question 11).
 - **The tablet's sound comes from the robot's loudspeakers' place**, mixed with its voice, where on a Pepper it comes from the tablet's own, a little lower on its chest.
 - **The web view's device is imitated from outside the engine** ("The screen, a `tablet` container"): CSS media queries on `device-width` and `device-height` still see the browser's 1280×800, and the user agent is the current Chromium's on Linux, not the tablet's Android web view (open question 4). A page's viewport rules are Chromium's as the sim applies them, inferred, not measured on a tablet (open question 3).
+- **The web view's blank page** is `about:blank`, white, where a Pepper's is its own `none.html`, grey.
+- **Life's reset comes sooner after an activity is named.** On a Pepper, `showBubblesView()` came about 30 ms after `AutonomousLife/NextActivity` named an application started from the main dialog, and about 1.5 s after it when the application said a sentence first; on the sim it comes about 3 ms after, the sim's speech having nothing to wait for. A page an application loads right after `NextActivity` names it can be cut on a Pepper and stay on the sim.
 - **A drag a page pans** ends, for the head, where the pan began: Chromium cancels the pointer there, while Android reports the finger's moves and up whatever the page does with them.
 
 ### Options set aside
@@ -448,6 +451,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - **The screen**: dimmed by the brightness and in sleep, black when turned off, back on `wakeUp`.
   - **Life**:
     - its transitions through `_ALAutonomousTablet`;
+    - Life's reset taking the page away: the hidden page no longer answers `executeJS`, and `showWebview()` without an address shows the blank page; a page `hideWebview()` hid still answers;
     - a page an activity shows staying until its end, with the launcher activity Life starts for a person. Shown once the activity runs, not before its start (the race above);
     - a switch of activity with one focused (`switchFocus`): a page shown before it hidden, a page shown once that is done kept while the new activity runs. Not shown as soon as `NextActivity` names it: the rule comes a few milliseconds later, and a loaded runner can deliver it after the page.
   - **An application**: the Choregraphe application of `naoqi_sim_test_tablet`, start to end:
@@ -498,6 +502,7 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
   - `playVideo` of a 6 s H.264 and AAC clip, ending with `videoFinished`;
   - `hide`, then a touch on the idle screen as `onTouchDown` in the screen's pixels.
 - **Life and an activity**: with the robot's Life configuration, an activity's start leaves the page on screen, and the idle screen comes back when the activity ends and Life is `solitary` again. That holds whether Life started the activity for a person (the launcher activity) or a client did (`switchFocus`). `getCurrentLifeActivity` names the focused activity.
+  - Dec 7–8, 2026, on a real Pepper 2.5.10.7, **Life's reset takes the page away**: after it, the page it hid no longer answers as itself through `executeJS` and `ALTabletBinding`; a page loaded 0.05 s before the reset is cut, and the web view shows its blank page (`none.html`); one loaded after it stays; and `showWebview()` without an address shows the blank page, not the page before. An application can therefore ask its page whether it is still on screen. On the sim, before Dec 10, 2026, the hidden page stayed loaded and kept answering, so such an application took its page for shown: since then the reset unloads it ("`ALTabletService` and `_NaoqiSimTablet`").
   - Dec 7, 2026, against a real Pepper 2.5.10.7: that start is one with no activity focused. Started while another is focused (`switchFocus`), Life calls `showBubblesView()` about 3 ms after naming it in `NextActivity` on the sim (30 ms on the robot, after a half-second wait for the speech to reset that the sim's speech does not need): a page shown before the switch is hidden, one shown on `NextActivity` stays, on both.
   - `_ALAutonomousTablet` also logs "Error when displaying applications: Cannot find service 'ALRALManagerModule'", the Android launcher's, which the sim does not have. The idle screen comes back all the same.
 - **A drag**: Chromium takes a finger's drag as a pan and cancels the pointer, so the moves after it are lost. The shell's views allow no pan, so a drag on the idle screen, an image or a video reports every move and its up where the finger left. In a page, a cancelled pointer is reported as the finger's up, where it last was.
@@ -537,7 +542,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
    - the order of `onPageStarted`, `onPageFinished` and the call's return;
    - `onLoadPageError`'s codes;
    - the values of `version()` and `getWifiStatus()`, and brightness and volume at boot;
-   - what `hideWebview`, `hide` and `resetTablet` show.
+   - what `hideWebview`, `hide` and `resetTablet` show, and what they do to the web view's page: after Life's reset a Pepper's old page no longer answers ("As measured"), but whether it was unloaded to the blank page or only stopped, and whether the blank page answers `executeJS`, is not measured; the sim unloads it to its blank page, which does answer. `hideWebview` and `hide` keep the page, running, on the sim; a robot's is not recorded.
 2. **The whole object and its callers**:
    - `ALTabletService`'s members as a robot lists them (`qicli info --show-doc --hidden ALTabletService`), with the device getters' values;
    - which NAOqi modules call which members (`qicli trace` of `ALTabletService`, `_ALAutonomousTablet` and `ALRALManagerModule`, the 2.5 launcher's service), while Life changes state, an application starts and stops, the stop gesture runs, the robot sleeps and the tablet is touched;
