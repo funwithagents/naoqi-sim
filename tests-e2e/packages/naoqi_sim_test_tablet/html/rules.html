@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head>
+<!-- a viewport line from the address (?<line>, none without): the shell's rules, through the
+     line a script writes -->
+<script>
+if (location.search) {
+  document.write('<meta name="viewport" content="' +
+                 decodeURIComponent(location.search.slice(1)).replace(/"/g, '') + '">');
+}
+</script></head>
+<body style="margin:0"></body></html>
