@@ -715,6 +715,11 @@ class Tablet(object):
                                                "asleep", "screen_on")}
             self.state = dict(self.initial_state(), **keep)
         self._show()
+        # The web view loses its page, as a Pepper's does when Life resets the tablet: the old
+        # page no longer runs executeJS nor answers, a page loading then is cut, and
+        # showWebview() without an address shows the blank page (specs/services/tablet.md).
+        # After the state: a page the head loads next comes after it on the link, and stays.
+        self._send({"type": "unload"})
 
     def m_resetToDefaultValue(self):
         self.m_resetTablet()

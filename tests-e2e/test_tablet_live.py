@@ -542,6 +542,41 @@ def test_life_clears_the_tablet_as_on_a_pepper(pepper):
         life.setState(before)
 
 
+PROBE = "ALTabletBinding.raiseEvent('probe ' + window.location.href)"
+
+
+def test_lifes_reset_takes_the_page_away(pepper):
+    """When Life resets the tablet, the page it hid is gone, as on a Pepper: it no longer
+    answers `executeJS`, and `showWebview()` without an address shows the blank page. A page
+    hidden by `hideWebview()` is kept and still answers."""
+    life = pepper.nao.service("ALAutonomousLife")
+    before = life.getState()
+    try:
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.wait_fired("onPageFinished")
+        assert pepper.tablet.hideWebview() is True
+        pepper.screen.wait_for("idle", 5)
+        pepper.tablet.executeJS(PROBE)
+        assert pepper.wait_fired("onJSEvent") == ("probe " + PAGE,)  # hidden, not gone
+        assert pepper.tablet.showWebview(PAGE) is True
+        pepper.screen.wait_for("web", 5)
+        life.setState("solitary")  # Life's reset (showBubblesView, then resetTablet)
+        pepper.screen.wait_for("idle", 15)
+        pepper.signals.clear()
+        pepper.tablet.executeJS(PROBE)
+        time.sleep(1.0)
+        assert all(PAGE not in a[0] for a in pepper.fired("onJSEvent"))
+        assert pepper.tablet.showWebview() is True
+        pepper.screen.wait_for("web", 5)
+        with sync_playwright() as p:
+            frame = TabletClient.web_frame(
+                p.chromium.connect_over_cdp(pepper.screen.cdp_url)
+            )
+            assert frame.url == "about:blank"
+    finally:
+        life.setState(before)
+
+
 def test_a_page_an_activity_shows_stays_until_its_end(pepper, tmp_path):
     """The live tier's launcher activity (an interactive activity with a launcher's condition):
     a person walks up, Life goes interactive and starts it, showing no screen of its own ("Don't

@@ -44,6 +44,9 @@ CDP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_CDP_PORT", "9567"))
 CHROMIUM = os.environ.get("NAOQI_SIM_TABLET_CHROMIUM", "/usr/bin/chromium")
 SHELL_URL = f"http://127.0.0.1:{HTTP_PORT}/shell"
 WIDTH, HEIGHT = 1280, 800
+BLANK = (
+    "about:blank"  # the web view's page once the tablet is reset (a Pepper's none.html)
+)
 # the web view's 1707 x 1067 CSS pixels on the 1280 x 800 screen, for a page with no viewport line
 WEB_SCALE = 0.75
 LOAD_TIMEOUT_S = 4.5  # under the head's 5 s for an answer
@@ -579,6 +582,12 @@ class Tablet:
                 ok = await self.load(m["url"])
                 if "id" in m:
                     await self.reply(m, ok)
+            elif kind == "unload":
+                # the tablet reset: the web view's page goes, for the blank page; a page the
+                # head loads next comes after this on the link and stays
+                frame = self.webview()
+                if frame is not None:
+                    await frame.goto(BLANK)
             elif kind == "reload":
                 await self.load(self.state.get("url") or "about:blank")
             elif kind == "js":
