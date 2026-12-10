@@ -260,8 +260,11 @@ def test_silence_comes_in_chunks_at_the_nao_cadence(device):
     chunks = conn.pcm(FRONT)
     assert 10 <= len(chunks) <= 13  # 1365 samples at 16 kHz: one every 85 ms
     assert all(c.shape == (CHUNK[16000], 1) and not c.any() for _, _, c in chunks)
-    gaps = np.diff([t for t, _, _ in chunks])
-    assert np.all(gaps > 0.05)  # paced, never a burst
+    # paced on the clock, never a burst: no chunk before its time (a late one is followed by the
+    # next sooner, to keep time, as a loaded runner shows)
+    sent = np.array([t for t, _, _ in chunks])
+    due = sent[0] + np.arange(len(sent)) * CHUNK[16000] / 16000
+    assert np.all(sent > due - 0.02)
     assert session.memory.writes == [
         ("NaoqiSim/Audio/Source", "fake"),
         ("NaoqiSim/Audio/Channels", "duplicate"),
