@@ -767,6 +767,8 @@ class TabletSettings(_Loaders):
     open: bool = False  # open the viewer in the default browser once the robot is ready
     # the viewer on the network too, for another machine or a touch tablet, with a token
     share: bool = False
+    # the tablet's screen on the robot in the sim window; the window only (no headless viewer)
+    window: bool = True
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -789,6 +791,7 @@ class TabletSettings(_Loaders):
                 "port": _as_int,
                 "open": _as_bool,
                 "share": _as_bool,
+                "window": _as_bool,
             },
         )
 

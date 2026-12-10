@@ -93,7 +93,7 @@ From the 2.5.10.7 robot image (the one the sim's 2.5 image data pins) and the 2.
   The tablet's address gets the JavaScript SDK freely; any other client needs the robot's login for it.
 - **The screen** is 1280×800 and multi-touch.
   - The web view lays pages out on 1707×1067 CSS pixels, a scale of 1.34 (`getOnTouchScaleFactor`, and `setOnTouchWebviewScaleFactor`, whose description on a robot says "the viewport is 1707 × 1067").
-  - The documentation advises `<meta name="viewport" content="width=1280, user-scalable=no">` to pin the page's width to 1280.
+  - The documentation advises `<meta name="viewport" content="width=1280, user-scalable=no">` to pin the page's width to 1280. Pages made for the screen rely on it: a picture or a box of 1280×800 at its natural size fills the screen. The web view is a top-level mobile web view, so it applies the line.
 - **The idle screen.** With nothing shown, the tablet shows its animated "bubbles" (`resetTablet` "gets back to the bubble views"). `_setOpenGLState(int)` chooses their state, which the tablet app's theme names:
 
   | State | Name |
@@ -281,7 +281,7 @@ A Pepper's tablet provides `ALTabletService` itself, so when it drops (a cable, 
   - The file is taken from the robot image at fetch time (`/opt/aldebaran/etc/naoqi/autonomy.cfg`, SHA-256 `694b9ee95297ed7c6de659d8be0460a4d297c2a1629f85938b88c17075df8108`) and installed at `~/.config/naoqi/autonomy.cfg`, as 2.8 does with a NAO's ([autonomous-life.md](../container/autonomous-life.md), "2.8: a NAO's Life configuration").
   - Its other differences are harmless on the sim: the `ALMood` subscription is conditioned on a real head's processor, and `mood` is not loaded on 2.5.
 - **Its calls are logged** by the sim's `ALTabletService` (debug log), per mode and per transition. That record of what each Life transition does to the tablet is checked against a `qicli trace` on a Pepper (open question 2).
-- **Life is `disabled` at boot**, the 2.5 sim's default ([autonomous-life.md](../container/autonomous-life.md)). The module is then not enabled, and the idle screen stays as the tablet booted. With `setup.life_on` the module is enabled as on a robot. Once Life has gone `disabled` from another state, the module takes the idle screen to its `disabled` state (0), which a real Pepper 2.5.10.7 shows as a dot in the centre of a dark screen, now and then with pink bubbles (seen Dec 7, 2026); the sim draws that.
+- **Life is `disabled` at boot**, the 2.5 sim's default ([autonomous-life.md](../container/autonomous-life.md)). The module is then not enabled. With `setup.life_on` the module is enabled as on a robot. Once Life has gone `disabled` from another state, the module takes the idle screen to its `disabled` state (0), which a real Pepper 2.5.10.7 shows as a dot in the centre of a dark screen, now and then with pink bubbles (seen Dec 7, 2026); the sim draws that. Life that starts `disabled` never goes there, and the screen would keep the tablet's default look (blue bubbles) on a robot whose Life is off: so the 2.5 entrypoint, with a tablet and Life off at boot, sets that state itself (`ALTabletService._setOpenGLState(0)`, after the robot's state, logged `tablet: the idle screen in Life's disabled state`). The head keeps it until the tablet connects. What a real Pepper's tablet shows after a boot with Life off is not measured.
 - **With the tablet unplugged** (`enabled: false`), the module is not loaded, as its calls would fail.
 
 ### The screen, a `tablet` container
@@ -292,8 +292,8 @@ The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a c
   - The tablet's driver is one client of that port; a test's Playwright is another.
   - Site isolation is off (`--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process`). With it, the web view's frame (another origin than the tablet's page) runs in its own process, and a client that connects later does not see it. The tablet's 2015 engine had no site isolation.
 - **The screen is 1280×800**, with the tablet's layers in one page of ours:
-  - the idle screen, with one look per `_setOpenGLState` state, the screen off and asleep, and a reaction to a touch. Its bubbles drift and swell slowly, drawn 6 times a second on a timer: slow motion looks alive at a low rate, and each frame drawn costs (Dec 9, 2026, on Apple silicon: about 1.5% of a core per frame a second to paint and composite with no GPU, as much again for the screencast while one runs). A timer, not a frame loop, which kept Chromium's compositor ticking 60 times a second even with nothing drawn. Only a touch's ripple runs at the display's pace, for its 0.6 s. Each state its colour, brightness and pace, so a still frame tells it too: neutral grey-white, the excited states brighter, larger and faster. First drawn 15 times a second on a frame loop, which cost the container about 30% of a core with nobody watching;
-  - the web view, a frame laying pages out on 1707×1067 CSS pixels at a scale of 0.75;
+  - the idle screen, with one look per `_setOpenGLState` state, the screen off and asleep, and a reaction to a touch. Its bubbles drift (15 to 40 pixels a second at the default pace, each its own way) and swell (about 4 s), drawn 6 times a second on a timer: motion of a few pixels a picture looks alive at a low rate, where the first drift, 3 pixels a second at most, looked still, and each frame drawn costs (Dec 9, 2026, on Apple silicon: about 1.5% of a core per frame a second to paint and composite with no GPU, as much again for the screencast while one runs). A timer, not a frame loop, which kept Chromium's compositor ticking 60 times a second even with nothing drawn. Only a touch's ripple runs at the display's pace, for its 0.6 s. Each state its colour, brightness and pace, so a still frame tells it too: neutral grey-white, the excited states brighter, larger and faster. First drawn 15 times a second on a frame loop, which cost the container about 30% of a core with nobody watching;
+  - the web view, a frame laying pages out on 1707×1067 CSS pixels at a scale of 0.75, or on the width the page's viewport line asks. A browser never applies a viewport line inside a frame (nor, on the desktop, in a top-level page), so the frame applies it: the script the driver puts in every frame reads the page's `<meta name="viewport">` once it is parsed and again once the document is (`width=<n>`, else `device-width` or no line, 1707; `initial-scale` without a width, 1707 divided by it; clamped to 1 to 10000) and tells the shell (`postMessage`), which makes the frame that wide, its height the screen's 16:10 (800 for 1280), scaled to the screen's 1280. A page sees its new size with a `resize` event, after its first layout on the previous page's size: a script that measures the window before then reads that size. A touch in the page is reported in the screen's pixels from the page's own width (1280 over `innerWidth`);
   - the image, letterboxed on the background colour, with GIFs animated;
   - the video player;
   - the input dialog and the alert, over the rest.
@@ -350,17 +350,18 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 
 - **On the robot's chest, not beside it.** naoqi-viewer's Pepper has a display over its tablet's screen, kept with Aldebaran's meshes and laid at load on the tablet drawn (naoqi-viewer's `screen.md`, from its commit `8748114`). The window shows what the robot shows, in a demo or a recording, where a separate picture would only repeat the browser viewer, which stays the place to watch closely and touch the tablet.
 - **From the tablet's own frames.** naoqi-sim asks the tablet for its screen each time it changes (`/api/frame`, waiting up to a second for a frame newer than the last; the tablet sends none while its screen is still), at the window texture's 640 × 400, as raw RGB the tablet decodes from its screencast (straight at half size, libjpeg's own scaling: a third of a full decode's time), and sends it to the window (`NaoqiViewer.set_screen`). At most 6 pictures a second, whatever the tablet's own rate: every frame of the idle screen, and a page or a video at a rate the small picture in the window needs. Measured Dec 9, 2026, on Apple silicon, the tablet container in % of one core: the idle screen 12 with nobody watching, 19 with the window at 3 a second, 21 at 6; a page redrawn 30 times a second 32, 41 at 3 or 6, 54 at 10. Most of a watched tablet's cost is the screencast itself (Chromium encoding each frame, Playwright relaying it), paid at the page's rate whatever the window takes; the window's own share, the decode and the copy, is a few percent. naoqi-sim's forwarding stays under 1%. A still tablet sends none.
-- **The window only.** A headless viewer gets no picture, and the head cameras' renders show none: the robot's cameras never see its own chest.
+- **The window only, unless turned off.** `tablet.window: false` leaves the robot's tablet blank in the window ("On the host", below). A headless viewer gets no picture, and the head cameras' renders show none: the robot's cameras never see its own chest.
 - **Never from a real robot.** NAOqi offers no picture of a tablet's screen; only `adb shell screencap`, through the head, a few megabytes a picture on the tablet's slow processor, which would slow down the tablet the robot is using.
 
 ### On the host
 
-- **Config**: a `tablet` block, `{ "enabled": true, "port": 9565, "open": false, "share": false }`.
+- **Config**: a `tablet` block, `{ "enabled": true, "port": 9565, "open": false, "share": false, "window": true }`.
   - `enabled` defaults to true on a Pepper, whose tablet is part of the robot, and false elsewhere; true on a NAO is a `ConfigError`.
   - `enabled: false` on a Pepper is a Pepper whose tablet is unplugged: no `tablet` container, no `ALTabletService` and no `_ALAutonomousTablet`, as on a robot whose tablet is disconnected, the case every Tablet box handles. The head's web server still serves `/apps/`.
   - `port` is the viewer's.
   - `open` opens the viewer in the default browser once the robot is ready, as the controls' `open` does ([controls.md](../host/controls.md)). `naoqi-sim run --tablet` sets it.
   - `share` puts the viewer on the network with a token ("The viewer", above).
+  - `window` shows the tablet's screen on the robot in the sim window ("In the sim window", above). `false` keeps the window and the tablet without it, for a run that wants neither the picture nor its cost (the window watches the tablet, so its screencast runs as long as the window is open).
 - **`NaoqiSim`**:
   - Step 1 checks that the viewer's port and the web server's 9566 are free, along with the others.
   - `tablet_url` is the viewer's address (`None` without a tablet), with its token when it is shared. It is logged at start and printed by `naoqi-sim run`, and the controls page links to it.
@@ -426,6 +427,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - **Pages**:
     - a page from an installed package, with its loading signals and console, read and clicked with Playwright, `ALTabletBinding.raiseEvent` as `onJSEvent`, its `QiSession` through the robot's web server, and `executeJS`;
     - `loadUrl` then `showWebview()`, `reloadPage`, `hideWebview`;
+    - a page with the documentation's viewport line laid out on 1280×800, a box of that size filling the screen, and the same page without the line on 1707×1067, the box on three quarters of it;
     - a page that does not load (`onLoadPageError` with Android's code).
   - **Touches**:
     - a tap and a drag on the idle screen: down, moves and up, in the screen's pixels, the view named `OpenGLActivity`;
@@ -454,7 +456,7 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 
 **Network and page**:
 - The `198.18.0.0/24` network works with the gateway moved to `.254`.
-- A page in the web view sees `innerWidth` 1707 and `innerHeight` 1067.
+- A page in the web view sees `innerWidth` 1707 and `innerHeight` 1067 without a viewport line. Dec 10, 2026: with the documentation's `width=1280` it saw the same, the frame ignoring the line, and a page of 1280×800 showed at three quarters of the screen, white around it; since then the frame applies the line ("The screen, a `tablet` container"): 1280 and 800.
 - `ALTabletBinding` is defined before the page's scripts, and `raiseEvent` reaches the driver.
 
 **Video**: `canPlayType` says `probably` for H.264 with AAC, and a 720p MP4 plays, with `playing` and `ended` firing.
@@ -495,7 +497,7 @@ A spike, Dec 4, 2026, on Apple silicon (OrbStack), with Debian's Chromium 156 dr
 - **For a launcher**, measured with a menu page of our own, not kept:
   - `PackageManager.packages()` gives each package's `langToName`, its `supportedLanguages`, and its `behaviors`, each with its `path` (`.` for the package's root) and `nature`.
   - Life names an activity `<package>/<path>`. A bare uuid is refused with "Invalid format: No / in activity name".
-  - A page of 1707 × 1067 CSS pixels fills the 1280 × 800 screen, so a box from Playwright is scaled by 1280 / 1707 for a `sim.tablet` touch.
+  - A page of 1707 × 1067 CSS pixels fills the 1280 × 800 screen, so a box from Playwright is scaled by 1280 / 1707 for a `sim.tablet` touch; on a page whose viewport line asks `width=1280`, by 1.
   - `switchFocus` to an application whose manifest does not support the robot's language raises "Cannot switchFocus to: <package>/.: permission violation(s): language", and nothing gets the focus.
 
 **A real Pepper's applications**, Dec 9, 2026: a Pepper's store applications and a curated set prepared for Pepper, installed on the 2.5 sim and started as Life starts them, with the robot awake:
@@ -534,7 +536,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
    - what `_finishApk` is, since `_ALAutonomousTablet` calls it and the app does not declare it;
    - whether `ExtendedTabletService` is registered, before and after `_startExtendedTabletService`.
 3. **The page's geometry and binding**:
-   - the web view's `window.innerWidth` and `innerHeight`, `devicePixelRatio` and user agent, with and without the documentation's viewport line;
+   - the web view's `window.innerWidth` and `innerHeight`, `devicePixelRatio` and user agent, with and without the documentation's viewport line (the sim applies the line as a mobile web view does, `width=1280` giving 1280×800: to confirm on a robot, with `device-width`, `initial-scale` and a width other than 1280);
    - the coordinates `onTouchDown` gives on the web view, an image and the idle screen;
    - what `ALTabletBinding` holds besides `raiseEvent` (`Object.keys`), whether a page sees `Naoqi`, what `getToken` returns and what `closeWindow` does.
 4. **The tablet's user agent**: whether the tablet's Chromium should say it is the robot's browser, since some pages may test for it.
