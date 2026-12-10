@@ -121,7 +121,9 @@ On 2.1, `goToPosture("Sit")` from `Stand` sometimes ends with `naoqi-bin` aborti
 - On CI, in about one live-tier run in two, always in `test_the_robot_sits_down_over_its_side_and_gets_up` (after the module's 30 s of animated speech), while `test_motion_live`'s sit-down passed in the same runs.
 - On a desktop: that module, 1 run in 7; a loop of `Stand`, one animated sentence, `Sit`, 1 abort in 29 sit-downs; a loop of `Stand`, `Sit` without speech, 1 abort in about 50; 20 sit-downs after speech with the suite's own library loaded back, none, too few to clear or blame the trimmed library.
 
-Cause not found.
+Measured again on CI, Dec 7 to 10, 2026: 19 of 63 2.1 live-tier runs, the CI job passing in most of them since the test expects it (below). In the same runs `naoqi-bin` also died three times at boot, right after `core.naoqi: NAOqi is ready...` and before the entrypoint moved the robot (`double free or corruption (!prev)`, once a segmentation fault), in sims the tests boot themselves; the harness's own boots retry and would hide others. Whether it is the same corruption is not known. The one boot that failed in `goToPosture` (`Socket disconnected`) was a config booting the robot sitting: the default boot does not call `goToPosture` (it rests the robot).
+
+Cause not found. To find it, a 2.1 crash now leaves `naoqi-bin`'s backtrace in the container's log ([container.md](../container/container.md), "Entrypoint"), which the live tier shows.
 
 - **Workaround**: none from a client; the live tier brings the robot back after it ([testing.md](../testing/testing.md)), and its sit-down test expects the closed session on 2.1, not strictly, as an intermittent known issue.
 

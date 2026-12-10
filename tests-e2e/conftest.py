@@ -17,7 +17,7 @@
 # skips, so a failed boot shows as one failure with its cause.
 import asyncio
 import json
-import sys
+import logging
 import time
 import uuid
 from collections.abc import Iterator
@@ -38,6 +38,11 @@ from support import (
     require_docker,
     require_free_ports,
 )
+
+# What the harness does to the robot between tests (a boot retried, a robot brought back after
+# NAOqi died), as warnings: the live log shows them, whatever the test's outcome. Printed, they
+# went into pytest's capture of the test and were dropped with it when the test passed or xfailed.
+log = logging.getLogger("tests-e2e")
 
 from naoqi_sim import FakeAudioSource, MemorySink, NaoqiSim
 from naoqi_sim.audio_output import DevicePlayer
@@ -158,9 +163,11 @@ class Nao:
                 self.runner.run(self.sim.start())
             except BootError as e:
                 error = e
-                print(
-                    f"\nNAOqi {self.version.name} did not boot (attempt {attempt} of 2): {e}",
-                    file=sys.__stderr__,
+                log.warning(
+                    "NAOqi %s did not boot (attempt %d of 2): %s",
+                    self.version.name,
+                    attempt,
+                    e,
                 )
                 continue  # a failed start has already torn itself down
             self._session = connect(self.sim.url)
@@ -264,10 +271,11 @@ def _the_robot_runs(request):
     if nao.gone:
         # The test that was running when NAOqi died has failed with it; bring the robot back,
         # so the tests after it do not fail on a dead session too, and show why it died.
-        print(
-            f"\nNAOqi {nao.version.name} went away during {nao.last_test}, its last lines:\n"
-            f"{nao.container.last_lines(40)}\nbringing the robot back",
-            file=sys.__stderr__,
+        log.warning(
+            "NAOqi %s went away during %s, its last lines:\n%s\nbringing the robot back",
+            nao.version.name,
+            nao.last_test,
+            nao.container.last_lines(80),
         )
         nao.stop()
     if nao.boot_error is None and not nao.running:
