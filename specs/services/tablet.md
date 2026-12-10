@@ -332,7 +332,7 @@ A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page
 
 - **A page the tablet serves**, published on the host as `127.0.0.1:<tablet.port>` (9565 by default).
   - It shows the tablet's screen in a bezel, scaled to the window, from Chromium's screencast: a JPEG frame each time the screen changes.
-  - The screencast runs only while someone uses its frames, a viewer or the sim window: each of its frames is captured and encoded, watched or not. It starts with the first watcher, with a picture of the screen at once (it may have changed while nobody watched), and stops 5 s after the last one leaves, so a viewer that reloads or the window between two requests does not restart it.
+  - The screencast runs only while someone uses its frames, a viewer or the sim window: each of its frames is captured and encoded, watched or not. It starts with the first watcher, with a picture of the screen at once (it may have changed while nobody watched), and stops 5 s after the last one leaves, so a viewer that reloads or the window between two requests does not restart it. A watcher that comes before the browser is driven (a viewer page left open across a restart reconnects at once) waits for it; a start that fails leaves the screencast off, for the next watcher to start, never marked on with no frames coming.
   - The tablet keeps the last frame for a viewer that connects while nothing changes.
   - The mouse, touches and keys are sent back.
   - It is fine for pages, images and dialogs; a video is less smooth than in a desktop player.
