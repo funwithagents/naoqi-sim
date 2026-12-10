@@ -10,6 +10,7 @@ import json
 import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -116,6 +117,26 @@ class TabletClient:
         body, headers = self._request("/api/screenshot")
         width, height = int(headers["X-Width"]), int(headers["X-Height"])
         return np.frombuffer(body, dtype=np.uint8).reshape(height, width, 3)
+
+    def frame(
+        self, after: int = 0, width: int = 640, height: int = 400, wait: float = 2.0
+    ) -> tuple[int, np.ndarray] | None:
+        """The screen's newest frame once it is newer than frame `after`, waiting up to `wait`
+        seconds: its number and an RGB array, `height` x `width` x 3; None when the screen did
+        not change. The screen sends a frame each time it changes, none while it is still."""
+        query = urllib.parse.urlencode(
+            {"after": after, "width": width, "height": height, "wait": wait}
+        )
+        timeout, self.timeout = self.timeout, max(self.timeout, wait + 5)
+        try:
+            body, headers = self._request("/api/frame?" + query)
+        finally:
+            self.timeout = timeout
+        if not body:
+            return None
+        seq = int(headers["X-Seq"])
+        shape = (int(headers["X-Height"]), int(headers["X-Width"]), 3)
+        return seq, np.frombuffer(body, dtype=np.uint8).reshape(shape)
 
     # --- touching it --------------------------------------------------------------------
 

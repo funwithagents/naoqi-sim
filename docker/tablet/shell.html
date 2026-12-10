@@ -57,46 +57,63 @@
   let imageUrl = '', videoUrl = '';
 
   // --- the idle screen: bubbles of our own, one look per _setOpenGLState state ---------------------
+  // A slow drift and a gentle swell, drawn IDLE_FPS times a second only: slow motion reads as alive
+  // at a low frame rate, and every frame drawn is one the screencast encodes for the viewers and the
+  // sim window. Each state its colour, brightness and pace, so a still frame tells it too.
+  const IDLE_FPS = 6;
   const looks = {
-    '-1': {hue: 205, speed: 1.0, alpha: 0.75},  // qidefault
-    '0': {hue: 210, speed: 0.25, alpha: 0.25},  // disabled
-    '1': {hue: 230, speed: 0.15, alpha: 0.2},   // asleep
-    '2': {hue: 120, speed: 1.6, alpha: 0.85},   // stopApp: green
-    '101': {hue: 0, speed: 1.8, alpha: 0.8}, '102': {hue: 20, speed: 1.0, alpha: 0.7},
-    '103': {hue: 205, speed: 0.8, alpha: 0.7}, '104': {hue: 50, speed: 1.0, alpha: 0.75},
-    '105': {hue: 45, speed: 1.8, alpha: 0.85},
-    '106': {hue: 190, speed: 0.6, alpha: 0.6},  // boot
+    '-1': {hue: 205, sat: 70, alpha: 0.75, speed: 1.0, size: 1.0},   // qidefault
+    '0': {hue: 210, sat: 70, alpha: 0.25, speed: 0.3, size: 1.0},    // disabled (a dot, below)
+    '1': {hue: 230, sat: 60, alpha: 0.2, speed: 0.15, size: 1.0},    // asleep
+    '2': {hue: 120, sat: 70, alpha: 0.85, speed: 1.6, size: 1.0},    // stopApp: green
+    '101': {hue: 0, sat: 80, alpha: 0.95, speed: 2.0, size: 1.25},   // negative-excited
+    '102': {hue: 20, sat: 65, alpha: 0.65, speed: 0.8, size: 1.0},   // negative
+    '103': {hue: 0, sat: 0, alpha: 0.6, speed: 0.8, size: 1.0},      // neutral: grey-white
+    '104': {hue: 50, sat: 65, alpha: 0.65, speed: 0.8, size: 1.0},   // positive
+    '105': {hue: 45, sat: 85, alpha: 0.95, speed: 2.0, size: 1.25},  // positive-excited
+    '106': {hue: 190, sat: 70, alpha: 0.6, speed: 0.6, size: 1.0},   // boot
   };
   const g = $('idle').getContext('2d');
   const bubbles = Array.from({length: 24}, (_, i) => ({
     x: Math.random() * 1280, y: Math.random() * 800, r: 30 + Math.random() * 90,
-    vx: (Math.random() - 0.5) * 0.6, vy: (Math.random() - 0.5) * 0.6, phase: i,
+    vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, phase: i,  // pixels a second
   }));
   let ripples = [];
-  let lastDraw = 0;
+  let last = 0;
+  function bubble(x, y, r, look, alpha) {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `hsla(${look.hue}, ${look.sat}%, 65%, ${alpha})`);
+    grad.addColorStop(1, `hsla(${look.hue}, ${look.sat}%, 35%, 0)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill();
+  }
+  // A timer at IDLE_FPS, not requestAnimationFrame: a frame loop would keep Chromium's compositor
+  // ticking 60 times a second even when nothing is drawn. Only a touch's ripple runs at the display's
+  // pace, for its 0.6 s.
+  let rippling = false;
+  function ripple(t) {
+    drawIdle(t);
+    rippling = ripples.length > 0;
+    if (rippling) requestAnimationFrame(ripple);
+  }
   function drawIdle(t) {
-    requestAnimationFrame(drawIdle);
     if (state.view !== 'idle' || !state.screen_on) return;
-    if (t - lastDraw < 66) return;  // ~15 fps: enough for an idle screen, cheap to stream
-    lastDraw = t;
+    ripples = ripples.filter((r) => t - r.t < 600);
+    const dt = Math.min(1, (t - last) / 1000);
+    last = t;
     const look = looks[String(state.gl_state)] || looks['-1'];
     g.fillStyle = '#05070b';
     g.fillRect(0, 0, 1280, 800);
-    if (state.gl_state === 0) { drawDisabled(t); drawRipples(t); return; }
-    for (const b of bubbles) {
-      b.x = (b.x + b.vx * look.speed + 1280) % 1280;
-      b.y = (b.y + b.vy * look.speed + 800) % 800;
-      const pulse = 0.85 + 0.15 * Math.sin(t / 900 * look.speed + b.phase);
-      const grad = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * pulse);
-      grad.addColorStop(0, `hsla(${look.hue}, 70%, 65%, ${look.alpha})`);
-      grad.addColorStop(1, `hsla(${look.hue}, 70%, 35%, 0)`);
-      g.fillStyle = grad;
-      g.beginPath(); g.arc(b.x, b.y, b.r * pulse, 0, 2 * Math.PI); g.fill();
+    if (state.gl_state === 0) {
+      drawDisabled(t);
+    } else {
+      for (const b of bubbles) {
+        b.x = (b.x + b.vx * look.speed * dt + 1280) % 1280;
+        b.y = (b.y + b.vy * look.speed * dt + 800) % 800;
+        const swell = 0.9 + 0.1 * Math.sin(t / 2500 * look.speed + b.phase);
+        bubble(b.x, b.y, b.r * look.size * swell, look, look.alpha);
+      }
     }
-    drawRipples(t);
-  }
-  function drawRipples(t) {
-    ripples = ripples.filter((r) => t - r.t < 600);
     for (const r of ripples) {
       const k = (t - r.t) / 600;
       g.strokeStyle = `rgba(255, 255, 255, ${1 - k})`;
@@ -106,26 +123,25 @@
   }
   // Life disabled, as a real Pepper shows it: a dot in the centre and, now and then, pink bubbles
   // that rise from it and fade (every 12 s, for 4 s)
+  const pink = {hue: 330, sat: 75};
   function drawDisabled(t) {
     const burst = (t % 12000) / 4000;  // 0 to 1 during the burst, above 1 between bursts
     if (burst < 1) {
       for (const b of bubbles.slice(0, 8)) {
         const a = b.phase / 8 * 2 * Math.PI;
         const d = 40 + 180 * burst;
-        const x = 640 + Math.cos(a) * d, y = 400 + Math.sin(a) * d;
-        const r = (b.r / 3) * (0.5 + burst);
-        const grad = g.createRadialGradient(x, y, 0, x, y, r);
-        grad.addColorStop(0, `hsla(330, 75%, 70%, ${0.8 * (1 - burst * burst)})`);
-        grad.addColorStop(1, 'hsla(330, 75%, 40%, 0)');
-        g.fillStyle = grad;
-        g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill();
+        bubble(640 + Math.cos(a) * d, 400 + Math.sin(a) * d, (b.r / 3) * (0.5 + burst), pink,
+               0.8 * (1 - burst * burst));
       }
     }
     g.fillStyle = 'rgba(235, 240, 255, 0.9)';
     g.beginPath(); g.arc(640, 400, 9, 0, 2 * Math.PI); g.fill();
   }
-  requestAnimationFrame(drawIdle);
-  $('idle').addEventListener('pointerdown', (e) => ripples.push({x: e.clientX, y: e.clientY, t: performance.now()}));
+  setInterval(() => { if (!rippling) drawIdle(performance.now()); }, 1000 / IDLE_FPS);
+  $('idle').addEventListener('pointerdown', (e) => {
+    ripples.push({x: e.clientX, y: e.clientY, t: performance.now()});
+    if (!rippling) { rippling = true; requestAnimationFrame(ripple); }
+  });
 
   // --- the layers -------------------------------------------------------------------------------
   function show(id, on) { $(id).style.display = on ? 'block' : 'none'; }

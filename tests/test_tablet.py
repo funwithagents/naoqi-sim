@@ -28,12 +28,28 @@ class FakeTablet:
         fake = self
 
         self.tokens: list[str | None] = []
+        self.frame_seq = 0
+        self.frame_queries: list[str] = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 fake.tokens.append(self.headers.get("X-Naoqi-Sim-Token"))
                 if self.path == "/api/state":
                     self.reply(json.dumps(fake.state).encode(), {})
+                elif self.path.startswith("/api/frame"):
+                    fake.frame_queries.append(self.path)
+                    if fake.frame_seq == 0:
+                        self.send_response(204)
+                        self.end_headers()
+                    else:
+                        self.reply(
+                            fake.pixels[::2, ::2].tobytes(),
+                            {
+                                "X-Seq": str(fake.frame_seq),
+                                "X-Width": "640",
+                                "X-Height": "400",
+                            },
+                        )
                 elif self.path == "/api/screenshot":
                     self.reply(
                         fake.pixels.tobytes(), {"X-Width": "1280", "X-Height": "800"}
@@ -176,3 +192,15 @@ def test_its_cable_pulled_and_put_back(fake):
         ("/api/plug", {"plugged": True}),
     ]
     assert tablet.state()["plugged"] is True
+
+
+def test_the_screens_frames_each_once_newer(fake):
+    """`frame(after)`: the screen's newest frame, its number, at the size asked; None while
+    the screen has not changed."""
+    tablet = TabletClient(fake.port)
+    assert tablet.frame(0, 640, 400, wait=0.1) is None
+    fake.frame_seq = 7
+    seq, picture = tablet.frame(3, 640, 400, wait=0.1) or (0, None)
+    assert seq == 7 and picture is not None and picture.shape == (400, 640, 3)
+    assert picture[60, 160].tolist() == [255, 0, 0]  # the red square, at half size
+    assert "after=3" in fake.frame_queries[-1] and "width=640" in fake.frame_queries[-1]

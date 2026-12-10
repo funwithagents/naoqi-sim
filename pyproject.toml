@@ -68,7 +68,7 @@ explicit = true  # only the packages pinned to it below come from it
 [tool.uv.sources]
 qi = { index = "libqi" }
 # naoqi-viewer is not on PyPI yet (specs/project.md, open question 1): its repository, pinned.
-naoqi-viewer = { git = "https://github.com/funwithagents/naoqi-viewer", rev = "afd3a8f6202b44e7329e21c4cc0190d95ef00287" }
+naoqi-viewer = { git = "https://github.com/funwithagents/naoqi-viewer", rev = "8748114c7137feec2cce8557d0699023fcd9c12f" }
 
 [tool.ruff]
 target-version = "py312"  # keep in sync with requires-python

@@ -47,7 +47,13 @@ from naoqi_sim.stack import (
 from naoqi_sim.tablet import TabletClient, network_address
 from naoqi_sim.touch_input import Touch, TouchInput, WindowTouch
 from naoqi_sim.video_input import FrameSource, RenderSource, VideoInput
-from naoqi_sim.viewer import SimProps, SimWorld, needs_viewer, viewer_config
+from naoqi_sim.viewer import (
+    SimProps,
+    SimWorld,
+    TabletInWindow,
+    needs_viewer,
+    viewer_config,
+)
 from naoqi_sim.webcam import Webcam, check_webcam
 
 log = logging.getLogger(__name__)
@@ -279,6 +285,8 @@ class NaoqiSim:
                 world = None
                 if world_config is not None:
                     world = await self._step(abort, self._start_world, world_config)
+                    if self._tablet is not None and not self._config.viewer.headless:
+                        await self._step(abort, self._start_tablet_in_window, world)
                 if any(s != "none" for s in self._config.video_input.sources.values()):
                     await self._step(abort, self._start_video_input, world)
                 if self._config.audio_input.source != "none":
@@ -438,6 +446,13 @@ class NaoqiSim:
             )
         if settings.open:
             webbrowser.open(tablet.url)
+
+    def _start_tablet_in_window(self, world: SimWorld) -> None:
+        """The tablet's screen on the robot in the window (tablet.md, "In the sim window")."""
+        assert self._tablet is not None
+        screen = TabletInWindow(self._tablet, world)
+        self._undo.append(("tablet in the window", screen.stop))
+        screen.start()
 
     def _forget_tablet(self) -> None:
         self._tablet = None  # the container stops with the others

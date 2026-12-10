@@ -7,6 +7,7 @@ it. Closing the window stops the viewer only: the robot keeps running, and this 
 import logging
 import math
 import threading
+import time
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
@@ -209,6 +210,16 @@ class SimWorld:
         except ViewerClosed:
             raise WorldClosed("the viewer is closed") from None
 
+    def set_screen(self, image: Any) -> bool:
+        """A picture on the robot's tablet in the window (a Pepper's; naoqi-viewer's screen.md):
+        whether it is shown. Raises `WorldClosed` once the viewer is gone."""
+        from naoqi_viewer import ViewerClosed
+
+        try:
+            return self._viewer.set_screen(image)
+        except ViewerClosed:
+            raise WorldClosed("the viewer is closed") from None
+
     def _robot_position(self) -> Sequence[float]:
         from naoqi_sim import stack
 
@@ -226,3 +237,49 @@ class SimWorld:
         self._viewer.close()
         if self._watcher is not None:
             self._watcher.join(timeout=5)
+
+
+class TabletInWindow:
+    """A Pepper's tablet on the robot in the sim window (tablet.md, "In the sim window"): the
+    tablet's screen, each time it changes, sent to the window, at most `max_fps` a second and
+    at the window's texture size. Stops when the window closes, or at `stop()`."""
+
+    WIDTH, HEIGHT = 640, 400  # the window's texture: half the tablet's 1280 x 800
+
+    def __init__(self, tablet: Any, world: Any, max_fps: float = 6.0):
+        self._tablet = tablet
+        self._world = world
+        self._period = 1.0 / max_fps
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._run, name="naoqi-sim-tablet-in-window", daemon=True
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+    def _run(self) -> None:
+        from naoqi_sim.tablet import TabletError
+
+        seq = 0
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                got = self._tablet.frame(seq, self.WIDTH, self.HEIGHT, wait=1.0)
+            except TabletError:
+                self._stop.wait(1.0)  # the tablet restarting: again in a second
+                continue
+            if got is None:
+                continue
+            seq, picture = got
+            try:
+                shown = self._world.set_screen(picture)
+            except WorldClosed:
+                return
+            if not shown:
+                return  # no screen in this window (naoqi-viewer draws none): nothing to send
+            self._stop.wait(max(0.0, self._period - (time.monotonic() - started)))
