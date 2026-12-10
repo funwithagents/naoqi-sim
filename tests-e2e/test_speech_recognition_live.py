@@ -222,10 +222,34 @@ def listening_again(items: list) -> bool:
     return False in active and True in active[active.index(False) :]
 
 
-def check_listen_on(nao, statuses: list) -> None:
+def statuses(items: list) -> list:
+    return [v for _, k, v in items if k == STATUS]
+
+
+def wait_listen_on(events: Events, mark: int, after: str | None = None) -> None:
     """ListenOn marks each start of listening, on every version: the 2.8 dialog says
-    "Listening" on it, and a NAO 6's feedback bips on that."""
-    assert "ListenOn" in statuses, (nao.version.name, statuses)
+    "Listening" on it, and a NAO 6's feedback bips on that. Since `mark` (after the first
+    `after` status, if given), waited for: the module raises its events on another key than the
+    one a test waited for, and a qi subscriber can get them later on a loaded runner."""
+
+    def seen(items: list) -> bool:
+        values = statuses(items)
+        if after is not None:
+            if after not in values:
+                return False
+            values = values[values.index(after) :]
+        return "ListenOn" in values
+
+    events.wait(mark, seen, what="ListenOn")
+
+
+def wait_stopped(events: Events, mark: int) -> None:
+    """Listening stopped since `mark`: Stop and ListenOff, waited for (as `wait_listen_on`)."""
+    events.wait(
+        mark,
+        lambda items: {"Stop", "ListenOff"} <= set(statuses(items)),
+        what="Stop and ListenOff",
+    )
 
 
 def in_order(values: list, expected: list) -> bool:
@@ -246,10 +270,10 @@ def test_a_spoken_phrase_is_recognised_with_a_naos_events(nao, asr, events, sent
         assert phrase == "what time is it" and 0.0 < confidence <= 1.0
         [grammar] = [v for v in events.since(mark, "WordRecognizedAndGrammar") if v[0]]
         assert grammar == ["what time is it", confidence, "modifiable_grammar"]
-        statuses = events.since(mark, STATUS)
-        assert in_order(statuses, ["SpeechDetected", "ListenOff"])
-        assert "EndOfProcess" in statuses[statuses.index("ListenOff") :]
-        check_listen_on(nao, statuses[statuses.index("ListenOff") :])
+        wait_listen_on(events, mark, after="ListenOff")
+        said = events.since(mark, STATUS)
+        assert in_order(said, ["SpeechDetected", "ListenOff"])
+        assert "EndOfProcess" in said[said.index("ListenOff") :]
         assert in_order(events.since(mark, "SpeechDetected"), [1, 0])
         assert (
             nao.service("ALMemory").getData("LastWordRecognized")[0]
@@ -314,7 +338,7 @@ def test_pause_stops_the_listening_and_its_end_resumes_it(nao, asr, events, sent
     with listening(asr, ["hello robot"]):
         mark = events.mark()
         asr.pause(True)
-        assert {"Stop", "ListenOff"} <= set(events.since(mark, STATUS))
+        wait_stopped(events, mark)
         assert nao.service("ALMemory").getData(STATUS) == "ListenOff"
         say_to_the_robot(nao, sentences, "hello robot")
         time.sleep(1.0)
@@ -322,7 +346,7 @@ def test_pause_stops_the_listening_and_its_end_resumes_it(nao, asr, events, sent
         mark = events.mark()
         asr.pause(False)
         events.wait(mark, lambda items: (ACTIVE, True) in [(k, v) for _, k, v in items])
-        check_listen_on(nao, events.since(mark, STATUS))
+        wait_listen_on(events, mark)
         say_to_the_robot(nao, sentences, "hello robot")
         events.wait_word(mark)
 
@@ -336,10 +360,19 @@ def test_unsubscribe_resets_the_words_unless_the_dialog_still_listens(nao, asr, 
     asr.unsubscribe(SUBSCRIBER)
     if not others:
         # nobody else listens: listening stops, the words are reset, the module stops running
-        assert ["", -3.0] in events.since(mark, "WordRecognized")
-        assert {"Stop", "ListenOff"} <= set(events.since(mark, STATUS))
+        wait_stopped(events, mark)
+        events.wait(
+            mark,
+            lambda items: (
+                ("WordRecognized", ["", -3.0]) in [(k, v) for _, k, v in items]
+                and [v for _, k, v in items if k == "ALSpeechRecognition/IsRunning"][
+                    -1:
+                ]
+                == [False]
+            ),
+            what="the words reset and the module stopped",
+        )
         assert nao.service("ALMemory").getData(STATUS) == "ListenOff"
-        assert events.since(mark, "ALSpeechRecognition/IsRunning")[-1] is False
     else:
         # 2.8's dialog subscribes the module from boot, as ALDialogWordRecognized (until a
         # dialog's stop unsubscribes it): it goes on listening
@@ -437,7 +470,7 @@ def test_a_hand_loaded_dialog_topic_answers_a_spoken_sentence(
                 lambda items: (ACTIVE, True) in [(k, v) for _, k, v in items],
                 what="listening again",
             )
-            check_listen_on(nao, events.since(answered, STATUS))
+            wait_listen_on(events, answered)
             assert [p for p, _ in events.words(mark)] == ["hello robot"]
             # NAOqi's log tells the listening and the result, with its confidence and the
             # dialog's threshold, as a NAO's own log does

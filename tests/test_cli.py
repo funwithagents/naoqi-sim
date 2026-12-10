@@ -35,6 +35,8 @@ class StandIn:
     """Stands in for `NaoqiSim`: records its lifecycle, starts in `start_s`."""
 
     made: ClassVar[list["StandIn"]] = []
+    # set once `run` asks the status, the robot started
+    running: ClassVar[threading.Event] = threading.Event()
     start_s = 0.0
     start_error: Exception | None = None
 
@@ -59,6 +61,7 @@ class StandIn:
             self.events.append("stop")
 
     async def status(self):
+        StandIn.running.set()
         return STATUS
 
     @property
@@ -89,6 +92,18 @@ def send_sigint_after(seconds: float) -> None:
     threading.Timer(seconds, signal.raise_signal, (signal.SIGINT,)).start()
 
 
+def send_once_running(sig: int = signal.SIGINT) -> None:
+    """Ctrl-C (or `sig`) once `run` has started the robot, however long a loaded runner takes to
+    get there: a fixed delay sent it during the start on a macOS runner, which cancels it."""
+    StandIn.running.clear()
+
+    def send() -> None:
+        if StandIn.running.wait(30.0):
+            signal.raise_signal(sig)
+
+    threading.Thread(target=send, daemon=True).start()
+
+
 @pytest.fixture(params=["loop signals", "no loop signals"])
 def signals(request, monkeypatch):
     """`run` both ways it hears Ctrl-C: through the event loop (Linux, macOS) and, where the loop
@@ -105,11 +120,11 @@ def signals(request, monkeypatch):
 
 
 def test_run_says_where_a_peppers_tablet_is(stand_in, signals, capsys):
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--naoqi", "2.5"]) == 0
     out = capsys.readouterr().out
     assert "NAOqi 2.5 (sim): tablet at http://127.0.0.1:9565/" in out
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--naoqi", "2.5", "--no-tablet"]) == 0
     assert "tablet at" not in capsys.readouterr().out
 
@@ -119,7 +134,7 @@ def test_run_starts_until_ctrl_c_then_stops(signals, stand_in, tmp_path, capsys)
     path.write_text(
         json.dumps({"naoqi": {"version": "2.8"}, "viewer": {"headless": True}})
     )
-    send_sigint_after(0.3)
+    send_once_running()
 
     assert cli.main(["run", "--config", str(path)]) == 0
 
@@ -137,7 +152,7 @@ def test_run_says_where_the_controls_are(signals, stand_in, tmp_path, capsys):
     path.write_text(
         json.dumps({"naoqi": {"version": "2.1"}, "controls": {"enabled": True}})
     )
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--config", str(path)]) == 0
     out = capsys.readouterr().out
     assert "NAOqi 2.1 (sim): controls at http://127.0.0.1:9564/" in out
@@ -184,14 +199,14 @@ OPTIONS = [
 
 @pytest.mark.parametrize(("options", "config"), OPTIONS)
 def test_run_runs_the_robot_its_options_describe(stand_in, options, config):
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", *options]) == 0
     assert stand_in.made[0].config == config
 
 
 def test_the_default_robot_needs_no_extra(stand_in):
     # no window and no camera rendered or captured: neither the viewer nor OpenCV
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--naoqi", "2.8"]) == 0
     config = stand_in.made[0].config
     assert config.viewer.headless
@@ -248,7 +263,7 @@ def test_config_prints_what_run_would_run(stand_in, options, config, tmp_path, c
     # and saved, it runs the same robot
     path = tmp_path / "mine.json"
     path.write_text(printed)
-    send_sigint_after(0.3)
+    send_once_running()
     assert cli.main(["run", "--config", str(path)]) == 0
     assert stand_in.made[0].config == config
 
@@ -312,7 +327,7 @@ def test_ctrl_c_during_the_start_cancels_it(signals, stand_in):
 def test_ctrl_break_stops_the_robot_on_windows(stand_in):
     # The console signal another process can send on Windows (CTRL_BREAK_EVENT).
     if sys.platform == "win32":
-        threading.Timer(0.3, signal.raise_signal, (signal.SIGBREAK,)).start()
+        send_once_running(signal.SIGBREAK)
 
     assert cli.main(["run", "--naoqi", "2.1"]) == 0
     assert stand_in.made[0].events == ["start", "ready", "stop"]

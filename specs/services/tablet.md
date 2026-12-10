@@ -122,7 +122,7 @@ From the 2.5.10.7 robot image (the one the sim's 2.5 image data pins) and the 2.
 
   So on a Pepper the tablet goes back to its bubbles when Life changes state: an activity started while another is focused, an activity that ends, `interactive` back to `solitary`, the stop gesture. Measured on a real Pepper 2.5.10.7 (Dec 7, 2026), in the same order on the sim:
   - **Starting an activity while another is focused**, as on a Pepper with a person in front (its dialog's activity is focused) and an application started with `switchFocus`: Life ends the focused activity, waits for the speech to reset, names the next activity in `AutonomousLife/NextActivity` ("Will switch focus"), and calls `showBubblesView()` about 30 ms later, before the new activity starts. A page shown before the switch is hidden; a page shown once `NextActivity` names the new activity stays on screen while it runs.
-  - **Starting an activity with none focused** (from `solitary` with no one in front) does not run the rule: the page stays.
+  - **Starting an activity with none focused** (from `solitary` with no one in front) does not run the rule: the page stays. As a rule, not always: the rule is checked just before the activity starts, and its condition also holds while `Launchpad/PreviousState` still names `disabled`, `safeguard` or `interactive`. Life's state and the launchpad's previous state change within the same few milliseconds as a person walks up, and the activity starts about 60 ms later. On a loaded machine the check can come first and read the state before (Dec 9, 2026, on the sim, in about one CI run in two, right after a `setState("solitary")` from `disabled`). NAOqi's own Life, so as much a Pepper's as the sim's. An application's page, shown once it runs, is never caught by it.
   - **An activity that ends**, and `interactive` back to `solitary` (about 5 s after the person is lost): the rule runs about a second after the change, and the page is hidden.
   - An activity's start shows no screen of its own. `_ALAutonomousTablet` logs "Don't display loading screen" and "Don't display app screen because `ALDialog._isRunDialogInstalled` == True", and Life "Don't say loading sentence" for the same reason, which is the case on a Pepper, since `run_dialog` is installed there.
   - So an application's page shown once it is named, or once it runs, stays on screen while it runs, and does not outlive it.
@@ -395,8 +395,8 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - **The screen**: dimmed by the brightness and in sleep, black when turned off, back on `wakeUp`.
   - **Life**:
     - its transitions through `_ALAutonomousTablet`;
-    - a page outliving an activity's start and not its end, with the launcher activity Life starts for a person.
-    - a switch of activity with one focused (`switchFocus`): a page shown before it hidden, a page shown once `NextActivity` names the new activity kept while it runs.
+    - a page an activity shows staying until its end, with the launcher activity Life starts for a person. Shown once the activity runs, not before its start (the race above);
+    - a switch of activity with one focused (`switchFocus`): a page shown before it hidden, a page shown once that is done kept while the new activity runs. Not shown as soon as `NextActivity` names it: the rule comes a few milliseconds later, and a loaded runner can deliver it after the page.
   - **An application**: the Choregraphe application of `naoqi_sim_test_tablet`, start to end:
     - Show App, then a touch on its page raising the event it waits for;
     - `executeJS`;

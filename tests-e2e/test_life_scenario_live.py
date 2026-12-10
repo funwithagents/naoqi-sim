@@ -101,17 +101,20 @@ def scenario(nao, tmp_path: Path, said: str, answer: str, starts_app: bool) -> N
             20.0,
             "our topic activated in the main dialog",
         )
-        time.sleep(2.0)  # the recognition listening for the dialog's phrases
         if nao.version.name == "2.8":
-            # a NAO 6's feedback gives the begin bip as the main dialog listens
-            bips = [
-                p
-                for p in nao.sink.playbacks
-                if p.started_at >= approached
-                and p.stream != "speech"
-                and 0.08 < p.duration_s < 0.2
-            ]
-            assert bips, "the begin bip as the main dialog listens"
+            # a NAO 6's feedback gives the begin bip as the main dialog listens: waited for, the
+            # dialog starting to listen as late as the runner's load makes it
+            wait_until(
+                lambda: any(
+                    p.started_at >= approached
+                    and p.stream != "speech"
+                    and 0.08 < p.duration_s < 0.2
+                    for p in nao.sink.playbacks
+                ),
+                15.0,
+                "the begin bip as the main dialog listens",
+            )
+        time.sleep(2.0)  # the recognition listening for the dialog's phrases
         say_to_the_robot(nao, sentences, said)
         wait_until(
             lambda: memory.getData("Dialog/Answered") == answer,
