@@ -84,7 +84,7 @@ jobs:
         # TEMPORARY (crash-trace hunt): 2.1 only, each arm of tests-e2e/test_crash_hunt_live.py
         # in two jobs. Revert before merging.
         version: ["2.1"]
-        arm: [none, current, keep-hop1, keep-hop3, keep-mirror, keep-base]
+        arm: [only-M, keep-M, keep-M1, keep-M12, keep-M-back, keep-M-belly]
         shard: [1]
     steps:
       # The 2.8 image and its `docker save` archive take about 13 GB, the suite 1.3 GB more on

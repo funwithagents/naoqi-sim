@@ -56,13 +56,18 @@ def _hops_from_kept(entries, kept):
 def erased(entries) -> set[int]:
     current = set(core.to_erase(entries))
     hops = _hops_from_kept(entries, set(entries) - current)
+    # the erased mirror entries (1xxxxxx) within 3 links of a kept one: round 1's suspects
+    near = {i for i in current if i >= 1000000 and hops.get(i, 99) <= 3}
+    back = {i for i in near if entries[i].family == "LyingBack"}
     return {
         "none": set(),
         "current": current,
-        "keep-hop1": {i for i in current if hops.get(i, 99) > 1},
-        "keep-hop3": {i for i in current if hops.get(i, 99) > 3},
-        "keep-mirror": {i for i in current if i < 1000000},
-        "keep-base": {i for i in current if i >= 1000000},
+        "only-M": near,
+        "keep-M": current - near,
+        "keep-M1": current - {i for i in near if hops[i] == 1},
+        "keep-M12": current - {i for i in near if hops[i] <= 2},
+        "keep-M-back": current - back,
+        "keep-M-belly": current - (near - back),
     }[ARM]
 
 
