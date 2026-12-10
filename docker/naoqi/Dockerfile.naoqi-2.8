@@ -38,6 +38,17 @@ ARG SDK=naoqi-sdk-2.8.7.4-linux64.tar.gz
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ python-yaml \
  && rm -rf /var/lib/apt/lists/*
+# The Python packages of the robot's system that robot packages import, from this base's Ubuntu, and
+# the libraries they link (specs/container/container.md, "Robot software in the image"); numpy and
+# OpenCV's module at the robot's versions from PyPI: Ubuntu's numpy needs its own interpreter's
+# fpectl (PyFPE_jbuf), and its OpenCV is 2.4.
+COPY robot_python.sh /tmp/
+RUN sh /tmp/robot_python.sh python-dateutil python-six python-pil libpython2.7-stdlib \
+      curl unzip ca-certificates \
+      -- dateutil six.py PIL lib-dynload/_sqlite3 \
+      https://files.pythonhosted.org/packages/6a/a9/c01a2d5f7b045f508c8cefef3b079fe8c413d05498ca0ae877cffa230564/numpy-1.14.5-cp27-cp27mu-manylinux1_x86_64.whl#sha256=5edf1acc827ed139086af95ce4449b7b664f57a8c29eb755411a634be280d9f2 \
+      https://files.pythonhosted.org/packages/4c/3a/aedff07d1430234aadc5d81d6a61c4cb13f1165e4db094d05e068f3a0a46/opencv_python_headless-3.4.3.18-cp27-cp27mu-manylinux1_x86_64.whl#sha256=245a874e9cfcd5cd52d69a3e29c5693e73ecdc81ffd13d7cfe1edefdf21c206b \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=image-data ${SDK} /tmp/sdk.tar.gz
 RUN mkdir -p /tmp/sdk && tar -xzf /tmp/sdk.tar.gz -C /tmp/sdk --strip-components=1 --wildcards '*/include' \
  && rm /tmp/sdk.tar.gz
@@ -69,6 +80,15 @@ COPY --from=native /tmp/native/*.so /opt/naoqi/lib/naoqi/
 # `yaml` folder of this base's python-yaml, into the suite interpreter's site-packages
 # (specs/container/container.md, "Robot software in the image").
 COPY --from=native /usr/lib/python2.7/dist-packages/yaml /opt/naoqi/lib/python2.7/site-packages/yaml
+# The Python packages of the robot's system its packages import (specs/container/container.md,
+# "Robot software in the image"): this base's Ubuntu's, from the native stage, into the suite
+# interpreter, with the libraries they link that the suite lacks.
+COPY --from=native /tmp/robot-python-native/site-packages/ /opt/naoqi/lib/python2.7/site-packages/
+COPY --from=native /tmp/robot-python-native/lib-dynload/ /opt/naoqi/lib/python2.7/lib-dynload/
+COPY --from=native /tmp/robot-python-native/libraries /tmp/robot-python-libraries
+RUN apt-get update \
+ && xargs -r -a /tmp/robot-python-libraries env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* /tmp/robot-python-libraries
 # This version's boot procedure, and what it shares with the other one.
 COPY entrypoint-2.8.sh /opt/naoqi/bin/naoqi-sim-entrypoint.sh
 COPY entrypoint-lib.sh /opt/naoqi/bin/entrypoint-lib.sh

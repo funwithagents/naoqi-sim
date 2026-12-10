@@ -66,6 +66,38 @@ def test_a_robot_packages_service_runs_with_the_robots_python(nao, robot_service
     assert nao.run_in_naoqi(FROM_THE_ROBOT) == ["/usr/bin/python2", "from the robot"]
 
 
+# The modules of the robot's system that robot packages import, which the sim's image has (container.md,
+# "Robot software in the image").
+ROBOT_MODULES = {
+    version: "numpy dateutil sqlite3 PIL Image ImageDraw cv2 yaml"
+    for version in ("2.1", "2.5", "2.8")
+}
+
+
+def in_naoqi(call: str) -> str:
+    return FROM_THE_ROBOT.replace(
+        'return [service.where(), service.echo("from the robot")]', "return " + call
+    )
+
+
+def test_a_robot_packages_service_has_its_robots_python_modules(nao, robot_service):
+    """A robot's packages import its system's Python packages (container.md, "Robot software in
+    the image"): on each version's image a package's service imports them, and they work."""
+    names = ROBOT_MODULES[nao.version.name].split()
+    failed = {
+        name: error
+        for name, error in nao.run_in_naoqi(
+            in_naoqi(f"service.imports({names!r})")
+        ).items()
+        if error
+    }
+    assert failed == {}
+    worked = nao.run_in_naoqi(in_naoqi("service.modules()"))
+    assert (worked["dateutil"], worked["sqlite3"]) == ("2027-01-09T10:00:00", 42)
+    if "numpy" in names:
+        assert worked["numpy"] == 6.0
+
+
 def test_2_8_the_host_reaches_a_service_registered_on_the_robots_port(
     nao, robot_service
 ):
