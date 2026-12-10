@@ -10,11 +10,13 @@ boot, over the one the boot loaded.
 Each cycle is a test, Stand -> Sit -> Stand: a cycle whose NAOqi died fails, and the harness logs
 the container's last lines (the backtrace) and brings the robot back for the next cycle."""
 
+import logging
 import os
 import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -28,14 +30,14 @@ sys.path.insert(
 import naoqi_sim_posture_library_core as core
 
 ARM = os.environ.get("HUNT_ARM", "current")
-MODE = os.environ.get(
-    "HUNT_MODE", "sit"
-)  # sit: Stand -> Sit -> Stand; gesture: 30 s of animated speech
+# sit: Stand -> Sit -> Stand; gesture: 30 s of animated speech; measure: 120 s of it, counted
+MODE = os.environ.get("HUNT_MODE", "sit")
 UPRIGHT = core.UPRIGHT
 CYCLES = int(os.environ.get("HUNT_CYCLES", "40"))
 FOLDER = "/opt/naoqi/share/naoqi/robot_posture"
 FILE = "naoqi_sim_hunt.xml"
 LOADED = "NaoqiSimHunt/Loaded"
+FAMILIES: dict[int, str] = {}  # the suite library's entries' families, by id
 
 
 def _hops_from_kept(entries, kept):
@@ -58,7 +60,8 @@ def _hops_from_kept(entries, kept):
 
 
 def erased(entries) -> set[int]:
-    current = set(core.to_erase(entries))
+    # the trim before the fix (the six belly entries erased), whether or not the core has it
+    current = set(core.to_erase(entries)) | set(getattr(core, "READ_BY_THE_FAMILY", ()))
     hops = _hops_from_kept(entries, set(entries) - current)
     # the erased mirror entries (1xxxxxx) within 3 links of a kept one: round 1's suspects
     near = {i for i in current if i >= 1000000 and hops.get(i, 99) <= 3}
@@ -72,6 +75,9 @@ def erased(entries) -> set[int]:
         "keep-M12": current - {i for i in near if hops[i] <= 2},
         "keep-M-back": current - back,
         "keep-M-belly": current - (near - back),
+        "keep-all-belly": {
+            i for i in current if entries[i].family not in ("Belly", "LyingBelly")
+        },
     }[ARM]
 
 
@@ -89,6 +95,7 @@ def load_arms_library(nao, posture) -> None:
     container = nao.version.container
     suite = _docker(container, "cat", f"{FOLDER}/{core.SUITE_FILE}")
     entries = core.parse(suite)
+    FAMILIES.update({i: e.family for i, e in entries.items()})
     erase = erased(entries)
     core.to_erase = lambda _entries: sorted(
         erase
@@ -112,25 +119,31 @@ def test_cycle(nao, cycle):
         load_arms_library(nao, posture)
         memory.insertData(LOADED, ARM)
     nao.service("ALMotion").wakeUp()
-    posture.goToPosture("StandInit" if MODE == "gesture" else "Stand", 0.8)
+    posture.goToPosture("Stand" if MODE == "sit" else "StandInit", 0.8)
     done = threading.Event()
-    families: set[str] = set()
+    counts: Counter[str] = Counter()
+    nearest: Counter[int] = (
+        Counter()
+    )  # measure: the library entry nearest at each sample
 
     def sample():
         while not done.is_set():
             try:
-                families.add(posture.getPostureFamily())
+                counts[posture.getPostureFamily()] += 1
+                if MODE == "measure":
+                    nearest[int(posture._getPosture()[0][0])] += 1
             except RuntimeError:
                 return  # NAOqi died: the main thread fails the cycle
-            time.sleep(0.1)
+            time.sleep(0.2 if MODE == "measure" else 0.1)
 
     sampler = threading.Thread(target=sample)
     sampler.start()
     try:
-        if MODE == "gesture":
-            # as test_a_robot_that_gestures_stays_standing: the gestures that read lying
+        if MODE in ("gesture", "measure"):
+            # as test_a_robot_that_gestures_stays_standing: the gestures that read lying;
+            # measure: 120 s, as posture-library.md's measurement of Nov 30
             speech = nao.service("ALAnimatedSpeech")
-            end = time.monotonic() + 30
+            end = time.monotonic() + (120 if MODE == "measure" else 30)
             while time.monotonic() < end:
                 speech.say("let's go. hello, how are you today")
         else:
@@ -139,5 +152,25 @@ def test_cycle(nao, cycle):
     finally:
         done.set()
         sampler.join()
-    print(f"HUNT families {sorted(families)}", file=sys.__stderr__)
-    assert families <= UPRIGHT | {"Right"}, f"FAMILY {sorted(families - UPRIGHT)}"
+    logging.getLogger("tests-e2e").warning(
+        "HUNT %s %s arm=%s cycle=%d families %s",
+        nao.version.name,
+        MODE,
+        ARM,
+        cycle,
+        dict(sorted(counts.items())),
+    )
+    if MODE == "measure":
+        # the entries that came nearest, with their family in the suite's library
+        logging.getLogger("tests-e2e").warning(
+            "HUNT %s nearest arm=%s cycle=%d %s",
+            nao.version.name,
+            ARM,
+            cycle,
+            " ".join(
+                f"{i}:{FAMILIES.get(i, '?')}:{n}" for i, n in nearest.most_common()
+            ),
+        )
+    if MODE != "measure":
+        families = set(counts)
+        assert families <= UPRIGHT | {"Right"}, f"FAMILY {sorted(families - UPRIGHT)}"
