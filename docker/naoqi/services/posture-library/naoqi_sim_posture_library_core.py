@@ -23,6 +23,12 @@ SUITE_FILE = "postures_naoh25.xml"  # a NAO's (every robot naoqi-sim runs has a 
 # left side. Left out, both versions log that it is not in the library, and 2.1's naoqi-bin then
 # aborts two sit-downs in three (free(): invalid size; measured Dec 4, 2026). Kept, as it is.
 ASKED_BY_NAOQI = frozenset([21007])
+# The mirrored belly entries ALRobotPosture's family reading needs: left out, 2.1's naoqi-bin aborts
+# (free(): invalid size, in determineNearestPosturesCartesian) when a client reads the family while
+# the robot sits down, one sit-down in two; kept, none in 160, the family never read as lying
+# (measured on CI, Dec 10, 2026). Not on a route between the upright postures.
+READ_BY_THE_FAMILY = frozenset([1003005, 1003006, 1010022, 1010023, 1010024, 1300403])
+ALWAYS_KEPT = ASKED_BY_NAOQI | READ_BY_THE_FAMILY
 
 
 class LibraryError(Exception):
@@ -111,7 +117,7 @@ def to_erase(entries):
             if a != b and a in to_b:
                 on_a_route.update(_route(entries, a, to_b))
     return sorted(i for i, e in entries.items()
-                  if e.family not in UPRIGHT and i not in on_a_route and i not in ASKED_BY_NAOQI)
+                  if e.family not in UPRIGHT and i not in on_a_route and i not in ALWAYS_KEPT)
 
 
 def _typed(root):

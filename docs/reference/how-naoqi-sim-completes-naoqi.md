@@ -53,7 +53,9 @@ What the desktop NAOqi did that a robot does not, and what naoqi-sim does about 
 ### A standing robot was taken for a lying one (2.1, 2.8)
 
 - **What happened.** In the middle of a gesture, NAOqi often named the posture `LyingBack` while the robot stood. Speech then lost its gestures, Autonomous Life started a fall recovery, and 2.8 would not sit. A real NAO doing the same gestures stays `Standing`.
-- **What naoqi-sim does.** It removes the lying postures from NAOqi's posture library when it starts. The simulated robot cannot lie down anyway: nothing in the sim knows where the floor is.
+- **What naoqi-sim does.** It removes the lying postures from NAOqi's posture library when it starts: 71 of its body shapes (135 on 2.1, 168 on 2.8), every lying one and the left side's. The simulated robot cannot lie down anyway: nothing in the sim knows where the floor is.
+- **More than needed, on purpose.** Measured, a gesturing robot is only ever taken for one of a few `LyingBack` shapes (on 2.8, most of the time; on 2.1, about 2% of the time). Removing all of them is enough; naoqi-sim also removes the `LyingBelly`, side and belly shapes, as a margin, so the sim never shows a standing robot lying. The measurements, and the narrower trims that would bring `LyingBelly` back, are in [posture-library.md](../../specs/services/posture-library.md) ("A protective trim").
+- **Six belly shapes stay.** NAOqi 2.1 needs them: without them it crashed when a program read the posture family while the robot sat down.
 - **For you.** `goToPosture("LyingBack")` and `("LyingBelly")` answer `False`. Stand, StandInit, StandZero, Crouch, Sit and SitRelax work. A Pepper's postures are all standing ones, so nothing is removed on 2.5.
 
 ### Basic awareness did not follow a person

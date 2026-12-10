@@ -26,6 +26,9 @@ robot_model v5  # a NAO V5 unless the config names another robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" $ADDED_ENTRIES
 export NAOQI_SIM_PYTHON_MODULES="$MODULES" NAOQI_SIM_MODULES_DIR="$NAOQI_HOME/modules"
 export NAOQI_SIM_LOOPBACK_9559=naoqi  # the broker is 9559, inside as outside (NaoqiSim/Loopback9559)
+# naoqi-bin sometimes dies of a corrupted heap, at boot or at a sit-down (posture-library.md, "Known
+# issue: on 2.1"): its backtrace goes into the log.
+CRASH_TRACE=${NAOQI_SIM_CRASH_TRACE:-/lib/x86_64-linux-gnu/libSegFault.so}
 start_naoqi tcp://127.0.0.1:9559 -b 0.0.0.0 -p 9559 --autoload-file "$AUTOLOAD" "$@"
 wait_for_naoqi ALLauncher ALPythonBridge $LAST
 check_answer replaced $REPLACED

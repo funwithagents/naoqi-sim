@@ -113,6 +113,31 @@ def test_the_entry_naoqi_asks_for_by_its_id_stays():
     assert written[21007].neighbours == [(4, 1.0)]  # its link to 21008, erased, is gone
 
 
+def test_the_belly_entries_the_family_reading_needs_stay():
+    """Six mirrored belly entries stay, whatever their family: without them 2.1's naoqi-bin aborts
+    when a client reads the family while the robot sits down. Their siblings go as before."""
+    kept = (1003005, 1003006, 1010022, 1010023, 1010024, 1300403)
+    text = library(
+        (1, "Stand", "Standing", {2: 1}),
+        (2, "Sit", "Sitting", {1: 1, 1003006: 1}),
+        (1003006, "", "Belly", {2: 1, 1003005: 1, 3006: 1}),
+        (1003005, "", "Belly", {1003006: 1}),
+        (1010022, "", "Belly", {1010023: 1}),
+        (1010023, "", "LyingBelly", {1010024: 1}),
+        (1010024, "", "LyingBelly", {1300403: 1}),
+        (1300403, "", "Belly", {1010022: 1}),
+        (3006, "", "Belly", {1003006: 1}),
+    )
+    assert core.to_erase(core.parse(text)) == [3006]
+    written = core.parse(core.rewrite(text)[0])
+    assert sorted(written) == sorted((1, 2, *kept))
+    assert written[1003006].family == "Belly"
+    assert written[1003006].neighbours == [
+        (2, 1.0),
+        (1003005, 1.0),
+    ]  # 3006, erased, is gone
+
+
 def test_a_route_is_followed_in_its_direction():
     """A lying entry that only leads to the upright postures is on no route between them."""
     entries = core.parse(

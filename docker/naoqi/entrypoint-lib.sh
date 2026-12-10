@@ -6,7 +6,7 @@
 # Any failure exits non-zero after terminating NAOqi, so a failed boot shows as an exited
 # container, never as a half-robot. Tunables (images never change them; the host-side tests do):
 # NAOQI_SIM_READY_TRIES, NAOQI_SIM_SETTLE_POLLS, NAOQI_SIM_POLL_INTERVAL, NAOQI_SIM_QICLI_TIMEOUT, NAOQI_SIM_MOVE_TIMEOUT,
-# NAOQI_SIM_QICLI_HANGS, NAOQI_HOME.
+# NAOQI_SIM_QICLI_HANGS, NAOQI_SIM_CRASH_TRACE, NAOQI_HOME.
 set -u
 NAOQI_HOME=${NAOQI_HOME:-/opt/naoqi}
 cd "$NAOQI_HOME"
@@ -20,11 +20,26 @@ PROGRESS=10                                  # polls between two "still waiting"
 NAOQI_PID=
 HELPER_PIDS= # what runs beside NAOqi (2.5: its web server), stopped with it
 URL=
+# CRASH_TRACE: a version's entrypoint sets it, before start_naoqi, to glibc's libSegFault, preloaded
+# into NAOqi when the file is there: a crash (a segfault, or the abort of glibc's heap checks) then
+# writes NAOqi's backtrace to CRASH_FILE, and crash_trace prints it into the container's log. The
+# processes NAOqi starts inherit it: a trace names the binary that crashed in its frames.
+CRASH_TRACE=
+CRASH_FILE=${TMPDIR:-/tmp}/naoqi-sim-crash.txt
 
 log() { echo "[entrypoint] $*"; }
 
+# crash_trace: the backtrace NAOqi left if it crashed (CRASH_FILE): the signal and each frame's
+# library, symbol and offset, without the register dump and memory map around them.
+crash_trace() {
+  [ -s "$CRASH_FILE" ] || return 0
+  log "NAOqi crashed: $(head -n 1 "$CRASH_FILE")"
+  sed -n '/^Backtrace:/,/^Memory map:/p' "$CRASH_FILE" | sed '/^Memory map:/d; /^$/d; s/^/[entrypoint]   /'
+}
+
 fail() {
   log "$1"
+  crash_trace
   [ -n "$NAOQI_PID" ] && kill -TERM "$NAOQI_PID" 2>/dev/null
   [ -n "$HELPER_PIDS" ] && kill -TERM $HELPER_PIDS 2>/dev/null
   exit 1
@@ -122,7 +137,13 @@ loopback_to_naoqi() {
 start_naoqi() {
   URL=$1
   shift
-  "${NAOQI_BIN:-naoqi-bin}" "$@" &
+  rm -f "$CRASH_FILE"
+  if [ -n "$CRASH_TRACE" ] && [ -e "$CRASH_TRACE" ]; then
+    LD_PRELOAD=$CRASH_TRACE SEGFAULT_SIGNALS="segv abrt" SEGFAULT_OUTPUT_NAME=$CRASH_FILE \
+      "${NAOQI_BIN:-naoqi-bin}" "$@" &
+  else
+    "${NAOQI_BIN:-naoqi-bin}" "$@" &
+  fi
   NAOQI_PID=$!
   trap 'kill -TERM $NAOQI_PID 2>/dev/null' TERM INT
 }
@@ -317,5 +338,6 @@ mark_ready() {
   call NaoqiSim.setReady >/dev/null 2>&1 || fail "NaoqiSim.setReady failed: the status module is not loaded"
   log "naoqi-sim ready"
   wait "$NAOQI_PID"
+  crash_trace
   [ -n "$HELPER_PIDS" ] && kill -TERM $HELPER_PIDS 2>/dev/null  # what runs beside NAOqi stops with it
 }

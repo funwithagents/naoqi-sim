@@ -106,9 +106,20 @@ FAKE_NAOQI_BIN = textwrap.dedent(
     echo "${NAOQI_SIM_LOOPBACK_9559:-unset}" > "$FAKE_DIR/naoqi-bin.loopback"
     echo "${NAOQI_SIM_ROBOT_MODEL_FILE:-unset}" > "$FAKE_DIR/naoqi-bin.model-file"
     cat "$NAOQI_HOME/etc/naoqi/ALRobotModel.xml" > "$FAKE_DIR/naoqi-bin.model-preference"
+    echo "${LD_PRELOAD:-unset}" > "$FAKE_DIR/naoqi-bin.preload"
     [ -n "${FAKE_NAOQI_EXIT:-}" ] && exit "$FAKE_NAOQI_EXIT"
+    # $FAKE_DIR/crash: dies as glibc's heap check aborts it, leaving libSegFault's report
+    crash() {
+      [ -n "${SEGFAULT_OUTPUT_NAME:-}" ] && printf '%s\n' "*** Aborted" "Register dump:" "" \
+        " RAX: 0000000000000000" "" "Backtrace:" \
+        "/lib/x86_64-linux-gnu/libc.so.6(abort+0x148)[0x7ffffea3c028]" \
+        "/opt/naoqi/lib/libalmotion.so(+0x12d3a9)[0x7fffff1243a9]" "" "Memory map:" "" \
+        "00400000-00401000 r-xp 00000000 00:35 12802927 /opt/naoqi/bin/naoqi-bin" \
+        > "$SEGFAULT_OUTPUT_NAME"
+      exit 134
+    }
     trap 'exit 0' TERM INT
-    while :; do sleep 0.1; done
+    while :; do [ -e "$FAKE_DIR/crash" ] && crash; sleep 0.1; done
     """
 )
 
@@ -1070,6 +1081,68 @@ def test_fails_when_naoqi_bin_dies(fakes):
     ep = Entrypoint(fakes, "2.1", {"FAKE_NAOQI_EXIT": "3"})
     assert ep.wait_exit() == 1
     assert "naoqi-bin exited" in ep.output()
+
+
+CRASH_TRACE = [
+    "[entrypoint] NAOqi crashed: *** Aborted",
+    "[entrypoint]   Backtrace:",
+    "[entrypoint]   /lib/x86_64-linux-gnu/libc.so.6(abort+0x148)[0x7ffffea3c028]",
+    "[entrypoint]   /opt/naoqi/lib/libalmotion.so(+0x12d3a9)[0x7fffff1243a9]",
+]
+
+
+def crash_trace_env(fakes: Fakes) -> dict[str, str]:
+    """libSegFault stands in as an empty file: the entrypoint preloads what is there."""
+    library = fakes.dir / "libSegFault.so"
+    library.touch()
+    return {"NAOQI_SIM_CRASH_TRACE": str(library)}
+
+
+def test_2_1_preloads_the_crash_trace_into_naoqi_bin(fakes):
+    ep = Entrypoint(fakes, "2.1", crash_trace_env(fakes))
+    ep.wait_for_ready()
+    assert fakes.naoqi_bin("preload") == str(fakes.dir / "libSegFault.so")
+    assert "NAOqi crashed" not in ep.output()
+
+
+def test_2_1_without_the_library_starts_naoqi_bin_as_it_is(fakes):
+    ep = Entrypoint(
+        fakes, "2.1", {"NAOQI_SIM_CRASH_TRACE": str(fakes.dir / "absent.so")}
+    )
+    ep.wait_for_ready()
+    assert fakes.naoqi_bin("preload") == "unset"
+
+
+def test_a_crash_at_boot_prints_naoqis_backtrace(fakes):
+    (fakes.dir / "crash").touch()
+    ep = Entrypoint(fakes, "2.1", crash_trace_env(fakes))
+    assert ep.wait_exit() == 1
+    out = ep.output().splitlines()
+    assert "[entrypoint] naoqi-bin exited" in out
+    start = out.index(CRASH_TRACE[0])
+    assert out[start : start + len(CRASH_TRACE)] == CRASH_TRACE
+    assert "RAX" not in ep.output() and "Memory map" not in ep.output()
+
+
+def test_a_crash_after_ready_prints_naoqis_backtrace(fakes):
+    ep = Entrypoint(fakes, "2.1", crash_trace_env(fakes))
+    ep.wait_for_ready()
+    (fakes.dir / "crash").touch()
+    ep.wait_exit()
+    out = ep.output().splitlines()
+    start = out.index(CRASH_TRACE[0])
+    assert out[start : start + len(CRASH_TRACE)] == CRASH_TRACE
+
+
+def test_a_restart_does_not_print_the_last_runs_crash(fakes):
+    (fakes.dir / "crash").touch()
+    env = crash_trace_env(fakes)
+    Entrypoint(fakes, "2.1", env).wait_exit()
+    (fakes.dir / "crash").unlink()
+    ep = Entrypoint(fakes, "2.1", env)
+    ep.wait_for_ready()
+    ep.stop()
+    assert "NAOqi crashed" not in ep.output()
 
 
 @pytest.mark.parametrize("style", ["2.1", "2.8"])
