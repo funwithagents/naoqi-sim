@@ -28,6 +28,10 @@ sys.path.insert(
 import naoqi_sim_posture_library_core as core
 
 ARM = os.environ.get("HUNT_ARM", "current")
+MODE = os.environ.get(
+    "HUNT_MODE", "sit"
+)  # sit: Stand -> Sit -> Stand; gesture: 30 s of animated speech
+UPRIGHT = core.UPRIGHT
 CYCLES = int(os.environ.get("HUNT_CYCLES", "40"))
 FOLDER = "/opt/naoqi/share/naoqi/robot_posture"
 FILE = "naoqi_sim_hunt.xml"
@@ -108,13 +112,14 @@ def test_cycle(nao, cycle):
         load_arms_library(nao, posture)
         memory.insertData(LOADED, ARM)
     nao.service("ALMotion").wakeUp()
-    posture.goToPosture("Stand", 0.8)
+    posture.goToPosture("StandInit" if MODE == "gesture" else "Stand", 0.8)
     done = threading.Event()
+    families: set[str] = set()
 
     def sample():
         while not done.is_set():
             try:
-                posture.getPostureFamily()
+                families.add(posture.getPostureFamily())
             except RuntimeError:
                 return  # NAOqi died: the main thread fails the cycle
             time.sleep(0.1)
@@ -122,8 +127,17 @@ def test_cycle(nao, cycle):
     sampler = threading.Thread(target=sample)
     sampler.start()
     try:
-        posture.goToPosture("Sit", 0.8)
-        posture.goToPosture("Stand", 0.8)
+        if MODE == "gesture":
+            # as test_a_robot_that_gestures_stays_standing: the gestures that read lying
+            speech = nao.service("ALAnimatedSpeech")
+            end = time.monotonic() + 30
+            while time.monotonic() < end:
+                speech.say("let's go. hello, how are you today")
+        else:
+            posture.goToPosture("Sit", 0.8)
+            posture.goToPosture("Stand", 0.8)
     finally:
         done.set()
         sampler.join()
+    print(f"HUNT families {sorted(families)}", file=sys.__stderr__)
+    assert families <= UPRIGHT | {"Right"}, f"FAMILY {sorted(families - UPRIGHT)}"
