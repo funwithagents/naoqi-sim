@@ -53,6 +53,32 @@ def test_a_navigations_error_is_androids_code(message, code):
     assert driver.error_code(message)[0] == code
 
 
+@pytest.mark.parametrize(
+    ("html", "content"),
+    [
+        (
+            b'<meta name="viewport" content="width=1280, user-scalable=no">',
+            "width=1280, user-scalable=no",
+        ),
+        (
+            b"<META CONTENT='initial-scale=1.335' NAME=Viewport />",
+            "initial-scale=1.335",
+        ),
+        (
+            b'<meta charset="utf-8"><meta name="viewport" content=" initial-scale = 1.335 ">',
+            " initial-scale = 1.335 ",
+        ),
+        (b'<!-- <meta name="viewport" content="width=600"> --><title>x</title>', None),
+        (b'<meta name="description" content="width=1280">', None),
+        (b'<meta name="viewport">', ""),
+        (b"<html><body>no line</body></html>", None),
+    ],
+)
+def test_a_pages_viewport_line_is_read_from_its_html(html, content):
+    """Read before the page is parsed, so the web view is sized from its first layout."""
+    assert driver.viewport_content(b"<!DOCTYPE html><html><head>" + html) == content
+
+
 def test_touches_are_reported_in_the_screens_pixels_with_their_view():
     # the web view lays pages out on 1707 x 1067 CSS pixels shown on 1280 x 800
     web = driver.touch_report("down", 1000, 600, "web")

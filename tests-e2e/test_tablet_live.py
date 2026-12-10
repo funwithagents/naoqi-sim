@@ -12,8 +12,10 @@ The content is our own package's (tests-e2e/packages/naoqi_sim_test_tablet): a p
 animated GIF, a video and the application. A launcher's menu, a page that starts applications, is
 the launcher's to test, with the same means: these tests check the features it relies on."""
 
+import json
 import subprocess
 import time
+import urllib.parse
 
 import numpy as np
 import pytest
@@ -224,6 +226,86 @@ def test_a_pages_viewport_line_sets_the_width_it_lays_out_on(pepper, page, size,
     assert (corner == pytest.approx(box, abs=3)) is fills
     if not fills:
         assert min(corner) > 240  # the page's white
+
+
+def test_a_page_sees_the_tablets_device_and_zooms_from_it(pepper):
+    """A page sees the tablet's device: `screen` and its window's outer size 1707 x 1067,
+    `devicePixelRatio` 0.75; the shell keeps the screen's 1280 x 800 and 1:
+    a page that sets its zoom from `screen.width` (1707 / 1280, 1.334) lays out about 1280 wide
+    and its 1280 x 800 box fills the screen."""
+    assert pepper.tablet.showWebview(BASE + "zoomed.html") is True
+    pepper.screen.wait_for("web", 5)
+    with sync_playwright() as p:
+        browser = p.chromium.connect_over_cdp(pepper.screen.cdp_url)
+        frame = TabletClient.web_frame(browser)
+        device = (
+            "[screen.width, screen.height, screen.availWidth, screen.availHeight,"
+            " devicePixelRatio, outerWidth, outerHeight]"
+        )
+        assert frame.evaluate(device) == [1707, 1067, 1707, 1067, 0.75, 1707, 1067]
+        shell = frame.page.main_frame  # the tablet's own page: the screen's pixels
+        assert shell.evaluate("[screen.width, screen.height, devicePixelRatio]") == [
+            1280,
+            800,
+            1,
+        ]
+        frame.wait_for_function("Math.abs(window.innerWidth - 1280) <= 1", timeout=5000)
+    pixels = shot(pepper)
+    box = (34, 34, 85)  # #225
+    assert color(pixels, 550, 900) == pytest.approx(box, abs=3)
+    assert color(pixels, 790, 1270) == pytest.approx(box, abs=3)
+
+
+@pytest.mark.parametrize(
+    ("before", "page", "size"),
+    [
+        ("unsized.html", "measured.html", [1280, 800]),
+        ("sized.html", "measured-bare.html", [1707, 1067]),
+    ],
+)
+def test_a_page_reads_its_own_size_from_its_first_script(pepper, before, page, size):
+    """The web view is sized from the page's viewport line before the page is parsed, as the
+    tablet's engine lays it out from the start: what its scripts read of the window while it
+    loads is its own size, never the page before's."""
+    assert pepper.tablet.showWebview(BASE + before) is True
+    pepper.wait_fired("onPageFinished")
+    pepper.signals.clear()
+    assert pepper.tablet.showWebview(BASE + page) is True
+    seen = json.loads(pepper.wait_fired("onJSEvent", 10)[0])
+    assert seen == [[when, *size] for when in ("head", "body", "parsed", "loaded")]
+
+
+@pytest.mark.parametrize(
+    ("line", "width"),
+    [
+        ("width=1280, user-scalable=no", 1280),
+        ("width=device-width", 1707),
+        ("initial-scale=1.335", 1279),  # 1707 / 1.335
+        ("width=1280, initial-scale=2", 1280),  # both: the wider, 1280 over 853
+        ("width=800, initial-scale=1", 1707),  # both: the wider, 1707 over 800
+        ("initial-scale=3, maximum-scale=2", 854),  # the scale held to 2
+        ("initial-scale=0.5, minimum-scale=1", 1707),  # the scale held to 1
+        ("user-scalable=no", 1707),  # a line that asks no size
+        ("", 1707),  # no line
+    ],
+)
+def test_a_viewport_line_sets_the_layout_width_by_a_web_views_rules(
+    pepper, line, width
+):
+    """The line a page's script writes, through the shell's rules (Chromium's, for a mobile web
+    view on a device 1707 CSS pixels wide)."""
+    query = "?" + urllib.parse.quote(line) if line else ""
+    assert pepper.tablet.showWebview(BASE + "rules.html" + query) is True
+    pepper.screen.wait_for("web", 5)
+    with sync_playwright() as p:
+        frame = TabletClient.web_frame(
+            p.chromium.connect_over_cdp(pepper.screen.cdp_url)
+        )
+        frame.wait_for_function(
+            f"Math.abs(window.innerWidth - {width}) <= 1", timeout=5000
+        )
+        height = frame.evaluate("window.innerHeight")
+    assert abs(height - width * 800 / 1280) <= 1
 
 
 def test_load_then_show_reload_and_hide(pepper):

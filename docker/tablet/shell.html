@@ -258,24 +258,60 @@
   video.addEventListener('playing', () => report('video', {event: 'started'}));
   video.addEventListener('ended', () => { videoUrl = ''; report('video', {event: 'finished'}); });
 
-  // The web view's layout width, as its page's viewport line asks (the frame script tells it):
-  // the frame that wide, its height the screen's 16:10, scaled to the screen's 1280. Without a
-  // line, 1707 x 1067 at 0.75.
-  function viewport(width) {
+  // --- the web view's size: the tablet's web view runs at a density of 0.75, so a page sees a
+  // device of 1707 x 1067 CSS pixels on the 1280 x 800 screen, and the engine applies the page's
+  // viewport line before laying it out (specs/services/tablet.md, "The screen"). A browser never
+  // applies the line in a frame, so the frame is sized here from the line's text: by the driver
+  // from the page's HTML before the page is parsed, and by the page itself (the frame script)
+  // when a script changes the line, or for a page that was not fetched.
+  const DEVICE_WIDTH = 1707;
+  // The layout width a viewport line asks, by Chromium's rules for a mobile web view
+  function viewportWidth(content) {
+    const fields = {};
+    for (const part of String(content || '').split(/[,;]/)) {
+      const [key, value] = part.split('=').map((t) => (t || '').trim().toLowerCase());
+      if (key) fields[key] = value || '';
+    }
+    const number = (v) => { const n = parseFloat(v); return n > 0 ? n : NaN; };
+    const scaleOf = (v) => { const n = number(v); return isNaN(n) ? n : Math.min(10, Math.max(0.1, n)); };
+    let width = NaN;
+    if (fields.width === 'device-width') width = DEVICE_WIDTH;
+    else if (fields.width === 'device-height') width = DEVICE_WIDTH * 800 / 1280;
+    else width = number(fields.width);
+    // initial-scale within minimum-scale and maximum-scale; it asks the device's width over it
+    let scale = scaleOf(fields['initial-scale']);
+    const lowest = scaleOf(fields['minimum-scale']), highest = scaleOf(fields['maximum-scale']);
+    if (!isNaN(scale) && !isNaN(lowest)) scale = Math.max(scale, lowest);
+    if (!isNaN(scale) && !isNaN(highest)) scale = Math.min(scale, highest);
+    const fromScale = DEVICE_WIDTH / scale;
+    let layout;
+    if (!isNaN(width) && !isNaN(fromScale)) layout = Math.max(width, fromScale);  // both: the wider
+    else if (!isNaN(width)) layout = width;
+    else if (!isNaN(fromScale)) layout = fromScale;
+    else layout = DEVICE_WIDTH;  // no line, or one that asks nothing
+    return Math.min(10000, Math.max(1, layout));
+  }
+  // The frame that wide, its height the screen's 16:10, scaled to the screen's 1280
+  let viewportShown = DEVICE_WIDTH;
+  function applyViewport(content) {
+    const width = viewportWidth(content);
+    if (width === viewportShown) return width;
+    viewportShown = width;
     const frame = $('webview');
     frame.style.width = width + 'px';
-    frame.style.height = Math.round(width * 800 / 1280) + 'px';
+    frame.style.height = (width * 800 / 1280) + 'px';
     frame.style.transform = `scale(${1280 / width})`;
+    return width;
   }
   window.addEventListener('message', (e) => {
-    const width = e.data && e.data.naoqiSimViewport;
-    if (e.source === $('webview').contentWindow && typeof width === 'number' && width > 0) {
-      viewport(width);
-    }
+    if (e.source !== $('webview').contentWindow || !e.data || !('naoqiSimViewport' in e.data)) return;
+    const content = e.data.naoqiSimViewport;
+    applyViewport(typeof content === 'string' ? content : null);
   });
 
   window.shell = {
     apply: applyState,
+    viewport: applyViewport,  // the driver's, from a page's HTML before it is parsed
     // the view a touch outside the web view lands on, as onTouchDownRatio names it
     touchedView() {
       if (state.dialog) return 'dialog';

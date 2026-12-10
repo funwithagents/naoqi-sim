@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta name="viewport" content="initial-scale=1.335">
+<!-- a page that sizes its zoom from the screen's width, as some Pepper pages do: 1707 / 1280 -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var s = (screen.width / 1280).toFixed(3);
+  document.querySelector('meta[name=viewport]').setAttribute('content', 'initial-scale=' + s);
+});
+</script></head>
+<body style="margin:0; background:#fff">
+<div style="width:1280px; height:800px; background:#225"></div>
+</body></html>

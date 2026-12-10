@@ -384,7 +384,9 @@ def test_a_source_with_no_frame_skips_its_slots_quietly_and_counts_them(naoqi, c
         wait_until(lambda: len(puts_into(naoqi, 0)) >= 1)
         device.stop()
 
-    assert puts_into(naoqi, 0)[0][0] == 1  # its first frame, once there is one
+    # a frame of its own source, once there is one: its first, or a later one when the
+    # injection ran late (the newest frame of a camera wins until it is injected)
+    assert 1 <= puts_into(naoqi, 0)[0][0] <= world.count["top"]
     assert caplog.records == []
 
 

@@ -19,6 +19,7 @@ import glob
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import struct
@@ -106,6 +107,24 @@ def touch_report(
         "y": round(y, 1),
         "view": frame,
     }
+
+
+_COMMENT = re.compile(rb"<!--.*?-->", re.DOTALL)
+_META = re.compile(rb"<meta\b[^>]*>", re.IGNORECASE)
+_ATTRIBUTE = re.compile(rb"""([a-zA-Z_:-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)""")
+
+
+def viewport_content(html: bytes) -> str | None:
+    """The `content` of a page's `<meta name="viewport">`, from its HTML (its first 64 KiB, its
+    comments left out), or None without one: what the web view lays the page out by, read before
+    the page is parsed (the shell's rules give the width)."""
+    for tag in _META.findall(_COMMENT.sub(b"", html[:65536])):
+        attributes = {
+            key.lower(): value.strip(b"\"'") for key, value in _ATTRIBUTE.findall(tag)
+        }
+        if attributes.get(b"name", b"").strip().lower() == b"viewport":
+            return attributes.get(b"content", b"").decode("utf-8", "replace")
+    return None
 
 
 TOKEN_COOKIE = "naoqi_sim_tablet"
@@ -386,34 +405,37 @@ INIT_SCRIPT = r"""
     window.ALTabletBinding = {
       raiseEvent: (name) => report('js_event', {name: String(name)}),
     };
+    // A page sees the tablet's device: its web view runs at a density of 0.75, so 1707 x 1067
+    // CSS pixels on the 1280 x 800 screen. `screen` and the window's outer size are that, and
+    // `devicePixelRatio` 0.75 (a page's zoom never changes it). Pages size their zoom from them
+    // (1707 / 1280 = 1.334). Each frame has its own, so the shell, the image view and the idle
+    // screen keep the browser's 1280 x 800 and 1.
+    const SCREEN = {width: 1707, height: 1067, availWidth: 1707, availHeight: 1067};
+    for (const [key, value] of Object.entries(SCREEN)) {
+      try {
+        Object.defineProperty(Screen.prototype, key, {get: () => value, configurable: true});
+      } catch (e) {}
+    }
+    const WINDOW = {devicePixelRatio: 0.75, outerWidth: 1707, outerHeight: 1067};
+    for (const [key, value] of Object.entries(WINDOW)) {
+      try {
+        Object.defineProperty(window, key, {get: () => value, configurable: true});
+      } catch (e) {}
+    }
   }
-  // The web view's page lays out on the width its viewport line asks, as the tablet's top-level
-  // web view does (`width=1280` on 1280 x 800, scale 1), and on 1707 x 1067 without one: a line in
-  // a frame is the frame's to say, so the page tells the shell, which sizes the frame. Told when
-  // the line is parsed, and again once the document is (the page's own script may change it).
+  // The web view's page tells the shell its viewport line's text (the shell's rules give the
+  // width): when the line is parsed or changed, and once the document is, line or none. The
+  // driver has sized the frame from the page's HTML before it was parsed; this covers a line a
+  // script writes or changes, and a page that was not fetched (`data:`).
   const webview = !shell && window.parent !== window && window.parent === window.top;
   if (webview) {
-    const DEVICE_WIDTH = 1707;
-    const layoutWidth = () => {
-      const meta = document.querySelector('meta[name="viewport" i]');
-      const fields = {};
-      for (const part of ((meta && meta.content) || '').split(/[,;]/)) {
-        const [key, value] = part.split('=').map((t) => (t || '').trim().toLowerCase());
-        if (key) fields[key] = value;
-      }
-      const width = parseFloat(fields.width), scale = parseFloat(fields['initial-scale']);
-      if (fields.width && fields.width !== 'device-width' && width > 0) {
-        return Math.min(10000, Math.max(1, width));
-      }
-      if (!fields.width && scale > 0) return Math.min(10000, Math.max(1, DEVICE_WIDTH / scale));
-      return DEVICE_WIDTH;
-    };
-    let told = 0;
+    let told;
     const tell = () => {
-      const width = layoutWidth();
-      if (width === told) return;
-      told = width;
-      window.parent.postMessage({naoqiSimViewport: width}, '*');
+      const meta = document.querySelector('meta[name="viewport" i]');
+      const content = meta ? meta.getAttribute('content') : null;
+      if (content === told) return;
+      told = content;
+      window.parent.postMessage({naoqiSimViewport: content}, '*');
     };
     new MutationObserver(() => {
       if (document.querySelector('meta[name="viewport" i]')) tell();
@@ -1047,6 +1069,20 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
                 for k, v in response.headers.items()
                 if k.lower() not in ("x-frame-options", "content-security-policy")
             }
+            frame = request.frame
+            if frame.parent_frame == frame.page.main_frame:
+                # the web view's own page: the frame sized as its viewport line asks before the
+                # page is parsed, as the tablet's engine lays it out from the start
+                html = "html" in headers.get(
+                    "content-type", headers.get("Content-Type", "")
+                )
+                content = viewport_content(await response.body()) if html else None
+                try:
+                    await frame.page.main_frame.evaluate(
+                        "c => window.shell && window.shell.viewport(c)", content
+                    )
+                except Exception as e:  # noqa: BLE001  (the shell reloading: the page tells it later)
+                    log.debug("web view not sized before its page: %s", e)
             await route.fulfill(response=response, headers=headers)
         else:
             await route.continue_()

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head>
+<!-- what a page's scripts read of its window while it loads, reported at the end -->
+<script>
+var seen = [];
+function note(when) { seen.push([when, innerWidth, innerHeight]); }
+note('head');
+document.addEventListener('DOMContentLoaded', function () { note('parsed'); });
+window.addEventListener('load', function () {
+  note('loaded');
+  ALTabletBinding.raiseEvent(JSON.stringify(seen));
+});
+</script></head>
+<body style="margin:0"><script>note('body');</script></body></html>
