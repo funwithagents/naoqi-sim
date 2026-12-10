@@ -66,9 +66,40 @@ Six more stay whatever the rule says: **1003005, 1003006, 1010022, 1300403** (`B
 | Our library with nothing left out | 40 | 0 |
 | The six kept | 160 | 0 |
 
-Leaving out the six alone does not do it, and keeping only some of them does not stop it (1 to 3 aborts in 40); kept, a client reading the family while the robot moves no longer brings NAOqi down. 2.8 never aborted. They are kept on both versions, as the rule is: with them, 2.8 sat down and stood up 80 times in 80, the family upright or `Right` throughout. A gesturing robot never comes nearest to them: measured with every `Belly` and `LyingBelly` entry kept, 8 times 120 s of `ALAnimatedSpeech` from `StandInit` on each version read `Standing` in every sample, where the suite's own library read `LyingBack` in 93 samples of 4,775 on 2.1 and 4,407 of 4,714 on 2.8. The entries a gesturing robot came nearest to were all `LyingBack` ones (`ALRobotPosture._getPosture()` names them): 5001, 5002, 1005002 on 2.1; 5001, 2104, 1002000, 1002104 on 2.8. Leaving out only those is not enough: the named `LyingBack` comes nearest next (2.8, 8 runs in 8). Leaving out every `LyingBack` entry, and only them, is enough for the readings, but keeps `LyingBelly` reachable and the left side, which the robot then sits down over; naoqi-sim leaves out every lying entry and keeps the lying postures refused.
+Leaving out the six alone does not do it, and keeping only some of them does not stop it (1 to 3 aborts in 40); kept, a client reading the family while the robot moves no longer brings NAOqi down. 2.8 never aborted. They are kept on both versions, as the rule is: with them, 2.8 sat down and stood up 80 times in 80, the family upright or `Right` throughout. A gesturing robot never comes nearest to them ("A protective trim", below).
 
 On both versions that leaves out 71 entries (every `LyingBack`, `LyingLeft`, `LyingRight` and `Unknown` one, the `LyingBelly` and `Belly` ones but the six above, and the `Left` ones but 21007) and keeps the rest: 64 on 2.1, 97 on 2.8.
+
+### A protective trim: more than the entries that misread
+
+Decided Dec 10, 2026: naoqi-sim leaves out every lying entry, not only the ones measured to misread, so that the sim never shows a standing robot as lying, at the cost of the lying postures, which a client cannot reach. What is left out, on both versions:
+
+| Family | In the library | Left out | Why |
+|---|---|---|---|
+| `LyingBack` (the named `LyingBack` among them) | 21 | 21 | The family a gesturing robot is misread as (below) |
+| `LyingBelly` (the named `LyingBelly` among them) | 24 | 22 | A lying family; 1010023 and 1010024 kept, NAOqi needs them ("What is left out") |
+| `LyingLeft`, `LyingRight` | 4, 4 | 4, 4 | Lying families |
+| `Belly` | 16 | 12 | Not upright; 1003005, 1003006, 1010022 and 1300403 kept, NAOqi needs them |
+| `Unknown` | 5 | 5 | Not upright |
+| `Left` | 4 | 3 | The side NAOqi does not sit down over on the sims; kept, they stop 2.8 from sitting ("What is left out"); 21007 kept, NAOqi asks for it |
+
+**The entries that misread.** `ALRobotPosture._getPosture()` (hidden) answers the entries nearest the robot, with their distances. With the suite's own library, 8 times 120 s of `ALAnimatedSpeech` from `StandInit`, the nearest entry sampled every 0.2 s (measured on CI, Dec 10, 2026):
+
+| | 2.1 | 2.8 |
+|---|---|---|
+| Samples whose nearest entry was a lying one | 93 of 4,775 | 4,407 of 4,714 |
+| Those entries (samples) | 5001 (90), 1005002 (2), 5002 (1) | 5001 (2,766), 2104 (1,068), 1002000 (568), 1002104 (5) |
+
+All `LyingBack` ones. With every `Belly` and `LyingBelly` entry kept (the rest left out), the same measurement read `Standing` in every sample on both versions.
+
+**Narrower trims, measured the same day**, for the day the lying postures are wanted:
+
+| Left out | Gestures (8 times 120 s) | Sitting down (40 times, family read at 10 Hz) |
+|---|---|---|
+| Only the six entries above (5001, 5002, 1005002, 2104, 1002000, 1002104) | 2.8 reads `LyingBack` in 8 runs of 8: the named `LyingBack` (2000) comes nearest next; 2.1 in 1 of 8 | No abort; the family reads `Left` and `Right` |
+| Every `LyingBack` entry, nothing else (21) | `Standing` throughout, both versions | No abort on 2.1; the family reads `Left` then `Right`, the left side's entries back (whether 2.8 still reaches `Sit` every time was not checked) |
+
+So `LyingBack` must go whole; `LyingBelly` could come back, and with it `goToPosture("LyingBelly")`, which would lay the robot on its belly. naoqi-sim does not: a family that has not misread in these measurements may in gestures they did not try, and the sim cannot lie down anyway: nothing in it knows where the floor is.
 
 ### The side the robot sits down over keeps its family, as on a NAO
 
