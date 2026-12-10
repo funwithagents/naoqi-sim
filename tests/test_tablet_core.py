@@ -471,3 +471,50 @@ def test_the_newest_tablet_wins_and_a_gone_tablet_is_noticed(tablet, head):
         first.close()
     wait_until(lambda: head.data[core.CONNECTED_KEY] is False)
     assert tablet.call("loadUrl", ["http://198.18.0.1/"]) is False
+
+
+# --- unplugging the tablet (specs/services/tablet.md, "Unplugging the tablet") ---------------------
+
+
+def test_the_service_goes_with_a_tablet_that_was_connected_and_comes_back_with_it(
+    tablet,
+):
+    """A Pepper's tablet provides ALTabletService: the front serves it while `plugged()`, which
+    is true at boot before any tablet, while one is connected, and false once it is gone."""
+    assert tablet.plugged() is True  # NAOqi booting, the tablet not connected yet
+    first = FakeTablet(tablet.link.port)
+    wait_until(lambda: tablet.link.connected)
+    assert tablet.plugged() is True
+    first.close()
+    wait_until(lambda: not tablet.link.connected)
+    assert tablet.plugged() is False
+    second = FakeTablet(tablet.link.port)
+    try:
+        wait_until(tablet.plugged)
+    finally:
+        second.close()
+
+
+def test_a_tablet_plugged_back_boots_to_the_idle_screen_with_its_settings(tablet, head):
+    """The tablet's app tells the head it booted: the first time, the head's state stays (what
+    NAOqi set during its boot); after that, the tablet was plugged back or restarted, and its
+    screen starts over, its settings (brightness, volume, keyboard...) kept."""
+    first = FakeTablet(tablet.link.port)
+    first.send({"type": "booted"})
+    tablet.call("setVolume", [3])
+    tablet.call("showWebview", ["http://198.18.0.1/apps/my-app/"])
+    wait_until(lambda: (first.last_state() or {}).get("view") == "web")
+    first.close()
+    wait_until(lambda: not tablet.link.connected)
+    second = FakeTablet(tablet.link.port)
+    try:
+        wait_until(lambda: second.last_state() is not None)
+        assert (second.last_state() or {}).get(
+            "view"
+        ) == "web"  # a reconnection alone keeps the page
+        second.send({"type": "booted"})
+        wait_until(lambda: (second.last_state() or {}).get("view") == "idle")
+        state = second.last_state() or {}
+        assert (state["url"], state["volume"]) == ("", 3)
+    finally:
+        second.close()

@@ -95,8 +95,13 @@ class Pepper:
 
     def close(self) -> None:
         for signal, link in self.links:
-            signal.disconnect(link)
-        # back to the tablet's defaults: awake, lit, the idle screen
+            try:
+                signal.disconnect(link)
+            except RuntimeError:  # its service went with an unplugged tablet
+                pass
+        # back to the tablet's defaults: awake, lit, the idle screen (the service again: a test
+        # may have unplugged the tablet, and with it the object it had)
+        self.tablet = self.nao.service("ALTabletService")
         self.tablet.setBrightness(1.0)
         self.tablet.wakeUp()
 
@@ -125,6 +130,40 @@ def test_the_robots_tablet_is_connected(pepper):
     assert pepper.tablet.robotIp() == "198.18.0.1"
     assert pepper.tablet.version()
     assert pepper.screen.state()["connected"] is True
+
+
+def test_an_unplugged_tablet_takes_its_service_and_comes_back_fresh(pepper):
+    """Unplugging (tablet.md, "Unplugging the tablet"): the robot loses the tablet and with it
+    ALTabletService, as a Pepper whose tablet drops; plugged back, the service returns and the
+    tablet starts over on its idle screen, its settings kept."""
+    nao = pepper.nao
+
+    def served() -> bool:
+        return "ALTabletService" in {s["name"] for s in nao.session.services()}
+
+    assert pepper.tablet.setVolume(7) is True
+    assert pepper.tablet.showWebview(BASE + "index.html") is True
+    pepper.screen.wait_for("web", 5)
+    try:
+        pepper.screen.unplug()
+        wait_until(lambda: not served(), 5, "ALTabletService gone")
+        assert not nao.service("ALMemory").getData("NaoqiSim/Tablet")
+        assert pepper.screen.state()["plugged"] is False
+        assert color(shot(pepper), 400, 640) == (0, 0, 0)  # the screen dark
+    finally:
+        pepper.screen.plug()
+    wait_until(served, 5, "ALTabletService back")
+    tablet = nao.service(
+        "ALTabletService"
+    )  # a new object: the old one went with the tablet
+    pepper.tablet = tablet
+    state = pepper.screen.wait_for("idle", 10)
+    assert state["url"] == ""
+    assert state["volume"] == 7
+    assert tablet.showWebview(BASE + "index.html") is True  # and it works as before
+    pepper.screen.wait_for("web", 5)
+    tablet.hideWebview()
+    tablet.setVolume(10)
 
 
 # --- the web view ----------------------------------------------------------------------------

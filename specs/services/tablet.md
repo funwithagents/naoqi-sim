@@ -225,6 +225,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 - **The tablet connects to the head**, as a Pepper's tablet does.
   - It connects to the hidden `_NaoqiSimTablet` service, on a port of the 2.5 container on that network, with the host link's framing ([devices.md](../host/devices.md), "The host link"). It retries every second until the head answers.
   - On each connection the head sends the tablet's whole state, and the newest connection wins.
+  - The tablet's app says when it has just started (`booted`), at its first connection after its start or after being plugged back ("Unplugging the tablet").
   - The link is not qi: the tablet needs no libqi (whose Linux wheels are x86_64 only), so its container runs on the machine's own architecture.
 
 ### `ALTabletService` and `_NaoqiSimTablet`, added on 2.5
@@ -259,7 +260,17 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - `setTabletLanguage` is kept in the state and not applied to the page, until open question 11 says what a robot's does. It answers True; a real Pepper whose tablet was already in French answered False to `setTabletLanguage("fr")` (Dec 7, 2026), and with that one answer it is not known what it accepts.
   - `getAvailableKeyboards` answers a real Pepper's two Android input methods, by their ids (`jp.co.omronsoft.iwnnime.ml/.standardcommon.IWnnLanguageSwitcher` and `com.android.inputmethod.latin/.LatinIME`, Dec 7, 2026), and `setKeyboard` takes one of them.
 - **The core holds the tablet's side**, so that `ALTabletService`'s object is a robot's and nothing else. It also tells the host whether a tablet is connected (`NaoqiSim/Tablet` in ALMemory, [status-service.md](../container/status-service.md)).
-- **With no tablet connected** (its container not started yet, or restarting), `ALTabletService` answers from its state. The calls that need the tablet answer as a robot's tablet that does not respond (open question 1).
+- **Before the tablet's first connection** (its container not started yet), `ALTabletService` answers from its state. The calls that need the tablet answer as a robot's tablet that does not respond (open question 1). Once a tablet has connected, losing it takes the service away ("Unplugging the tablet").
+
+### Unplugging the tablet
+
+A Pepper's tablet provides `ALTabletService` itself, so when it drops (a cable, a crash, a restart) the service goes, and every caller is written for that: each Tablet box checks for the service. Decided Dec 9, 2026 (open question 7): the sim's tablet can be unplugged and plugged back while it runs, and the service goes and comes with it.
+
+- **`sim.tablet.unplug()`** pulls the cable: the tablet closes its link and makes none until `plug()`; its screen goes dark and its page stops. Its viewers still show it, saying it is unplugged.
+- **The service goes with the tablet.** The core knows whether a tablet is plugged (`plugged()`: served before the tablet's first connection, as at boot, then while one is connected). The front asks it five times a second and takes `ALTabletService` out of NAOqi's service directory when it is not, and puts it back when it is. So a caller finds no `ALTabletService` while the tablet is out, and a new object once it is back, as on a Pepper: an object taken before is gone with its tablet. `NaoqiSim/Tablet` turns false and true with it.
+- **`sim.tablet.plug()`** puts the cable back: the tablet's app starts over, connects, and says it booted. The head starts the screen over from the idle screen, the tablet's settings kept (brightness, volume, language, keyboard, Wi-Fi, the touch scale), as a tablet that restarts keeps its Android settings and loses its pages. `plug()` returns once the robot is connected to it again and serves `ALTabletService`, which the front registers at its next look, within 0.2 s of the connection (`plug()` waits 0.5 s more).
+- **The same for a tablet that restarts on its own** (its container restarted): it boots, and the head starts its screen over. A connection lost and found again without a boot keeps the screen, as before.
+- `enabled: false` remains the tablet unplugged from the start: no container and no service at all.
 
 ### `_ALAutonomousTablet` and Life's transitions
 
@@ -355,7 +366,8 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
   - `screenshot()`, an RGB array, 1280×800;
   - `touch(x, y)`, a tap, and a drag;
   - typing text;
-  - waiting until something is shown.
+  - waiting until something is shown;
+  - `unplug()` and `plug()`, the tablet's cable ("Unplugging the tablet").
 - **A test's own Playwright**, for what `sim.tablet` does not do: locators, `expect`, reading and clicking the page's elements.
   - The tablet's Chromium serves the DevTools protocol, published on `127.0.0.1:9567` only (it is the browser's whole control). `sim.tablet.cdp_url` gives its address.
   - A test connects with `chromium.connect_over_cdp(sim.tablet.cdp_url)`, takes the tablet's page, and works in the web view's frame (`page.frame_locator(...)`, or `sim.tablet.web_frame(browser)` to get it).
@@ -396,7 +408,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
    A launcher's menu (a page that lists the applications and starts them) is the launcher's to test, with the same means: a `NaoqiSim` on 2.5, `PackageManager.install`, `sim.tablet` and Playwright over `cdp_url`. The live tier checks the features it relies on: a touch on the idle screen (`onTouchDownRatio` naming `OpenGLActivity`), a page's `QiSession`, and Life clearing the tablet when the activity ends.
 
    Steps 1 to 4 are built.
-5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window. The tablet's sound is built (Dec 9, 2026).
+5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the tablet in the sim window. The tablet's sound and its unplugging are built (Dec 9, 2026).
 
 ### Tests
 
@@ -526,7 +538,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
    - a tablet display beside the camera display, or painted on the model's `tablet_screen`;
    - on a real robot, `adb shell screencap` through the head (the login it needs, the rate it gives), or nothing.
 6. **The video's sound** (settled Dec 9, 2026: the `tablet` stream of the audio output, at the tablet's volume; "The tablet's sound").
-7. **Unplugging the tablet while the sim runs** (`sim.tablet.unplug()` and back), as a real tablet drops and restarts. `enabled: false` covers the tablet unplugged from the start.
+7. **Unplugging the tablet while the sim runs** (settled Dec 9, 2026: `sim.tablet.unplug()` and `plug()`, the service going and coming with the tablet; "Unplugging the tablet").
 8. **The tablet's network on the user's machine** (settled Dec 9, 2026: a clear error when another Docker network takes the addresses, no fallback; "The tablet's link").
 9. **A viewer elsewhere** (settled Dec 9, 2026: `tablet.share`, with a token per run; "The viewer").
 10. **The robot's settings page** (`/`, the robot image's `robotsgate`): taken from the robot image as the bridge is, once it is known what it needs of the head to work. Its store package needs `ALSystem` (built, [system.md](system.md)) and `ALStore`, which waits for `ALConnectionManager` (Dec 9, 2026, "As measured"): it waits for those services, not for the web server.

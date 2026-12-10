@@ -160,3 +160,19 @@ def test_a_tablet_that_is_not_there(fake):
     fake.close()
     with pytest.raises(TabletError, match="did not answer"):
         TabletClient(port, timeout=1).state()
+
+
+def test_its_cable_pulled_and_put_back(fake):
+    """`unplug()` and `plug()` go to the tablet's API; `plug()` returns once the robot is
+    connected to the tablet again, and `state()` says whether its cable is in."""
+    tablet = TabletClient(fake.port)
+    fake.state = {**fake.state, "plugged": False, "head": False}
+    tablet.unplug()
+    assert tablet.state()["plugged"] is False and not tablet.state()["connected"]
+    fake.state = {**fake.state, "plugged": True, "head": True}
+    tablet.plug(timeout=2)
+    assert [p for p in fake.posted if p[0] == "/api/plug"] == [
+        ("/api/plug", {"plugged": False}),
+        ("/api/plug", {"plugged": True}),
+    ]
+    assert tablet.state()["plugged"] is True

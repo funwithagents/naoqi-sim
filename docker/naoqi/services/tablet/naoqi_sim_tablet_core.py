@@ -272,6 +272,8 @@ class Tablet(object):
         self.next_id = 1
         self.pending = {}  # request id -> [threading.Event, answer]
         self.link = None
+        self.seen = False  # a tablet connected once: from then on, ALTabletService is its
+        self.booted = False  # a tablet booted once: the next boot is the tablet plugged back
         insert_data(CONNECTED_KEY, False)
         if port is not None:
             self.start(port)
@@ -324,11 +326,20 @@ class Tablet(object):
 
     # --- the tablet's side ------------------------------------------------------------------------
 
+    def plugged(self):
+        """Whether ALTabletService is to be served: a Pepper's tablet provides it, so it goes
+        with a tablet that was connected and comes back with it. Served from the start, before
+        the tablet's first connection, as the service is at boot (the front asks, and registers
+        or unregisters the service)."""
+        return not self.seen or (self.link is not None and self.link.connected)
+
     def _hello(self):
         return [{"type": "state", "state": self.snapshot()}]
 
     def _connected(self, connected):
         self.log("tablet %s" % ("connected" if connected else "gone"))
+        if connected:
+            self.seen = True
         self.insert_data(CONNECTED_KEY, connected)
         if not connected:
             with self.lock:
@@ -413,6 +424,17 @@ class Tablet(object):
             self.raise_event("ALTabletService/onInputText", [button, text])
         elif kind == "message":
             self.raise_event("ALTabletService/message", h.get("text", ""))
+        elif kind == "booted":
+            # the tablet's app started: after the first time, the tablet was plugged back (or
+            # restarted), and shows what a tablet that boots shows, its settings kept
+            again, self.booted = self.booted, True
+            if again:
+                self.log("the tablet booted again: its screen starts over")
+                with self.lock:
+                    keep = {k: self.state[k] for k in ("brightness", "volume", "language",
+                                                       "keyboard", "wifi", "scale")}
+                    self.state = dict(self.initial_state(), **keep)
+                self._show()
         else:
             self.log("unknown report %r" % kind)
 
