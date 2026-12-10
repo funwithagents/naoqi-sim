@@ -67,6 +67,7 @@
     "enabled": false,
     "port": 9565,
     "open": false,
-    "share": false
+    "share": false,
+    "window": true
   }
 }

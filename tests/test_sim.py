@@ -1072,6 +1072,22 @@ def test_a_peppers_tablet_is_on_the_robot_in_the_window(env):
     assert env.viewer.screens == []
 
 
+def test_a_tablet_kept_out_of_the_window_sends_it_nothing(env):
+    """`tablet.window: false`: the window and the tablet both run, the robot's tablet left blank."""
+    config = dataclasses.replace(pepper(window=False), viewer=WINDOW)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        assert naoqisim.tablet_url is not None
+        assert "launch" in " ".join(env.viewer.events)  # the window is up
+        time.sleep(
+            1.0
+        )  # a tablet in the window sends its first picture well within this
+        assert env.viewer.screens == []
+    finally:
+        asyncio.run(naoqisim.stop())
+
+
 def test_a_taken_tablet_port_fails_before_anything_starts(env):
     config = pepper()
     with socket.socket() as s:

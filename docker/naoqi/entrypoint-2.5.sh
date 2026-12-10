@@ -62,6 +62,18 @@ web_get() {
   return 1
 }
 
+# tablet_life_off: a Pepper's tablet with Life off from boot shows the idle screen in its
+# `disabled` state (0), as Life leaves it when it goes `disabled` (specs/services/tablet.md,
+# "`_ALAutonomousTablet` and Life's transitions"): Life starting `disabled` never runs that rule,
+# and the screen kept the tablet's default look. The head keeps the state until the tablet connects.
+tablet_life_off() {
+  [[ ${NAOQI_SIM_TABLET:-0} == 1 && ${NAOQI_SIM_ROBOT_LIFE:-off} != on ]] || return 0
+  local out
+  out=$(call ALTabletService._setOpenGLState 0 --hidden --json 2>&1) \
+    || fail "ALTabletService._setOpenGLState failed: $out"
+  log "tablet: the idle screen in Life's disabled state"
+}
+
 # web_server: nginx and the bridge, run beside NAOqi and stopped with it, then checked through
 # nginx: a JavaScript library and the bridge's socket.io handshake.
 web_server() {
@@ -104,5 +116,6 @@ vision_2d _ALFastPersonTracking _ALFindPersonHead ALMovementDetection
 dialog_language
 engagement_zones
 robot_state
+tablet_life_off
 web_server
 mark_ready

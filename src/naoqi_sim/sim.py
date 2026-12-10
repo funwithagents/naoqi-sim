@@ -285,7 +285,11 @@ class NaoqiSim:
                 world = None
                 if world_config is not None:
                     world = await self._step(abort, self._start_world, world_config)
-                    if self._tablet is not None and not self._config.viewer.headless:
+                    if (
+                        self._tablet is not None
+                        and self._config.tablet.window
+                        and not self._config.viewer.headless
+                    ):
                         await self._step(abort, self._start_tablet_in_window, world)
                 if any(s != "none" for s in self._config.video_input.sources.values()):
                     await self._step(abort, self._start_video_input, world)

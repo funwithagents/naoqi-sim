@@ -663,6 +663,16 @@ def test_a_pepper_has_its_tablet_and_a_nao_none(naoqi, has):
     assert (tablet.port, tablet.open) == (9565, False)
 
 
+def test_the_tablet_is_in_the_window_unless_the_config_says_not():
+    assert NaoqiSimConfig.from_dict(on("2.5")).tablet.window is True
+    config = NaoqiSimConfig.from_dict({**on("2.5"), "tablet": {"window": False}})
+    assert config.tablet.window is False and config.tablet.enabled is True
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({**on("2.5"), "tablet": {"window": "no"}})
+    assert error.value.key == "tablet.window"
+
+
 def test_a_tablet_on_a_nao_is_refused():
     with pytest.raises(ConfigError) as error:
         NaoqiSimConfig.from_dict({**on("2.8"), "tablet": {"enabled": True}})

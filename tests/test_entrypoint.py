@@ -686,6 +686,24 @@ def test_2_5_loads_a_peppers_tablet_service_when_the_sim_has_a_tablet(fakes):
     assert f"info _ALAutonomousTablet {URL_25}" in checked
 
 
+@pytest.mark.parametrize(("life", "set_state"), [("off", True), ("on", False)])
+def test_2_5_shows_lifes_disabled_screen_when_life_is_off_at_boot(
+    fakes, life, set_state
+):
+    """Life that starts `disabled` never takes the idle screen to its `disabled` state, as it
+    does when it goes there: the boot does, after the robot's state (specs/services/tablet.md)."""
+    env = {"NAOQI_SIM_TABLET": "1", **robot_env(("crouch", "off", life))}
+    ep = Entrypoint(fakes, "2.5", env)
+    ep.wait_for_ready()
+    ep.stop()
+    calls = calls_only(fakes)
+    disabled = f"call ALTabletService._setOpenGLState 0 --hidden --json {URL_25}"
+    assert (disabled in calls) is set_state
+    if set_state:
+        assert calls.index(disabled) > calls.index(f"call ALMotion.rest {URL_25}")
+        assert "tablet: the idle screen in Life's disabled state" in ep.output()
+
+
 def test_2_5_has_no_tablet_service_by_default(fakes):
     ep = Entrypoint(fakes, "2.5")
     ep.wait_for_ready()

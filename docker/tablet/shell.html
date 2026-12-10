@@ -57,7 +57,7 @@
   let imageUrl = '', videoUrl = '';
 
   // --- the idle screen: bubbles of our own, one look per _setOpenGLState state ---------------------
-  // A slow drift and a gentle swell, drawn IDLE_FPS times a second only: slow motion reads as alive
+  // A steady drift and a gentle swell, drawn IDLE_FPS times a second only: slow motion reads as alive
   // at a low frame rate, and every frame drawn is one the screencast encodes for the viewers and the
   // sim window. Each state its colour, brightness and pace, so a still frame tells it too.
   const IDLE_FPS = 6;
@@ -74,10 +74,16 @@
     '106': {hue: 190, sat: 70, alpha: 0.6, speed: 0.6, size: 1.0},   // boot
   };
   const g = $('idle').getContext('2d');
-  const bubbles = Array.from({length: 24}, (_, i) => ({
-    x: Math.random() * 1280, y: Math.random() * 800, r: 30 + Math.random() * 90,
-    vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, phase: i,  // pixels a second
-  }));
+  // Each bubble drifts 15 to 40 pixels a second at the default pace, in its own direction: a few
+  // pixels from one drawing to the next, which reads as motion at IDLE_FPS (3 pixels a second
+  // looked still)
+  const bubbles = Array.from({length: 24}, (_, i) => {
+    const heading = Math.random() * 2 * Math.PI, pace = 15 + Math.random() * 25;
+    return {
+      x: Math.random() * 1280, y: Math.random() * 800, r: 30 + Math.random() * 90,
+      vx: Math.cos(heading) * pace, vy: Math.sin(heading) * pace, phase: i,  // pixels a second
+    };
+  });
   let ripples = [];
   let last = 0;
   function bubble(x, y, r, look, alpha) {
@@ -110,7 +116,8 @@
       for (const b of bubbles) {
         b.x = (b.x + b.vx * look.speed * dt + 1280) % 1280;
         b.y = (b.y + b.vy * look.speed * dt + 800) % 800;
-        const swell = 0.9 + 0.1 * Math.sin(t / 2500 * look.speed + b.phase);
+        // a swell of about 4 s at the default pace
+        const swell = 0.88 + 0.12 * Math.sin(t / 650 * look.speed + b.phase);
         bubble(b.x, b.y, b.r * look.size * swell, look, look.alpha);
       }
     }
