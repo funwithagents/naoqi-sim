@@ -288,6 +288,16 @@ def test_content_goes_to_the_tablet_and_its_answer_comes_back(tablet, connected)
     assert tablet.call("getVideoPosition", []) == 42
 
 
+def test_the_volume_reaches_the_tablet_which_plays_its_sound_at_it(tablet, connected):
+    """The tablet's sound plays at its volume (specs/services/tablet.md, "The tablet's sound"):
+    a new volume goes to the tablet at once, in its state."""
+    wait_until(lambda: connected.last_state() is not None)
+    assert tablet.call("setVolume", [4]) is True
+    wait_until(lambda: connected.last_state()["volume"] == 4)
+    assert tablet.call("setVolume", [16]) is False
+    assert connected.last_state()["volume"] == 4
+
+
 def test_load_application_needs_the_package_and_loads_its_page(tablet, connected):
     assert tablet.call("loadApplication", ["missing"]) is False
     assert connected.of_type("load") == []

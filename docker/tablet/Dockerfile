@@ -6,10 +6,12 @@ FROM python:3.12-slim
 
 # Debian's Chromium: built with H.264 and AAC, which the tablet's documentation asks videos in
 # (Playwright's own Chromium is built without). socat relays the DevTools port to the container's
-# address, so the published port's DevTools URLs are valid from the host.
+# address, so the published port's DevTools URLs are valid from the host. PulseAudio is the tablet's
+# loudspeakers: Chromium plays into its one sink, whose monitor goes to the host's audio output.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       chromium socat fonts-dejavu-core fonts-noto-cjk ca-certificates \
+      pulseaudio pulseaudio-utils \
  && rm -rf /var/lib/apt/lists/*
 
 # Playwright (Apache-2.0) drives that Chromium over the DevTools protocol, with no browser of its

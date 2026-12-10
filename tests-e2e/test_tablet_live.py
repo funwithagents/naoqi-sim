@@ -12,6 +12,7 @@ The content is our own package's (tests-e2e/packages/naoqi_sim_test_tablet): a p
 animated GIF, a video and the application. A launcher's menu, a page that starts applications, is
 the launcher's to test, with the same means: these tests check the features it relies on."""
 
+import subprocess
 import time
 
 import numpy as np
@@ -271,6 +272,62 @@ def test_a_video_played_paused_resumed_and_stopped(pepper):
     wait_until(lambda: pepper.tablet.getVideoPosition() > held, 5, "playing again")
     assert pepper.tablet.stopVideo() is True
     pepper.screen.wait_for("idle", 5)
+
+
+def tablet_sound(pepper, volume: int, after: float):
+    """The clip played at the tablet's `volume`: the `tablet` stream it gave, and the loudest
+    run of the mix since `after` (the robot's loudspeakers, where the tablet's sound plays)."""
+    assert pepper.tablet.setVolume(volume) is True
+    assert pepper.tablet.playVideo(BASE + "clip.mp4") is True
+    pepper.wait_fired("videoStarted", 10)
+    time.sleep(2.0)
+    assert pepper.tablet.stopVideo() is True
+    sink = pepper.nao.sink
+    stream = sink.wait_for(
+        lambda p: p.stream == "tablet" and p.started_at >= after and p.ended_at, 5
+    )
+    mix = max(
+        (m for m in sink.mixes if m.started_at >= after),
+        key=lambda m: len(m.pcm),
+    )
+    return stream, np.abs(np.frombuffer(mix.pcm, "<i2").astype(np.int32)).max()
+
+
+def test_a_videos_sound_plays_on_the_host_at_the_tablets_volume(pepper):
+    """The tablet's sound (tablet.md, "The tablet's sound"): the clip's tone reaches the audio
+    output as the `tablet` stream while it plays, ends with it, and plays at the volume."""
+    try:
+        loud, loud_peak = tablet_sound(pepper, 15, time.monotonic())
+        assert (loud.rate, loud.channels) == (48000, 2)
+        samples = np.frombuffer(loud.pcm, "<i2")
+        assert np.abs(samples).max() > 3000  # the tone, not silence
+        assert 1.5 <= loud.duration_s <= 4.0  # the 2 s played, and a short quiet end
+        _, quiet_peak = tablet_sound(pepper, 5, loud.ended_at or time.monotonic())
+        assert quiet_peak == pytest.approx(loud_peak / 3, rel=0.25)
+    finally:
+        pepper.tablet.setVolume(10)
+
+
+def test_a_restarted_tablet_comes_back_with_its_sound(pepper):
+    """The tablet's container restarted (a crash, `docker restart`): it starts again, its sound
+    with it, and the robot connects to it (tablet.md, "The tablet's sound")."""
+    subprocess.run(["docker", "restart", "naoqi-sim-tablet"], check=True, timeout=60)
+    pepper.screen.wait_connected(60)
+    nao = pepper.nao
+    wait_until(  # the robot serves ALTabletService again once connected to its tablet
+        lambda: "ALTabletService" in {s["name"] for s in nao.session.services()},
+        5,
+        "ALTabletService back",
+    )
+    # a new service object, and its signals: what was connected went with the old tablet
+    back = Pepper(nao)
+    try:
+        stream, _ = tablet_sound(back, 15, time.monotonic())
+        assert np.abs(np.frombuffer(stream.pcm, "<i2")).max() > 3000
+        back.tablet.setVolume(10)
+    finally:
+        back.close()
+    pepper.tablet = nao.service("ALTabletService")
 
 
 # --- dialogs ---------------------------------------------------------------------------------

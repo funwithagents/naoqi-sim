@@ -185,6 +185,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 | On a Pepper | On the sim | How close |
 | --- | --- | --- |
 | The tablet app's `ALTabletService` (Java, on Android) | `ALTabletService`, a C++ front in the 2.5 container's `naoqi-service` over a Python 2.7 core, with the app's whole API | Same members, signatures and return types; plus the `ALModule` generics every NAOqi module has |
+| The tablet's loudspeakers | PulseAudio in the `tablet` container, its sound sent to the host's audio output as the `tablet` stream | Same sounds at the tablet's volume, heard with the robot's voice |
 | The tablet's web view (Crosswalk, a 2015 Chromium) | A headless current Chromium in a `tablet` container, laying pages out on the same 1707×1067 viewport | Same pages, same URLs, same binding; a newer engine (see "Known differences") |
 | `ALTabletBinding` | Defined in every page before its own scripts | `raiseEvent`, plus whatever open question 3 finds |
 | The bubbles, the dialogs, the alert, the image and video views | Our own drawing of each, with no Aldebaran artwork, one look per `_setOpenGLState` state | Same states and transitions; another look |
@@ -295,8 +296,19 @@ The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a c
   - A drag on the tablet's own views (the idle screen, an image, a video) is never taken as a pan, so each move is reported. In a page, where the browser may pan, a cancelled pointer is reported as the finger's up.
   - Keys typed in a viewer go to the page or to the input dialog.
 - **Images** are drawn in the image view on the background colour. A paused GIF shows the frame it was on, drawn over it until it is resumed.
-- **Videos play in the tablet** in H.264 and AAC, as the tablet's documentation asks for. That takes Debian's Chromium, built with those codecs, rather than Playwright's own, built without. Their sound is not played at first: a Pepper's video sound comes from the tablet's speakers, not the robot's (open question 6).
+- **Videos play in the tablet** in H.264 and AAC, as the tablet's documentation asks for. That takes Debian's Chromium, built with those codecs, rather than Playwright's own, built without. Their sound plays on the host ("The tablet's sound", below).
 - **Built, verified and waited for** with the other engines, by `fetch-and-build-images` and `NaoqiSim.start()`. A healthcheck says Chromium is up. The container is started only for a Pepper with its tablet.
+
+### The tablet's sound
+
+A Pepper's tablet has its own loudspeakers: a video's sound, and whatever a page plays (an `<audio>`, Web Audio), comes from them, at the tablet's volume (`setVolume`, 0 to 15), not the robot's. Decided Dec 9, 2026 (open question 6): the sim plays it.
+
+- **Chromium plays into PulseAudio** in the `tablet` container: one null sink, the tablet's loudspeakers, which nothing plays to a device. The driver reads its monitor, 48 kHz stereo, 20 ms at a time (`parec`).
+- **It goes to the host's audio output as the `tablet` stream** ([audio-output.md](../host/audio-output.md)), mixed with the robot's speech and sounds: the user hears the tablet where they hear the robot, and the robot's microphones hear it too, as a Pepper's hear its tablet beside them.
+- **Only while it sounds.** The stream opens at the first chunk that is not silence and closes after half a second of silence, so a tablet that plays nothing holds no stream open and the mix is not kept running.
+- **At the tablet's volume.** The stream's gain is the tablet's volume over 15 (10 at boot, two thirds); `setVolume` changes a playing stream from its next tick. The robot's own volume does not change it, as on a Pepper.
+- **No audio output, no sound**: a tablet that cannot reach it plays silently and tries again at its next sound.
+- **A restarted tablet gets its sound back.** A container that restarts keeps what its PulseAudio left (a pid file, a runtime folder), which stops a new one from starting: the driver clears them first. If PulseAudio still does not start, the tablet runs silent rather than not at all.
 
 ### The viewer
 
@@ -357,7 +369,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
 - **No Android.** Android packages, the Android launcher (`_launchApk("jp.softbank.rb.rald")`) and the tablet's own settings do not exist. The members that use them answer as for a tablet with nothing installed.
 - **The idle screen is our own drawing**, in the robot's states.
 - **The tablet's language** is kept and not applied to pages (open question 11).
-- **No video sound** (open question 6).
+- **The tablet's sound comes from the robot's loudspeakers' place**, mixed with its voice, where on a Pepper it comes from the tablet's own, a little lower on its chest.
 - **A drag a page pans** ends, for the head, where the pan began: Chromium cancels the pointer there, while Android reports the finger's moves and up whatever the page does with them.
 
 ### Options set aside
@@ -384,7 +396,7 @@ naoqi-viewer's window is MuJoCo, with no web engine, but it can show pictures: i
    A launcher's menu (a page that lists the applications and starts them) is the launcher's to test, with the same means: a `NaoqiSim` on 2.5, `PackageManager.install`, `sim.tablet` and Playwright over `cdp_url`. The live tier checks the features it relies on: a touch on the idle screen (`onTouchDownRatio` naming `OpenGLActivity`), a page's `QiSession`, and Life clearing the tablet when the activity ends.
 
    Steps 1 to 4 are built.
-5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the video's sound, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window.
+5. **Later**: what the dialog and basic awareness do with the tablet, the tablet's language applied to pages, the tablet unplugged and plugged back while the sim runs, the tablet in the sim window. The tablet's sound is built (Dec 9, 2026).
 
 ### Tests
 
@@ -513,7 +525,7 @@ Deferrals: each is a detail within the design, to read on the real Pepper 2.5.10
 5. **The tablet in naoqi-viewer**:
    - a tablet display beside the camera display, or painted on the model's `tablet_screen`;
    - on a real robot, `adb shell screencap` through the head (the login it needs, the rate it gives), or nothing.
-6. **The video's sound**: played through the audio output as a `tablet` stream (the host's loudspeakers, but not the robot's), or left silent.
+6. **The video's sound** (settled Dec 9, 2026: the `tablet` stream of the audio output, at the tablet's volume; "The tablet's sound").
 7. **Unplugging the tablet while the sim runs** (`sim.tablet.unplug()` and back), as a real tablet drops and restarts. `enabled: false` covers the tablet unplugged from the start.
 8. **The tablet's network on the user's machine** (settled Dec 9, 2026: a clear error when another Docker network takes the addresses, no fallback; "The tablet's link").
 9. **A viewer elsewhere** (settled Dec 9, 2026: `tablet.share`, with a token per run; "The viewer").

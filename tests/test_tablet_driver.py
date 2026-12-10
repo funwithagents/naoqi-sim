@@ -3,13 +3,16 @@ tablet's link"): its framing against the host's, Chromium's errors as Android's 
 touches it reports, and its link against the real head, ALTabletService's core, in one process."""
 
 import asyncio
+import subprocess
 import threading
 import time
 
 import naoqi_sim_tablet as driver
 import naoqi_sim_tablet_core as core
+import numpy as np
 import pytest
 
+from naoqi_sim.audio_output import AudioOutput, MemorySink, Server
 from naoqi_sim.host_link import encode, read_message
 
 pytestmark = pytest.mark.container_code
@@ -280,3 +283,102 @@ def test_a_shared_viewer_needs_its_token_from_any_address():
         cookies={driver.TOKEN_COOKIE: "s3cret"},
         **lan,
     ) == (0, "")
+
+
+# --- the tablet's sound (specs/services/tablet.md, "The tablet's sound") ---------------------------
+
+
+@pytest.fixture
+def output():
+    """The host's audio output, its streams kept in memory."""
+    sink = MemorySink()
+    server = Server(("127.0.0.1", 0), AudioOutput(sink))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+    yield sink, f"{host}:{port}"
+    server.shutdown()
+    server.server_close()
+
+
+def tone(chunks: int, amplitude: int = 8000) -> list[bytes]:
+    """20 ms chunks of a 480 Hz square wave, s16le stereo at 48 kHz."""
+    frames = np.where((np.arange(960) // 50) % 2 == 0, amplitude, -amplitude)
+    chunk = np.repeat(frames, 2).astype("<i2").tobytes()
+    return [chunk] * chunks
+
+
+SILENCE = bytes(driver.SOUND_CHUNK)
+
+
+def test_the_tablets_sound_plays_as_its_own_stream_while_it_sounds(output):
+    """What Chromium plays reaches the audio output as one `tablet` stream, opened at the
+    first sound and ended after a quiet spell, so a silent tablet holds no stream open."""
+    sink, address = output
+
+    async def go():
+        relay = driver.SoundRelay(address, quiet_s=0.2)
+        for chunk in [SILENCE] * 20:  # nothing playing: no stream
+            await relay.feed(chunk)
+        assert relay.writer is None
+        for chunk in tone(25) + [SILENCE] * 5 + tone(25) + [SILENCE] * 12:
+            await relay.feed(chunk)
+        assert relay.writer is None  # closed after 0.2 s of silence
+        # played in real time: the next sound comes once it has (here, faster than real time)
+        await asyncio.to_thread(sink.wait_for, lambda p: p.ended_at is not None, 5)
+        for chunk in tone(10) + [SILENCE] * 12:  # the next sound: a new stream
+            await relay.feed(chunk)
+
+    asyncio.run(go())
+    deadline = time.monotonic() + 5
+    while len([p for p in sink.playbacks if p.ended_at]) < 2:
+        assert time.monotonic() < deadline, sink.playbacks
+        time.sleep(0.05)
+    first, second = [p for p in sink.playbacks if p.stream == "tablet"]
+    assert not first.interrupted
+    assert (first.rate, first.channels) == (48000, 2)
+    # the first: both tones and the short gap between them, then the quiet spell that closed it
+    assert first.pcm == b"".join(tone(25) + [SILENCE] * 5 + tone(25) + [SILENCE] * 10)
+    assert second.pcm.startswith(b"".join(tone(10)))
+
+
+def test_the_tablets_volume_is_its_streams(output):
+    """ALTabletService.setVolume (0 to 15) scales the tablet's stream, from its next tick."""
+    sink, address = output
+
+    async def go():
+        relay = driver.SoundRelay(address, quiet_s=0.1)
+        await relay.set_volume(5)  # before any sound: the next stream's
+        for chunk in tone(25) + [SILENCE] * 6:
+            await relay.feed(chunk)
+
+    asyncio.run(go())
+    sink.wait_for(lambda p: p.stream == "tablet" and p.ended_at is not None, 5)
+    mix = sink.mixes[-1]
+    peak = np.abs(np.frombuffer(mix.pcm, "<i2")).max()
+    assert peak == pytest.approx(8000 * 5 / 15, rel=0.02)
+    assert driver.sound_volume(15) == 1.0 and driver.sound_volume(0) == 0.0
+
+
+def test_the_tablets_sound_starts_over_what_a_previous_run_left_and_never_stops_the_tablet(
+    tmp_path, monkeypatch
+):
+    """A tablet container restarted keeps the files its PulseAudio left (a pid file, a runtime
+    folder), which stop a new one from starting: they are cleared first; and if it still does
+    not start, the tablet runs silent, not dead."""
+    socket_dir = tmp_path / "pulse"
+    leftover = tmp_path / "pulse-runtime-1"
+    for folder in (socket_dir, leftover):
+        folder.mkdir()
+        (folder / "pid").write_text("17")
+    monkeypatch.setattr(driver, "PULSE_SOCKET", str(socket_dir / "native"))
+    monkeypatch.setattr(driver, "PULSE_LEFTOVERS", (str(tmp_path / "pulse-runtime-*"),))
+    ran: list[list[str]] = []
+
+    def pulseaudio(args, check):
+        ran.append(args)
+        assert not leftover.exists() and not (socket_dir / "pid").exists()
+        raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(driver.subprocess, "run", pulseaudio)
+    assert driver.start_pulse() is False
+    assert ran and ran[0][0] == "pulseaudio" and socket_dir.is_dir()

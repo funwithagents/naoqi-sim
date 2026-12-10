@@ -15,9 +15,11 @@ host's fast tier; aiohttp and Playwright are imported where the browser runs.
 
 import asyncio
 import base64
+import glob
 import json
 import logging
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -35,6 +37,8 @@ HTTP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_HTTP_PORT", "9565"))
 # the token a viewer on the network needs (tablet.share), empty when it is local only
 PUBLIC_PORT = int(os.environ.get("NAOQI_SIM_TABLET_PORT") or HTTP_PORT)
 TOKEN = os.environ.get("NAOQI_SIM_TABLET_TOKEN", "")
+# The host's audio output, where the tablet's sound plays as its `tablet` stream; empty: silent
+SOUNDCARD = os.environ.get("NAOQI_SIM_SOUNDCARD", "")
 CDP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_CDP_PORT", "9567"))
 CHROMIUM = os.environ.get("NAOQI_SIM_TABLET_CHROMIUM", "/usr/bin/chromium")
 SHELL_URL = f"http://127.0.0.1:{HTTP_PORT}/shell"
@@ -162,6 +166,108 @@ class Access:
         return None
 
 
+# --- the tablet's sound (specs/services/tablet.md, "The tablet's sound") --------------------------
+
+SOUND_RATE, SOUND_CHANNELS = 48000, 2
+SOUND_CHUNK = SOUND_RATE * SOUND_CHANNELS * 2 // 50  # 20 ms of s16le stereo
+SOUND_STREAM = "tablet"
+MAX_VOLUME = 15  # ALTabletService.setVolume's
+
+
+def sound_volume(volume: Any) -> float:
+    """The audio output's gain for the tablet's volume, 0 to 15."""
+    try:
+        return max(0.0, min(1.0, float(volume) / MAX_VOLUME))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+class SoundRelay:
+    """The tablet's loudspeakers: what Chromium plays (its sink's monitor, 20 ms at a time) sent
+    to the host's audio output as one `tablet` stream while it sounds. A stream opens at the first
+    chunk that is not silence and closes after `quiet_s` of silence, so the output's mix is not
+    held open by a tablet that plays nothing. The tablet's volume is the stream's."""
+
+    def __init__(
+        self,
+        address: str,
+        quiet_s: float = 0.5,
+        open_connection: Callable[..., Awaitable[Any]] = asyncio.open_connection,
+    ):
+        host, port = address.rsplit(":", 1)
+        self.host, self.port = host, int(port)
+        self.quiet_chunks = max(1, round(quiet_s * 50))
+        self.open_connection = open_connection
+        self.volume = sound_volume(10)
+        self.writer: asyncio.StreamWriter | None = None
+        self.silent = (
+            0  # chunks of silence since the last sound, while a stream is open
+        )
+
+    async def feed(self, chunk: bytes) -> None:
+        sounding = chunk.count(0) != len(chunk)
+        if self.writer is None:
+            if not sounding:
+                return
+            if not await self._open():
+                return
+        assert self.writer is not None
+        self.silent = 0 if sounding else self.silent + 1
+        try:
+            self.writer.write(chunk)
+            await self.writer.drain()
+        except (ConnectionError, OSError):
+            self.writer = None  # the output went away: a new stream at the next sound
+            return
+        if self.silent >= self.quiet_chunks:
+            await self.close()
+
+    async def set_volume(self, volume: Any) -> None:
+        gain = sound_volume(volume)
+        if gain == self.volume:
+            return
+        self.volume = gain
+        if self.writer is not None:
+            await self._command({"cmd": "set", "stream": SOUND_STREAM, "volume": gain})
+
+    async def close(self) -> None:
+        writer, self.writer = self.writer, None
+        if writer is not None:
+            try:
+                writer.write_eof()  # the stream plays to its end
+                await writer.drain()
+            except (ConnectionError, OSError):
+                pass
+            writer.close()
+
+    async def _open(self) -> bool:
+        header = {
+            "cmd": "play",
+            "stream": SOUND_STREAM,
+            "rate": SOUND_RATE,
+            "channels": SOUND_CHANNELS,
+            "format": "s16le",
+            "volume": self.volume,
+        }
+        try:
+            _, writer = await self.open_connection(self.host, self.port)
+            writer.write(json.dumps(header).encode() + b"\n")
+        except (ConnectionError, OSError) as e:
+            log.debug("no audio output at %s:%d: %s", self.host, self.port, e)
+            return False
+        self.writer, self.silent = writer, 0
+        return True
+
+    async def _command(self, header: dict) -> None:
+        try:
+            _, writer = await self.open_connection(self.host, self.port)
+            writer.write(json.dumps(header).encode() + b"\n")
+            await writer.drain()
+            writer.close()
+        except (ConnectionError, OSError):
+            pass
+
+
 class Link:
     """The tablet's connection to the head: retried every second, the head's messages handed to
     `on_message`, `on_connect` called each time (the head then sends the whole state)."""
@@ -282,6 +388,7 @@ class Tablet:
         self.ready = asyncio.Event()
         self.loading = False
         self.resync = False
+        self.sound = SoundRelay(SOUNDCARD) if SOUNDCARD else None
 
     # --- what the head sends ---
 
@@ -335,6 +442,8 @@ class Tablet:
 
     async def apply(self, state: dict) -> None:
         self.state = state
+        if self.sound is not None and "volume" in state:
+            await self.sound.set_volume(state["volume"])
         await self.page.evaluate("(s) => window.shell.apply(s)", state)
         # after a (re)connection only, the page the head's state names, if the web view has
         # another: otherwise the head's own request loads it
@@ -435,6 +544,73 @@ class Tablet:
         await self.touch("up", x, y)
 
 
+PULSE_SOCKET = "/tmp/naoqi-sim-pulse/native"
+
+
+# What a PulseAudio that ran in this container before leaves behind (its pid file and runtime folder),
+# which a container restarted keeps, and which stop a new one from starting
+PULSE_LEFTOVERS = (
+    "/root/.config/pulse",
+    "/tmp/pulse-*",
+    "/run/pulse",
+    "/var/run/pulse",
+)
+
+
+def start_pulse() -> bool:
+    """PulseAudio with one sink, the tablet's speakers, which Chromium plays into (it finds the
+    server through PULSE_SERVER) and whose monitor the relay reads. Nothing reaches a device.
+    False when it does not start: the tablet then runs silent rather than not at all."""
+    for pattern in (os.path.dirname(PULSE_SOCKET), *PULSE_LEFTOVERS):
+        for path in glob.glob(pattern):
+            shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(os.path.dirname(PULSE_SOCKET), exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "pulseaudio",
+                "--daemonize=yes",
+                "--exit-idle-time=-1",
+                "--disallow-exit",
+                "--system=no",
+                "-n",  # no default configuration: only the modules below
+                "--load=module-null-sink sink_name=tablet rate=48000 channels=2",
+                f"--load=module-native-protocol-unix socket={PULSE_SOCKET} auth-anonymous=1",
+                "--load=module-always-sink",
+            ],
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as e:
+        log.warning("the tablet's sound did not start (%s): it plays silent", e)
+        return False
+    os.environ["PULSE_SERVER"] = f"unix:{PULSE_SOCKET}"
+    return True
+
+
+async def pump_sound(relay: SoundRelay) -> None:  # pragma: no cover - the container's
+    """The sink's monitor, read 20 ms at a time, into the relay, for as long as the tablet runs."""
+    while True:
+        rec = await asyncio.create_subprocess_exec(
+            "parec",
+            "--raw",
+            "--device=tablet.monitor",
+            f"--rate={SOUND_RATE}",
+            f"--channels={SOUND_CHANNELS}",
+            "--format=s16le",
+            "--latency-msec=20",
+            stdout=asyncio.subprocess.PIPE,
+        )
+        assert rec.stdout is not None
+        try:
+            while True:
+                chunk = await rec.stdout.readexactly(SOUND_CHUNK)
+                await relay.feed(chunk)
+        except asyncio.IncompleteReadError:
+            log.warning("the tablet's sound monitor stopped: restarting it")
+        await relay.close()
+        await asyncio.sleep(RETRY_S)
+
+
 def start_chromium() -> subprocess.Popen:
     """Chromium, headless, with its DevTools port on 127.0.0.1, relayed to the container's own
     address (so the published port and the DevTools URLs it gives are the same)."""
@@ -471,6 +647,10 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     from playwright.async_api import async_playwright
 
     tablet = Tablet()
+    if (
+        tablet.sound is not None and not start_pulse()
+    ):  # before Chromium, which finds it in the environment
+        tablet.sound = None
     chromium = start_chromium()
     for _ in range(100):
         try:
@@ -686,6 +866,8 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
         HEAD,
     )
     link = asyncio.ensure_future(tablet.link.run())
+    if tablet.sound is not None:
+        asyncio.ensure_future(pump_sound(tablet.sound))
     try:
         await asyncio.Event().wait()
     finally:
