@@ -84,12 +84,10 @@ jobs:
         # TEMPORARY (crash-trace hunt): 2.1 only, each arm of tests-e2e/test_crash_hunt_live.py
         # in two jobs. Revert before merging.
         include:
-          - { version: "2.1", arm: keep-M-belly, mode: sit, shard: 1 }
-          - { version: "2.1", arm: keep-M-belly, mode: sit, shard: 2 }
-          - { version: "2.1", arm: keep-M-belly, mode: gesture, shard: 1 }
-          - { version: "2.1", arm: keep-M-belly, mode: gesture, shard: 2 }
-          - { version: "2.1", arm: current, mode: gesture, shard: 1 }
-          - { version: "2.1", arm: none, mode: gesture, shard: 1 }
+          - { version: "2.8", arm: keep-M-belly, mode: sit, shard: 1 }
+          - { version: "2.8", arm: keep-M-belly, mode: sit, shard: 2 }
+          - { version: "2.8", arm: keep-M-belly, mode: gesture, shard: 1 }
+          - { version: "2.8", arm: current, mode: sit, shard: 1 }
     steps:
       # The 2.8 image and its `docker save` archive take about 13 GB, the suite 1.3 GB more on
       # a cold build: drop the toolchains naoqi-sim never uses. Every entry, so they stay alike.

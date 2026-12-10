@@ -104,8 +104,8 @@ def load_arms_library(nao, posture) -> None:
 
 @pytest.mark.parametrize("cycle", range(CYCLES))
 def test_cycle(nao, cycle):
-    if nao.version.name != "2.1":
-        pytest.skip("the hunt is 2.1's")
+    if nao.version.name not in ("2.1", "2.8"):
+        pytest.skip("a NAO's library")
     posture = nao.service("ALRobotPosture")
     memory = nao.service("ALMemory")
     if LOADED not in memory.getDataListName():  # once per boot: ALMemory starts empty
