@@ -75,6 +75,9 @@ def erased(entries) -> set[int]:
         "keep-M12": current - {i for i in near if hops[i] <= 2},
         "keep-M-back": current - back,
         "keep-M-belly": current - (near - back),
+        # round 5: the entries a gesturing robot came nearest to on the suite's library, both versions
+        "min": current & {5001, 5002, 1005002, 2104, 1002000, 1002104},
+        "lyingback": {i for i in current if entries[i].family == "LyingBack"},
         "keep-all-belly": {
             i for i in current if entries[i].family not in ("Belly", "LyingBelly")
         },
