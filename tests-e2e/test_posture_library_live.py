@@ -6,7 +6,7 @@ import threading
 import time
 
 import pytest
-from support import known_issue, nao_only
+from support import nao_only
 
 UPRIGHT = {"Standing", "Sitting", "SittingOnChair", "Crouching"}
 
@@ -22,10 +22,10 @@ def rest_at_the_end(nao):
 
 
 def test_the_lying_entries_were_erased_at_boot(nao):
-    kept = {"2.1": 58, "2.8": 91}[nao.version.name]
+    kept = {"2.1": 64, "2.8": 97}[nao.version.name]
     assert (
         nao.service("ALMemory").getData("NaoqiSim/PostureLibrary")
-        == f"erased 77, kept {kept}"
+        == f"erased 71, kept {kept}"
     )
     assert nao.service("ALRobotPosture")._getLibrarySize() == kept
 
@@ -70,16 +70,9 @@ def test_a_lying_posture_is_refused(nao, lying):
     assert lying not in posture.getPostureList()
 
 
-def test_the_robot_sits_down_over_its_side_and_gets_up(request, nao):
-    """The way to Sit goes over the right side, read as a side as on a NAO, never as lying."""
-    known_issue(
-        request,
-        nao,
-        "naoqi-bin sometimes aborts at a sit-down, the session closed "
-        '(posture-library.md, "Known issue: on 2.1")',
-        versions=("2.1",),
-        intermittent=RuntimeError,
-    )
+def test_the_robot_sits_down_over_its_side_and_gets_up(nao):
+    """The way to Sit goes over the right side, read as a side as on a NAO, never as lying; the
+    family read all the while, which aborted 2.1's naoqi-bin without the belly entries it needs."""
     nao.service("ALMotion").wakeUp()
     posture = nao.service("ALRobotPosture")
     assert posture.goToPosture("Stand", 0.8)

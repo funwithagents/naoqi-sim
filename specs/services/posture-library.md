@@ -17,7 +17,7 @@ tests:
 
 **Status:** Implemented
 
-Plans: [202611302125_posture-library-trim.md](../../plans/202611302125_posture-library-trim.md), [202612040214_posture-library-keep-21007.md](../../plans/202612040214_posture-library-keep-21007.md).
+Plans: [202611302125_posture-library-trim.md](../../plans/202611302125_posture-library-trim.md), [202612040214_posture-library-keep-21007.md](../../plans/202612040214_posture-library-keep-21007.md), [202612101212_posture-library-keep-belly-entries.md](../../plans/202612101212_posture-library-keep-belly-entries.md).
 
 ## Purpose
 
@@ -56,7 +56,19 @@ The second rule keeps the entries the robot sits down over: sitting down goes ov
 
 One entry stays whatever the rule says: **21007**, the left side's first, which NAOqi asks for by its id at each sit-down. Left out, both versions log `posture: unexpectedly, posture with id "21007" is not in the posture library` twice at each `goToPosture("Sit")`, and on 2.1 `naoqi-bin` then aborts (`free(): invalid size`) in two sit-downs out of three, every client losing its session (measured Dec 4, 2026, on a fresh sim and in the live tier). Neither erasing the running library first (`_eraseAllPostures`) nor removing the link to it (`_removeNeighbourFromPosture`) stops the lookup: NAOqi asks for the id itself. Kept as it is, a `Left` entry linked to the kept `Sitting` one before it, the error is gone and 2.1 sat down and stood up five times in five; on 2.8 the error is gone too, the robot in `Sit` ten times in ten (the call answering `True` 8 times: the "Known issue" below). Its one kept link goes to the `Sitting` entry before it, and only that entry links to it: it is on no route, and no route between the named postures costs less with it, so no move goes through it.
 
-On both versions that leaves out 77 entries (every `LyingBack`, `LyingBelly`, `LyingLeft`, `LyingRight`, `Belly` and `Unknown` one, and the `Left` ones but 21007) and keeps the rest: 58 on 2.1, 91 on 2.8.
+Six more stay whatever the rule says: **1003005, 1003006, 1010022, 1300403** (`Belly`) **and 1010023, 1010024** (`LyingBelly`), mirrored belly entries that `ALRobotPosture`'s family reading needs. Left out, 2.1's `naoqi-bin` aborts (`free(): invalid size`) when a client reads the family (`getPostureFamily`) while the robot sits down: in the reading itself, the backtrace in `ALRobotPosture`'s search for the nearest entries ([container.md](../container/container.md), "Entrypoint"). Measured on CI, Dec 10, 2026, `Stand`, `Sit`, `Stand` with the family read every 0.1 s:
+
+| 2.1 | Sit-downs | `naoqi-bin` aborted |
+|---|---|---|
+| The library without them, the family read | about 130 | about 1 in 2 |
+| The library without them, nothing read | 100 | 0 |
+| The suite's own library, the family read | 100 | 0 |
+| Our library with nothing left out | 40 | 0 |
+| The six kept | 160 | 0 |
+
+Leaving out the six alone does not do it, and keeping only some of them does not stop it (1 to 3 aborts in 40); kept, a client reading the family while the robot moves no longer brings NAOqi down. 2.8 never aborted. They are kept on both versions, as the rule is: with them, 2.8 sat down and stood up 80 times in 80, the family upright or `Right` throughout. A gesturing robot never comes nearest to them: measured with every `Belly` and `LyingBelly` entry kept, 8 times 120 s of `ALAnimatedSpeech` from `StandInit` on each version read `Standing` in every sample, where the suite's own library read `LyingBack` in 93 samples of 4,775 on 2.1 and 4,407 of 4,714 on 2.8. The entries a gesturing robot came nearest to were all `LyingBack` ones (`ALRobotPosture._getPosture()` names them): 5001, 5002, 1005002 on 2.1; 5001, 2104, 1002000, 1002104 on 2.8. Leaving out only those is not enough: the named `LyingBack` comes nearest next (2.8, 8 runs in 8). Leaving out every `LyingBack` entry, and only them, is enough for the readings, but keeps `LyingBelly` reachable and the left side, which the robot then sits down over; naoqi-sim leaves out every lying entry and keeps the lying postures refused.
+
+On both versions that leaves out 71 entries (every `LyingBack`, `LyingLeft`, `LyingRight` and `Unknown` one, the `LyingBelly` and `Belly` ones but the six above, and the `Left` ones but 21007) and keeps the rest: 64 on 2.1, 97 on 2.8.
 
 ### The side the robot sits down over keeps its family, as on a NAO
 
@@ -73,19 +85,20 @@ So under Life with that application, a robot is sat down by an activity, not by 
 
 ### How
 
-naoqi-sim writes a library of its own and has `ALRobotPosture` load it. The suite's file is read, never changed, and the rule is computed from the file at each boot, the one id NAOqi asks for aside (`share/naoqi/robot_posture/postures_naoh25.xml`; every robot naoqi-sim runs has a NAO H25's body).
+naoqi-sim writes a library of its own and has `ALRobotPosture` load it. The suite's file is read, never changed, and the rule is computed from the file at each boot, the entries NAOqi needs aside (`share/naoqi/robot_posture/postures_naoh25.xml`; every robot naoqi-sim runs has a NAO H25's body).
 
 A hidden module, `_NaoqiSimPostureLibrary`, with one method:
 
 | Method | What it does |
 |---|---|
-| `trim()` | Reads the suite's library file and writes ours, `naoqi_sim_postures.xml`, beside it (the suite's folder is the one place where both versions' `ALRobotPosture` finds a library by name: 2.1 also looks in the user's data folder, 2.8 does not, measured): the kept entries, as they were but for their links to the others. Then `ALRobotPosture._loadPostureLibraryFromName("naoqi_sim_postures.xml")` and `_generateCartesianMap()`: the family is read from a map of the library's shapes, which a load leaves as it was (measured without it: the family reads empty through gestures, and NAOqi logs `posture with id "5001" is not in the posture library` hundreds of times). Answers `[left out, kept]`, and writes `NaoqiSim/PostureLibrary` (`erased 77, kept 58`) |
+| `trim()` | Reads the suite's library file and writes ours, `naoqi_sim_postures.xml`, beside it (the suite's folder is the one place where both versions' `ALRobotPosture` finds a library by name: 2.1 also looks in the user's data folder, 2.8 does not, measured): the kept entries, as they were but for their links to the others. Then `ALRobotPosture._loadPostureLibraryFromName("naoqi_sim_postures.xml")` and `_generateCartesianMap()`: the family is read from a map of the library's shapes, which a load leaves as it was (measured without it: the family reads empty through gestures, and NAOqi logs `posture with id "5001" is not in the posture library` hundreds of times). Answers `[left out, kept]`, and writes `NaoqiSim/PostureLibrary` (`erased 71, kept 64`) |
 
 - **Called by the entrypoint**, once NAOqi has booted and before anything moves the robot ([container.md](../container/container.md), "Entrypoint"). A failure fails the boot: a sim whose family can read lying is not ready.
 - **Called twice, it loads the same library twice.**
 - **A library NAOqi does not load is an error**: a failed load leaves 2.1's `ALRobotPosture` with no library at all (2.8's keeps the one it had), so the module loads the suite's back and raises.
 - **The file is in NAOqi's own format**: each type of the archive declared on its first element, an unnamed entry's name written in long form (`<name></name>`: NAOqi's reader stops at the short one), the counts corrected.
 - **NAOqi logs no error at the load, while the robot gestures or while it sits down** (21007 kept: "What is left out"). The move goes over the right side.
+- **A client may read the family while the robot moves**: on 2.1 too (the six belly entries kept: "What is left out").
 - One core (`naoqi_sim_posture_library_core.py`: the file's parsing, the rule, the written library, the load) under an `ALModule` on 2.1 and a qi service on 2.8 ([service-replacement.md](../container/service-replacement.md)).
 
 **Why a file, not an erase.** Erasing the entries from the running library (`_erasePosture`, then `_generateCartesianMap`) gives the same readings, but NAOqi logs an error for each link an erased entry leaves, about 25 lines at boot.
@@ -113,19 +126,6 @@ On 2.8, `goToPosture` to `Sit` or `SitRelax` from a standing posture sits the ro
 
 - **Workaround**: a client that needs the answer reads `getPosture()`, or calls again.
 - The boot's `setup.posture = "sit"` reads the posture, not the answer.
-
-### Known issue: on 2.1, `naoqi-bin` sometimes aborts at a sit-down
-
-On 2.1, `goToPosture("Sit")` from `Stand` sometimes ends with `naoqi-bin` aborting (`free(): invalid size` or `free(): invalid next size (fast)`), every client losing its session; NAOqi logs nothing about the posture library before it. Measured Dec 7, 2026:
-
-- On CI, in about one live-tier run in two, always in `test_the_robot_sits_down_over_its_side_and_gets_up` (after the module's 30 s of animated speech), while `test_motion_live`'s sit-down passed in the same runs.
-- On a desktop: that module, 1 run in 7; a loop of `Stand`, one animated sentence, `Sit`, 1 abort in 29 sit-downs; a loop of `Stand`, `Sit` without speech, 1 abort in about 50; 20 sit-downs after speech with the suite's own library loaded back, none, too few to clear or blame the trimmed library.
-
-Measured again on CI, Dec 7 to 10, 2026: 19 of 63 2.1 live-tier runs, the CI job passing in most of them since the test expects it (below). In the same runs `naoqi-bin` also died three times at boot, right after `core.naoqi: NAOqi is ready...` and before the entrypoint moved the robot (`double free or corruption (!prev)`, once a segmentation fault), in sims the tests boot themselves; the harness's own boots retry and would hide others. Whether it is the same corruption is not known. The one boot that failed in `goToPosture` (`Socket disconnected`) was a config booting the robot sitting: the default boot does not call `goToPosture` (it rests the robot).
-
-Cause not found. To find it, a 2.1 crash now leaves `naoqi-bin`'s backtrace in the container's log ([container.md](../container/container.md), "Entrypoint"), which the live tier shows.
-
-- **Workaround**: none from a client; the live tier brings the robot back after it ([testing.md](../testing/testing.md)), and its sit-down test expects the closed session on 2.1, not strictly, as an intermittent known issue.
 
 ### What it does not do
 
