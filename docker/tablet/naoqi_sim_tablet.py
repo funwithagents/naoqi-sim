@@ -43,7 +43,8 @@ CDP_PORT = int(os.environ.get("NAOQI_SIM_TABLET_CDP_PORT", "9567"))
 CHROMIUM = os.environ.get("NAOQI_SIM_TABLET_CHROMIUM", "/usr/bin/chromium")
 SHELL_URL = f"http://127.0.0.1:{HTTP_PORT}/shell"
 WIDTH, HEIGHT = 1280, 800
-WEB_SCALE = 0.75  # the web view's 1707 x 1067 CSS pixels on the 1280 x 800 screen
+# the web view's 1707 x 1067 CSS pixels on the 1280 x 800 screen, for a page with no viewport line
+WEB_SCALE = 0.75
 LOAD_TIMEOUT_S = 4.5  # under the head's 5 s for an answer
 RETRY_S = 1.0
 
@@ -88,12 +89,16 @@ def error_code(message: str) -> tuple[int, str]:
     return -1, message.splitlines()[0] if message else "unknown error"  # ERROR_UNKNOWN
 
 
-def touch_report(phase: str, x: float, y: float, frame: str) -> dict[str, Any]:
+def touch_report(
+    phase: str, x: float, y: float, frame: str, scale: float = WEB_SCALE
+) -> dict[str, Any]:
     """A touch seen in the shell (`frame` "shell": the screen's pixels) or in the web view
-    (`frame` "web": the page's CSS pixels), as the head wants it: the screen's pixels and the
-    view. The shell tells its view in `frame` ("idle", "image", "video", "dialog")."""
+    (`frame` "web": the page's CSS pixels, `scale` the screen's pixels per CSS pixel, 0.75 on
+    1707 x 1067 and 1 on a page whose viewport line asks 1280), as the head wants it: the
+    screen's pixels and the view. The shell tells its view in `frame` ("idle", "image", "video",
+    "dialog")."""
     if frame == "web":
-        x, y = x * WEB_SCALE, y * WEB_SCALE
+        x, y = x * scale, y * scale
     return {
         "type": "touch",
         "phase": phase,
@@ -382,6 +387,40 @@ INIT_SCRIPT = r"""
       raiseEvent: (name) => report('js_event', {name: String(name)}),
     };
   }
+  // The web view's page lays out on the width its viewport line asks, as the tablet's top-level
+  // web view does (`width=1280` on 1280 x 800, scale 1), and on 1707 x 1067 without one: a line in
+  // a frame is the frame's to say, so the page tells the shell, which sizes the frame. Told when
+  // the line is parsed, and again once the document is (the page's own script may change it).
+  const webview = !shell && window.parent !== window && window.parent === window.top;
+  if (webview) {
+    const DEVICE_WIDTH = 1707;
+    const layoutWidth = () => {
+      const meta = document.querySelector('meta[name="viewport" i]');
+      const fields = {};
+      for (const part of ((meta && meta.content) || '').split(/[,;]/)) {
+        const [key, value] = part.split('=').map((t) => (t || '').trim().toLowerCase());
+        if (key) fields[key] = value;
+      }
+      const width = parseFloat(fields.width), scale = parseFloat(fields['initial-scale']);
+      if (fields.width && fields.width !== 'device-width' && width > 0) {
+        return Math.min(10000, Math.max(1, width));
+      }
+      if (!fields.width && scale > 0) return Math.min(10000, Math.max(1, DEVICE_WIDTH / scale));
+      return DEVICE_WIDTH;
+    };
+    let told = 0;
+    const tell = () => {
+      const width = layoutWidth();
+      if (width === told) return;
+      told = width;
+      window.parent.postMessage({naoqiSimViewport: width}, '*');
+    };
+    new MutationObserver(() => {
+      if (document.querySelector('meta[name="viewport" i]')) tell();
+    }).observe(document, {childList: true, subtree: true, attributes: true,
+                          attributeFilter: ['content']});
+    document.addEventListener('DOMContentLoaded', tell);
+  }
   // A finger's raw down, moves and up, as Android gives them: a drag the browser takes as a pan
   // ends in pointercancel, still the finger's up, where the finger last was.
   const phases = {pointerdown: 'down', pointermove: 'move', pointerup: 'up', pointercancel: 'up'};
@@ -398,7 +437,9 @@ INIT_SCRIPT = r"""
         [x, y] = last[e.pointerId];
       }
       if (phases[type] === 'up') delete last[e.pointerId]; else last[e.pointerId] = [x, y];
-      report('touch', {phase: phases[type], x, y, frame});
+      // a page's CSS pixels to the screen's: 1280 over the width the page lays out on
+      const scale = shell ? 1 : 1280 / window.innerWidth;
+      report('touch', {phase: phases[type], x, y, frame, scale});
     }, true);
   }
 })();
@@ -614,7 +655,13 @@ class Tablet:
         data = data or {}
         if kind == "touch":
             await self.report(
-                touch_report(data["phase"], data["x"], data["y"], data["frame"])
+                touch_report(
+                    data["phase"],
+                    data["x"],
+                    data["y"],
+                    data["frame"],
+                    float(data.get("scale") or WEB_SCALE),
+                )
             )
         elif kind == "js_event":
             await self.report({"type": "js_event", "name": data.get("name", "")})

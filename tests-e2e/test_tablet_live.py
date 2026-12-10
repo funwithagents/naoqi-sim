@@ -201,6 +201,31 @@ def test_a_page_shown_read_and_clicked_with_playwright(pepper):
     )
 
 
+@pytest.mark.parametrize(
+    ("page", "size", "fills"),
+    [("sized.html", (1280, 800), True), ("unsized.html", (1707, 1067), False)],
+)
+def test_a_pages_viewport_line_sets_the_width_it_lays_out_on(pepper, page, size, fills):
+    """`width=1280`, as the documentation advises, lays the page out 1280 CSS pixels wide on the
+    1280 x 800 screen, so a box of that size fills it; without the line the page lays out on
+    1707 x 1067 and the box takes three quarters of the screen, white around it."""
+    assert pepper.tablet.showWebview(BASE + page) is True
+    pepper.screen.wait_for("web", 5)
+    with sync_playwright() as p:
+        frame = TabletClient.web_frame(
+            p.chromium.connect_over_cdp(pepper.screen.cdp_url)
+        )
+        frame.wait_for_function(f"window.innerWidth === {size[0]}", timeout=5000)
+        assert frame.evaluate("[window.innerWidth, window.innerHeight]") == list(size)
+    pixels = shot(pepper)
+    box = (34, 34, 85)  # #225
+    assert color(pixels, 550, 900) == pytest.approx(box, abs=3)
+    corner = color(pixels, 790, 1270)
+    assert (corner == pytest.approx(box, abs=3)) is fills
+    if not fills:
+        assert min(corner) > 240  # the page's white
+
+
 def test_load_then_show_reload_and_hide(pepper):
     """loadUrl loads without showing; showWebview() shows what was loaded; reloadPage loads it
     again; hideWebview goes back to the idle screen."""

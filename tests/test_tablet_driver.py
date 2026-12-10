@@ -57,6 +57,9 @@ def test_touches_are_reported_in_the_screens_pixels_with_their_view():
     # the web view lays pages out on 1707 x 1067 CSS pixels shown on 1280 x 800
     web = driver.touch_report("down", 1000, 600, "web")
     assert (web["x"], web["y"], web["view"]) == (750.0, 450.0, "web")
+    # a page whose viewport line asks 1280 lays out on the screen's own pixels
+    sized = driver.touch_report("down", 1000, 600, "web", scale=1.0)
+    assert (sized["x"], sized["y"]) == (1000.0, 600.0)
     idle = driver.touch_report("up", 640, 400, "idle")
     assert (idle["phase"], idle["x"], idle["y"], idle["view"]) == (
         "up",

@@ -258,6 +258,22 @@
   video.addEventListener('playing', () => report('video', {event: 'started'}));
   video.addEventListener('ended', () => { videoUrl = ''; report('video', {event: 'finished'}); });
 
+  // The web view's layout width, as its page's viewport line asks (the frame script tells it):
+  // the frame that wide, its height the screen's 16:10, scaled to the screen's 1280. Without a
+  // line, 1707 x 1067 at 0.75.
+  function viewport(width) {
+    const frame = $('webview');
+    frame.style.width = width + 'px';
+    frame.style.height = Math.round(width * 800 / 1280) + 'px';
+    frame.style.transform = `scale(${1280 / width})`;
+  }
+  window.addEventListener('message', (e) => {
+    const width = e.data && e.data.naoqiSimViewport;
+    if (e.source === $('webview').contentWindow && typeof width === 'number' && width > 0) {
+      viewport(width);
+    }
+  });
+
   window.shell = {
     apply: applyState,
     // the view a touch outside the web view lands on, as onTouchDownRatio names it
