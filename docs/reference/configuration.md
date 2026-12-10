@@ -40,7 +40,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
   "controls": { "enabled": false, "port": 9564, "open": false },
-  "tablet": { "enabled": false, "port": 9565, "open": false }
+  "tablet": { "enabled": false, "port": 9565, "open": false, "share": false }
 }
 ```
 
@@ -160,8 +160,9 @@ Turning one off spares its container on a machine that does not use it.
 | `enabled` | `true`, `false` | `true` on a Pepper, `false` on a NAO | The robot's tablet: refused on a NAO, which has none. `false` on a Pepper is its tablet unplugged |
 | `port` | 1 to 65535 | `9565` | The viewer's port, on `127.0.0.1` |
 | `open` | `true`, `false` | `false` | Opens the viewer in your browser once the robot is ready |
+| `share` | `true`, `false` | `false` | Also puts the viewer on your network, for another computer or a touch tablet, with a password-like token in its address |
 
-The tablet runs whether or not anyone watches it: applications show their pages on it and wait on them as on a Pepper. Its viewer, the tablet's screen in your browser, is at `http://127.0.0.1:9565/`, and any number of browsers can show it at once. Each one shows the same screen, and any of them can touch it. A Pepper's web server is on `127.0.0.1:9566` with or without the tablet: an installed package's page is at `http://127.0.0.1:9566/apps/<package>/`.
+The tablet runs whether or not anyone watches it: applications show their pages on it and wait on them as on a Pepper. Its viewer, the tablet's screen in your browser, is at `http://127.0.0.1:9565/`, and any number of browsers can show it at once. Each one shows the same screen, and any of them can touch it. The controls page links to it. With `share`, `naoqi-sim run` also prints the viewer's address on your network, `http://<your address>:9565/?token=…`: open it on the other device. The token changes each run, and without it the viewer refuses everything. Only share it on a network you trust. A Pepper's web server is on `127.0.0.1:9566` with or without the tablet: an installed package's page is at `http://127.0.0.1:9566/apps/<package>/`.
 
 ## On NAOqi 2.5
 

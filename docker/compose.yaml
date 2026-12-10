@@ -203,10 +203,16 @@ services:
     networks:
       tablet:
         ipv4_address: 198.18.0.2
+    environment:
+      # The viewer's port on the host, which its guard checks requests' Host against, and the
+      # token a viewer on the network needs (tablet.share), empty when it is local only.
+      NAOQI_SIM_TABLET_PORT: ${NAOQI_SIM_TABLET_PORT:-9565}
+      NAOQI_SIM_TABLET_TOKEN: ${NAOQI_SIM_TABLET_TOKEN:-}
     ports:
-      # The viewer and sim.tablet's API (tablet.port), and Chromium's DevTools for a test's own
-      # Playwright: on 127.0.0.1 only, as both have no login.
-      - "127.0.0.1:${NAOQI_SIM_TABLET_PORT:-9565}:9565"
+      # The viewer and sim.tablet's API (tablet.port): on 127.0.0.1, or on every address with a
+      # token when the config shares it (tablet.share). Chromium's DevTools, for a test's own
+      # Playwright, is the browser's whole control: on 127.0.0.1 only, always.
+      - "${NAOQI_SIM_TABLET_BIND:-127.0.0.1}:${NAOQI_SIM_TABLET_PORT:-9565}:9565"
       - "127.0.0.1:9567:9567"
   naoqi28:
     profiles: ["2.8"]

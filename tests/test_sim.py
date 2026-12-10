@@ -4,6 +4,7 @@ cancelled one and `stop()` leave nothing running. The audio output is real, on a
 image check and naoqi-viewer are replaced, each by a recorder."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 import re
@@ -467,9 +468,9 @@ def test_the_fake_audio_input_serves_the_link_from_boot_to_stop(env, monkeypatch
     up = stack.up
     link_open_at_up: list[bool] = []
 
-    def recording_up(config):
+    def recording_up(config, *args):
         link_open_at_up.append(listening(sim.HOST_LINK_PORT))
-        return up(config)
+        return up(config, *args)
 
     monkeypatch.setattr(stack, "up", recording_up)
     config = sim_config(
@@ -987,6 +988,53 @@ def test_a_robot_without_a_tablet_has_none(env, config, why):
         with pytest.raises(NaoqiSimError, match=re.escape(why)):
             naoqisim.tablet  # noqa: B018
         assert env.read()["up_tablet"] == "0" and Tablet.waits == []
+    finally:
+        asyncio.run(naoqisim.stop())
+
+
+def test_a_shared_tablet_is_on_the_network_with_a_token_of_its_run(env, monkeypatch):
+    """`tablet.share`: the viewer published on every address, with a token the container
+    checks, its addresses (this machine's and the network's) carrying it, a new one each run."""
+    monkeypatch.setattr(sim, "network_address", lambda: "192.168.1.20")
+    config = pepper(share=True)
+    tokens = []
+    for _ in range(2):
+        naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+        asyncio.run(naoqisim.start())
+        try:
+            state = env.read()
+            token = state["up_tablet_token"]
+            assert state["up_tablet_bind"] == "0.0.0.0" and len(token) >= 16
+            port = config.tablet.port
+            assert naoqisim.tablet_url == f"http://127.0.0.1:{port}/?token={token}"
+            assert naoqisim.tablet_network_url == (
+                f"http://192.168.1.20:{port}/?token={token}"
+            )
+            assert naoqisim.tablet.token == token  # sim.tablet's requests carry it
+            tokens.append(token)
+        finally:
+            asyncio.run(naoqisim.stop())
+    assert tokens[0] != tokens[1]
+    naoqisim = sim.NaoqiSim(pepper(), sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        assert naoqisim.tablet_network_url is None
+        state = env.read()
+        assert (state["up_tablet_bind"], state["up_tablet_token"]) == ("127.0.0.1", "")
+    finally:
+        asyncio.run(naoqisim.stop())
+
+
+def test_a_peppers_controls_link_to_its_tablet(env):
+    config = dataclasses.replace(
+        pepper(), controls=ControlsSettings(enabled=True, port=free_port())
+    )
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        assert naoqisim.controls_url is not None
+        with urllib.request.urlopen(naoqisim.controls_url + "api/state") as r:
+            assert json.load(r)["tablet"] == {"url": naoqisim.tablet_url}
     finally:
         asyncio.run(naoqisim.stop())
 

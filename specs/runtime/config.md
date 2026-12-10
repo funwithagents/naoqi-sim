@@ -40,7 +40,7 @@ This config is the **host-level** description. The container keeps its own inter
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
   "controls": { "enabled": false, "port": 9564, "open": false },
-  "tablet": { "enabled": false, "port": 9565, "open": false }
+  "tablet": { "enabled": false, "port": 9565, "open": false, "share": false }
 }
 ```
 
@@ -213,8 +213,9 @@ class TabletSettings:
 
     # Left out: the robot's (true on a Pepper, false on a NAO)
     enabled: bool | None = None
-    port: int = 9565  # the viewer's, on 127.0.0.1 only
+    port: int = 9565  # the viewer's, on 127.0.0.1 unless shared
     open: bool = False  # open the viewer in the default browser once the robot is ready
+    share: bool = False  # the viewer on the network too, with a token
 ```
 
 - **Every config names its NAOqi version**: `naoqi.version` is the one required field, with no default, so a file always says which NAOqi it runs and `NaoqiSimConfig()` with no argument is not valid (in code a `TypeError`; from JSON a `ConfigError` on `naoqi`, or on `naoqi.version` when the block is there without it). The smallest config is `{"naoqi": {"version": "2.8"}}`.
@@ -284,7 +285,7 @@ class TabletSettings:
 
 ### The tablet
 
-`tablet.enabled` left out is the robot's: true on a Pepper, whose tablet is part of the robot, false on a NAO, which has none ([tablet.md](../services/tablet.md), "On the host"). True on a NAO is a `ConfigError` (`tablet.enabled: a nao has no tablet`); false on a Pepper is its tablet unplugged. `port` is the viewer's, on `127.0.0.1`; it may not be one of the sim's fixed ports (9559, 9562, 9563, a Pepper's web server's 9566, the tablet's DevTools 9567) nor the controls' port. `open` opens the viewer in the default browser once the robot is ready, as the controls' `open`.
+`tablet.enabled` left out is the robot's: true on a Pepper, whose tablet is part of the robot, false on a NAO, which has none ([tablet.md](../services/tablet.md), "On the host"). True on a NAO is a `ConfigError` (`tablet.enabled: a nao has no tablet`); false on a Pepper is its tablet unplugged. `port` is the viewer's, on `127.0.0.1`; it may not be one of the sim's fixed ports (9559, 9562, 9563, a Pepper's web server's 9566, the tablet's DevTools 9567) nor the controls' port. `open` opens the viewer in the default browser once the robot is ready, as the controls' `open`. `share` (default `false`) puts the viewer on the machine's network too, for another machine or a real touch tablet, with a token each run draws, which its address carries ([tablet.md](../services/tablet.md), "The viewer").
 
 ### The engagement zones
 

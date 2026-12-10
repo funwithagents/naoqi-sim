@@ -38,6 +38,7 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 | A webcam source needs OpenCV | Install naoqi-sim with the `webcam` extra (`naoqi-sim[webcam]`), or drop `--webcam` |
 | The webcam or the microphone cannot be opened | On macOS, allow your terminal in *System Settings > Privacy & Security > Camera* (or *Microphone*), then restart the terminal |
 | A port is in use | See "Ports" above |
+| A Pepper's tablet needs the network 198.18.0.0/24 | Another Docker network uses the addresses of a Pepper's link to its tablet. Find it with `docker network ls` and `docker network inspect <name>`, and remove it if you can; or run without the tablet (`--no-tablet`) |
 | The boot failed, with the end of a log | `naoqi-sim logs` has the whole log. A boot on a heavily loaded machine can miss its checks: run it again with less running |
 | `which NAOqi?` | Name the version: `--naoqi 2.1`, `--naoqi 2.5` or `--naoqi 2.8` |
 | A message with `not on NAOqi 2.5 yet` | The Pepper on 2.5 does not have that yet (the gesture that stops an activity): stop the activity another way, as the message says. [versions-and-robots.md](versions-and-robots.md) lists what each version has |

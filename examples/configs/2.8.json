@@ -66,6 +66,7 @@
   "tablet": {
     "enabled": false,
     "port": 9565,
-    "open": false
+    "open": false,
+    "share": false
   }
 }

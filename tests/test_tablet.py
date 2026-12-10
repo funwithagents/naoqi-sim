@@ -27,8 +27,11 @@ class FakeTablet:
         self.pixels[100:200, 300:400] = (255, 0, 0)
         fake = self
 
+        self.tokens: list[str | None] = []
+
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                fake.tokens.append(self.headers.get("X-Naoqi-Sim-Token"))
                 if self.path == "/api/state":
                     self.reply(json.dumps(fake.state).encode(), {})
                 elif self.path == "/api/screenshot":
@@ -74,6 +77,19 @@ def test_its_addresses(fake):
     tablet = TabletClient(fake.port, devtools_port=9999)
     assert tablet.url == f"http://127.0.0.1:{fake.port}/"
     assert tablet.cdp_url == "http://127.0.0.1:9999"
+
+
+def test_a_shared_viewers_addresses_and_requests_carry_its_token(fake):
+    """A viewer shared on the network (tablet.share) needs the run's token: the viewer's
+    addresses carry it for a browser, and every request of the client sends it."""
+    tablet = TabletClient(fake.port, token="s3cret")
+    assert tablet.url == f"http://127.0.0.1:{fake.port}/?token=s3cret"
+    assert tablet.network_url("192.168.1.20") == (
+        f"http://192.168.1.20:{fake.port}/?token=s3cret"
+    )
+    tablet.state()
+    TabletClient(fake.port).state()
+    assert fake.tokens == ["s3cret", None]
 
 
 def test_what_it_shows(fake):

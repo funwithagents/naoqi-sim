@@ -7,6 +7,7 @@ text and waits go over plain HTTP. Playwright, when a test brings it, connects t
 """
 
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +20,20 @@ from naoqi_sim.config import TABLET_DEVTOOLS_PORT
 from naoqi_sim.errors import NaoqiSimError
 
 WIDTH, HEIGHT = 1280, 800  # the tablet's screen, in pixels
+TOKEN_HEADER = "X-Naoqi-Sim-Token"  # a shared viewer's token (tablet.share)
+
+
+def network_address() -> str:
+    """This machine's address on its network, where another machine reaches a shared viewer:
+    the one its default route leaves from (no packet is sent); its name when it has none."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(
+                ("192.0.2.1", 9)
+            )  # TEST-NET-1: a route is looked up, nothing is sent
+            return s.getsockname()[0]
+        except OSError:
+            return socket.gethostname()
 
 
 class TabletError(NaoqiSimError):
@@ -35,16 +50,26 @@ class TabletClient:
         devtools_port: int = TABLET_DEVTOOLS_PORT,
         host: str = "127.0.0.1",
         timeout: float = 10.0,
+        token: str = "",
     ):
         self.base = f"http://{host}:{port}"
+        self.port = port
         self.devtools_port = devtools_port
         self.host = host
         self.timeout = timeout
+        self.token = (
+            token  # a shared viewer's (tablet.share), which every request carries
+        )
 
     @property
     def url(self) -> str:
-        """The viewer: the tablet's screen, to watch and touch in a browser."""
-        return self.base + "/"
+        """The viewer: the tablet's screen, to watch and touch in a browser (with its token,
+        when it is shared on the network)."""
+        return self.base + "/" + (f"?token={self.token}" if self.token else "")
+
+    def network_url(self, address: str) -> str:
+        """The shared viewer at this machine's `address` on the network, with its token."""
+        return f"http://{address}:{self.port}/?token={self.token}"
 
     @property
     def cdp_url(self) -> str:
@@ -55,11 +80,10 @@ class TabletClient:
 
     def _request(self, path: str, body: dict | None = None) -> tuple[bytes, Any]:
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(
-            self.base + path,
-            data=data,
-            headers={"Content-Type": "application/json"} if data else {},
-        )
+        headers = {"Content-Type": "application/json"} if data else {}
+        if self.token:
+            headers[TOKEN_HEADER] = self.token
+        request = urllib.request.Request(self.base + path, data=data, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 return response.read(), response.headers

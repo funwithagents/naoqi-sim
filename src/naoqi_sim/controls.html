@@ -25,6 +25,9 @@
   header h1 { font-size: 15px; margin: 0; }
   #status { color: var(--muted); }
   #status.error { color: var(--pressed); }
+  #tablet { color: var(--accent); text-decoration: none; }
+  #tablet:hover { text-decoration: underline; }
+  #tablet[hidden] { display: none; }
   main { display: grid; grid-template-columns: minmax(260px, 360px) minmax(240px, 1fr); gap: 10px;
          padding: 10px; max-width: 900px; }
   @media (max-width: 640px) {
@@ -87,6 +90,9 @@
 <header>
   <h1>naoqi-sim controls</h1>
   <span id="status">connecting…</span>
+  <!-- A Pepper's tablet, its viewer in another tab (specs/services/tablet.md, "The viewer") -->
+  <a id="tablet" hidden target="_blank" rel="noopener"
+     title="The robot's tablet: watch and touch it in another tab">Tablet ↗</a>
   <span class="mutes">
     <button class="mute" id="mute-input" data-side="input" aria-pressed="false" hidden
             data-on="Mic muted" data-off="Mic"
@@ -264,6 +270,9 @@ function render(s) {
     Object.values(s.cameras).some(c => !c.fed) ? "A camera with no source cannot be covered." : "";
   renderRobot(s.robot);
   renderMutes(s.audio);
+  const tablet = document.getElementById("tablet");
+  tablet.hidden = !s.tablet;
+  if (s.tablet && tablet.getAttribute("href") !== s.tablet.url) tablet.href = s.tablet.url;
   document.getElementById("stop").hidden = !s.gestures.stop_activity;
   document.getElementById("gesturehint").textContent = s.naoqi_version.startsWith("2.1")
     ? "2.1: the three head sensors held 3.5 s."
