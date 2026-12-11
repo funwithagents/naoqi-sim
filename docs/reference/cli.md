@@ -41,7 +41,7 @@ Installs Aldebaran's meshes of each robot the window draws, so it shows the real
 
 ```
 naoqi-sim run --naoqi VERSION [--robot TYPE] [--robot-version VERSION] [--robot-name NAME]
-              [--viewer] [--webcam] [--mic] [--controls] [--tablet | --no-tablet]
+              [--port PORT] [--viewer] [--webcam] [--mic] [--controls] [--tablet | --no-tablet]
 naoqi-sim run --config FILE
 ```
 
@@ -53,6 +53,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 | `--robot TYPE` | The robot: `nao` or `pepper`. Left out, the NAOqi version's robot | |
 | `--robot-version VERSION` | The robot's version: a NAO's `v4`, `v5` or `v6`, a Pepper's `1.8`. Left out, `v5` on NAOqi 2.1, `1.8` on 2.5 and `v6` on 2.8 | |
 | `--robot-name NAME` | The robot's name, which it answers to in its dialog. Left out, `nao` | |
+| `--port PORT` | The port NAOqi answers on; the robot's other ports follow it. Left out, `9559`. A second robot beside a running one is this option: `--port 9659` ([several robots at once](configuration.md#several-robots-at-once)) | |
 | `--viewer` | Opens the 3D window, with the two camera images and the people the robot perceives, and feeds both of the robot's cameras what they see in the scene | The `viewer` extra |
 | `--webcam` | Feeds the robot's top camera your default webcam. With `--viewer` the bottom camera still sees the scene; without, it is not fed | The `webcam` extra |
 | `--mic` | Lets the robot hear your default microphone | |
@@ -92,6 +93,8 @@ With `--config FILE` it prints that file with every default filled in, which che
 
 These work from any terminal, while a robot runs in another one or after it died.
 
-- **`naoqi-sim status`** prints each container's state and health, then the naoqi-sim and NAOqi versions, whether the robot is ready and what feeds its cameras and microphones. It exits 0 when the robot is ready and 1 otherwise, for scripts.
-- **`naoqi-sim logs [--follow] [--tail N]`** shows the containers' logs.
-- **`naoqi-sim cleanup`** removes the containers of a run that died without stopping (a killed terminal, a closed laptop), keeping the installed packages. If a run is still alive it changes nothing and says to press Ctrl-C in that run's terminal.
+Each takes `--port PORT` to name one robot by its NAOqi port, when several run.
+
+- **`naoqi-sim status [--port PORT]`** prints, for each robot found (or the one named), its address, each container's state and health, then the naoqi-sim and NAOqi versions, whether the robot is ready and what feeds its cameras and microphones. It exits 0 when every robot is ready and 1 otherwise, for scripts.
+- **`naoqi-sim logs [--port PORT] [--follow] [--tail N]`** shows a robot's containers' logs. Without `--port` it shows the only robot found; with several, it asks for `--port`.
+- **`naoqi-sim cleanup [--port PORT]`** removes the containers of runs that died without stopping (a killed terminal, a closed laptop), keeping the installed packages. Without `--port` it removes every such robot and leaves the running ones alone. A robot named with `--port` that is still alive, or no dead robot at all while one runs, changes nothing and says to press Ctrl-C in that run's terminal.

@@ -1,6 +1,8 @@
 """What other terminals read and do without a `NaoqiSim` object, against the fake `docker`
-(tests/fake_docker.py): `read_status` and `cleanup`. The qi read of the `NaoqiSim` service is
-replaced; the live tier covers it."""
+(tests/fake_docker.py): `list_sims`, `read_status` and `cleanup`, for the default sim and for sims
+on other ports (specs/runtime/several-sims.md), and the compose environment of a sim. The qi read
+of the `NaoqiSim` service is replaced; the live tier covers it. A sim these tests call alive or
+dead is on a free block of ports, never on a sim that may run on the machine."""
 
 import asyncio
 import socket
@@ -9,9 +11,9 @@ import threading
 import time
 
 import pytest
-from ports import free_port
+from ports import free_block
 
-from naoqi_sim import files, stack
+from naoqi_sim import docker_images, files, stack
 from naoqi_sim.config import (
     EngagementZonesSettings,
     NaoqiSettings,
@@ -79,34 +81,163 @@ def test_the_service_is_read_only_once_naoqi_is_healthy(docker, qi_reads, boot):
     assert qi_reads == []
 
 
-def test_cleanup_removes_what_a_dead_run_left(docker, monkeypatch):
-    monkeypatch.setattr(stack, "AUDIO_OUTPUT_PORT", free_port())
-    docker.set(
-        containers={
-            "naoqi-sim-naoqi21": "healthy",
-            "naoqi-sim-tts": "running",
-            "naoqi-sim-perception": "running",
-        }
-    )
+def left(port: int, *services: str) -> dict[str, str]:
+    """The containers a sim on that NAOqi port left, by name."""
+    project = docker_images.project(port)
+    return {f"{project}-{s}": "running" for s in services}
 
-    removed = asyncio.run(stack.cleanup())
 
-    assert removed == ["naoqi-sim-naoqi21", "naoqi-sim-perception", "naoqi-sim-tts"]
+def alive(port: int) -> socket.socket:
+    """The sim on that port is alive: its audio output's port is held."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", port + 3))
+    s.listen()
+    return s
+
+
+def test_cleanup_removes_what_a_dead_run_left(docker):
+    port = free_block()
+    docker.set(containers=left(port, "naoqi21", "tts", "perception"))
+
+    removed = asyncio.run(stack.cleanup(port))
+
+    project = f"naoqi-sim-{port}"
+    assert removed == [f"{project}-naoqi21", f"{project}-perception", f"{project}-tts"]
     assert docker.read()["containers"] == {}
-    assert any("--profile * down" in c for c in docker.calls)
-    assert asyncio.run(stack.cleanup()) == []
+    assert any(f"-p {project} --profile * down" in c for c in docker.calls)
+    assert asyncio.run(stack.cleanup(port)) == []
 
 
-def test_cleanup_refuses_while_a_run_is_alive(docker, monkeypatch):
-    docker.set(containers={"naoqi-sim-naoqi21": "healthy", "naoqi-sim-tts": "running"})
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        s.listen()
-        monkeypatch.setattr(stack, "AUDIO_OUTPUT_PORT", s.getsockname()[1])
-        with pytest.raises(NaoqiSimError, match="Ctrl-C"):
-            asyncio.run(stack.cleanup())
+def test_cleanup_refuses_while_a_run_is_alive(docker):
+    port = free_block()
+    docker.set(containers=left(port, "naoqi21", "tts"))
+    with alive(port), pytest.raises(NaoqiSimError, match=f"port {port}.*Ctrl-C"):
+        asyncio.run(stack.cleanup(port))
+    with alive(port), pytest.raises(NaoqiSimError, match=f"port {port}.*Ctrl-C"):
+        asyncio.run(stack.cleanup())  # the only sim found, alive: nothing to clean
     assert len(docker.read()["containers"]) == 2
     assert not any("down" in c for c in docker.calls)
+
+
+def test_cleanup_without_a_port_removes_every_dead_sim_and_leaves_the_live_ones(
+    docker, caplog
+):
+    dead, dead_too, live = free_block(), free_block(), free_block()
+    docker.set(
+        containers={
+            **left(dead, "naoqi28", "tts"),
+            **left(dead_too, "naoqi25", "tts", "tablet"),
+            **left(live, "naoqi21", "tts"),
+        }
+    )
+    with alive(live), caplog.at_level("INFO", logger="naoqi_sim"):
+        removed = asyncio.run(stack.cleanup())
+
+    assert sorted(removed) == sorted(
+        [*left(dead, "naoqi28", "tts"), *left(dead_too, "naoqi25", "tts", "tablet")]
+    )
+    assert docker.read()["containers"] == left(live, "naoqi21", "tts")
+    assert (
+        f"the naoqi-sim on port {live} is still running: left as it is"
+        in caplog.messages
+    )
+
+
+def test_the_sims_are_found_by_their_projects(docker):
+    other = free_block()
+    assert asyncio.run(stack.list_sims()) == []
+    docker.set(
+        containers={
+            **left(9559, "naoqi28", "tts"),
+            **left(other, "naoqi21"),
+            # a project that is not a sim's: never listed, never cleaned
+            "naoqi-sim-dev-tts": "running",
+        }
+    )
+    assert asyncio.run(stack.list_sims()) == [9559, other]
+
+
+def test_the_status_of_a_sim_on_another_port_is_read_on_that_port(docker, qi_reads):
+    port = free_block()
+    docker.set(containers={**left(port, "tts"), f"naoqi-sim-{port}-naoqi28": "healthy"})
+
+    status = asyncio.run(stack.read_status(port))
+
+    assert [c.name for c in status.containers] == [
+        f"naoqi-sim-{port}-naoqi28",
+        f"naoqi-sim-{port}-tts",
+    ]
+    assert status.ready and qi_reads == [f"tcp://127.0.0.1:{port}"]
+    # the default sim's status knows nothing of it
+    assert asyncio.run(stack.read_status()).containers == []
+
+
+def test_a_port_is_traced_to_the_sim_whose_ports_hold_it(docker):
+    port = free_block()
+    docker.set(containers=left(port, "naoqi28"))
+    assert [stack.sim_holding(port + i) for i in (0, 3, 4, 8)] == [port] * 4
+    assert stack.sim_holding(port + 9) is None
+    assert stack.sim_holding(port - 1) is None
+
+
+def test_a_sim_on_another_port_is_its_own_project_on_its_own_ports():
+    """specs/runtime/several-sims.md, "One field" and "What a sim owns"."""
+    default = stack.compose_env(NaoqiSimConfig(naoqi=NaoqiSettings(version="2.1")))
+    other = stack.compose_env(
+        NaoqiSimConfig(naoqi=NaoqiSettings(version="2.1", port=9659))
+    )
+    keys = (
+        "NAOQI_SIM_PROJECT",
+        "NAOQI_SIM_PUBLIC_PORT",
+        "NAOQI_SIM_AUDIO_OUTPUT_PORT",
+        "NAOQI_SIM_HOST_LINK_PORT",
+        "NAOQI_SIM_TABLET_PORT",
+        "NAOQI_SIM_HOST_WEB_PORT",
+        "NAOQI_SIM_HOST_DEVTOOLS_PORT",
+        "NAOQI_SIM_BEHAVIOR_PORT",
+    )
+    assert [default[k] for k in keys] == [
+        "naoqi-sim",
+        "9559",
+        "9562",
+        "9563",
+        "9565",
+        "9566",
+        "9567",
+        "15000",
+    ]
+    # 2.1's behavior port is the default sim's only: elsewhere Docker picks one
+    assert [other[k] for k in keys] == [
+        "naoqi-sim-9659",
+        "9659",
+        "9662",
+        "9663",
+        "9665",
+        "9666",
+        "9667",
+        "",
+    ]
+
+
+def test_a_sim_starts_and_stops_in_its_own_project(docker):
+    config = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.8", port=9659))
+    stack.up(config)
+    assert docker.read()["up_ports"]["NAOQI_SIM_PROJECT"] == "naoqi-sim-9659"
+    stack.down(config)
+    up, down = [c for c in docker.calls if " up " in c or c.endswith(" down")]
+    assert " -p naoqi-sim-9659 " in up and " -p naoqi-sim-9659 " in down
+
+
+def test_a_second_tablet_names_the_sim_whose_tablet_holds_the_link(docker):
+    """One sim has a tablet at a time (specs/runtime/several-sims.md, "One tablet at a time")."""
+    docker.set(
+        tablet_link="naoqi-sim",
+        up_fails="network naoqi-sim-9659_tablet: invalid pool request: Pool overlaps with "
+        "other one on this address space",
+    )
+    second = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5", port=9659))
+    with pytest.raises(BootError, match=r"the sim on port 9559's tablet.*--no-tablet"):
+        stack.up(second)
 
 
 def test_both_need_docker(docker):
@@ -338,3 +469,26 @@ def test_the_robot_s_colour_reaches_the_status_module():
     compose = (files.RECIPES / "compose.yaml").read_text()
     # every NAOqi service passes it on
     assert compose.count("NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}") == 3
+
+
+def test_only_a_pepper_with_its_tablet_takes_the_tablets_link(docker):
+    """A Pepper whose tablet is unplugged leaves 198.18.0.0/24 free for a sim that has one
+    (specs/runtime/several-sims.md, "One tablet at a time")."""
+    with_tablet = NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5", port=9659))
+    unplugged = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.5", "port": 9669}, "tablet": {"enabled": False}}
+    )
+    stack.up(with_tablet)
+    stack.up(unplugged)
+    stack.down(with_tablet)
+    calls = [c for c in docker.calls if c.startswith("compose ")]
+    tablet = [c for c in calls if "compose.tablet.yaml" in c]
+    assert len(tablet) == 2 and all("-p naoqi-sim-9659 " in c for c in tablet)
+    assert any("-p naoqi-sim-9669 " in c for c in calls)
+    # the head is on the link only through that file
+    base = (files.RECIPES / "compose.yaml").read_text()
+    naoqi25 = base[base.index("  naoqi25:") : base.index("  tablet:\n    profiles")]
+    lines = [line for line in naoqi25.splitlines() if not line.lstrip().startswith("#")]
+    assert not any("198.18.0.1" in line for line in lines)
+    override = (files.RECIPES / "compose.tablet.yaml").read_text()
+    assert "naoqi25:" in override and "ipv4_address: 198.18.0.1" in override

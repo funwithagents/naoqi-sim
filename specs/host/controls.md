@@ -46,13 +46,13 @@ Decided Nov 25, 2026; the block's name, `controls`, is the user's.
 ### The config block
 
 ```json
-"controls": { "enabled": true, "port": 9564, "open": false }
+"controls": { "enabled": true, "port": null, "open": false }
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Serve the controls. Off by default: a library caller and a test drive the devices in Python |
-| `port` | `9564` | The port, on `127.0.0.1` only |
+| `port` | `null`: 5 above `naoqi.port`, 9564 on the default sim ([several-sims.md](../runtime/several-sims.md)) | The port, on `127.0.0.1` only |
 | `open` | `false` | Open the page in the default browser once the robot is ready |
 
 - The block is [config.md](../runtime/config.md)'s; the example files `2.1.json` and `2.8.json` turn it on and open the page, with both cameras fed (the webcam on the top one, the render on the bottom one) so either can be covered. `naoqi-sim run` does not turn it on by itself (decided Nov 27, 2026): off stays the default everywhere.

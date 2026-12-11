@@ -149,7 +149,7 @@ def info_and_debug(caplog) -> tuple[list[str], list[str]]:
 
 def test_the_boot_wait_relays_what_a_slow_boot_waits_for(docker, caplog):
     docker.set(
-        containers={IMAGES["2.8"].container: "healthy"},
+        containers={docker_images.container("naoqi28"): "healthy"},
         boot_log=[
             "[entrypoint] still waiting for: ALDialog (poll 10)",
             "[W] qitype.signal: NAOqi's own output",

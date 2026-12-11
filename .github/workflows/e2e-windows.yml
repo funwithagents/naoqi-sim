@@ -66,13 +66,14 @@ jobs:
           wsl-version: 2
           additional-packages: docker.io
 
-      # The containers connect out to the host's audio output (9562) and host link (9563): a
+      # The containers connect out to the host's audio output (9562) and host link (9563), and a
+      # second sim's to its own, 100 ports up and more (tests-e2e/test_several_sims_live.py): a
       # Windows Firewall rule, and WSL's Hyper-V firewall letting inbound traffic in, which applies
       # when the VM starts, hence the restart.
-      - name: Firewalls open for 9562 and 9563, WSL restarted
+      - name: Firewalls open for the sims' host ports, WSL restarted
         run: |
           Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value "[wsl2]`nvmIdleTimeout=-1`n[general]`ninstanceIdleTimeout=-1"
-          New-NetFirewallRule -DisplayName "naoqi-sim host" -Direction Inbound -Protocol TCP -LocalPort 9562,9563 -Action Allow | Out-Null
+          New-NetFirewallRule -DisplayName "naoqi-sim host" -Direction Inbound -Protocol TCP -LocalPort 9562,9563,9659-9999 -Action Allow | Out-Null
           Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow
           wsl --shutdown
           Start-Sleep 5

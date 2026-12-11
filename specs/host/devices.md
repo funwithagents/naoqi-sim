@@ -50,7 +50,7 @@ This spec holds what every device shares: the contract below and the host link. 
 
 The containers and the host devices exchange what qi cannot carry over one TCP port. As designed, that is the audio input alone: the video and touch inputs are qi clients and the audio output keeps its own protocol ([audio-output.md](audio-output.md)).
 
-- **The containers connect out** to the host at `host.docker.internal:9563` (`host-gateway` on Linux, as the `tts` container reaches the audio output on 9562), so only 9559 is published and the host never needs a container's address.
+- **The containers connect out** to the host at `host.docker.internal:9563` (the default sim's; another sim's follows its NAOqi port, [several-sims.md](../runtime/several-sims.md)) (`host-gateway` on Linux, as the `tts` container reaches the audio output on 9562), so only 9559 is published and the host never needs a container's address.
 - **Module** `src/naoqi_sim/host_link.py`: the framing, the server and the dispatch of each connection to the device that serves its `hello`'s service. The compose services tell the container side where to connect (`NAOQI_SIM_HOST_LINK=host.docker.internal:9563`).
 - **The host listens first.** `NaoqiSim.start()` opens the port at step 2, with the audio output, before the containers start, when a device uses it (an `audio_input` source other than `none`); step 1 then checks 9563 is free with the other ports. A container side retries every second while the host is absent (logging the first failure only), so a stack started by hand with `docker compose` connects whenever the host side comes up.
 - **One connection per container-side service.** Each service that needs the host (today only `ALAudioDevice`) opens its own connection and sends a `hello` naming itself first; a second `hello` for the same service replaces the older connection.
@@ -61,5 +61,5 @@ The containers and the host devices exchange what qi cannot carry over one TCP p
 ## Open questions
 
 1. ~~**The audio output on the link.**~~ Decided Oct 12, 2026 with [audio-player.md](../services/audio-player.md): the audio output keeps its own protocol. Mixing names each stream in its `play` header, so several streams are several connections ([audio-output.md](audio-output.md), "Streams").
-2. **Ports.** 9559, 9562 and 9563 are fixed, so one naoqi-sim runs per machine. Configurable ports come with several instances ([config.md](../runtime/config.md), open questions).
+2. ~~**Ports.**~~ Decided Dec 11, 2026: the host link's port follows the sim's NAOqi port (9563 on the default sim), and the compose services hand the container side its address ([several-sims.md](../runtime/several-sims.md)).
 3. **Link latency.** How long a chunk takes from the host to a subscriber's `processRemote`, under the amd64 emulation of Apple Silicon included, is to measure when the audio input is built.

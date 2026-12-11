@@ -1,7 +1,8 @@
 #!/bin/bash
 # NAOqi 2.8 entrypoint. naoqi-bin is a launcher on the loopback port 9558: the classic modules run
 # in naoqi-service, the suite's packages run as services under ALServiceManager, and the core
-# package's qi-secure-gateway serves the public port 9559, relaying every process, as on a NAO 6.
+# package's qi-secure-gateway serves the public port (9559, or the sim's: specs/runtime/several-sims.md),
+# relaying every process, as on a NAO 6.
 # Our modules are qi.Session services in naoqi-service, which connect to NAOQI_SIM_INTERNAL_PORT.
 #
 # Our modules take the place of ALTextToSpeech and ALAudioPlayer in NAOqi's own boot: naoqi-service
@@ -55,6 +56,7 @@ relay_service_logs() {
 }
 
 loopback_to_naoqi 9558
+gateway_port  # the gateway on the sim's port, 9559 on the default sim
 robot_model v6  # a NAO V6 unless the config names another robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "modularityperception:naoqi_sim_perception_sources"
 export NAOQI_SIM_MODULARITY_PROGRAMS="$NAOQI_HOME/share/naoqi/vision/mds/peopleperception_sources.mds"

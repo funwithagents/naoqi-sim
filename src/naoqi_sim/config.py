@@ -168,6 +168,10 @@ def _as_int(value: Any) -> int:
     return value
 
 
+def _as_optional_int(value: Any) -> int | None:
+    return None if value is None else _as_int(value)
+
+
 def _as_latency(value: Any) -> str | float:
     return value if isinstance(value, str) else _as_number(value)
 
@@ -295,19 +299,98 @@ def _relative(path: Path | None, directory: Path) -> Path | None:
     return directory / path if path is not None and not path.is_absolute() else path
 
 
+# --- The sim's ports ----------------------------------------------------------------
+
+# NAOqi's port on the default sim; every other port of a sim is at its distance from it
+DEFAULT_NAOQI_PORT = 9559
+MIN_NAOQI_PORT = 1024  # no privileged port
+_PORT_OFFSETS = {
+    "audio_output": 3,  # 9562
+    "host_link": 4,  # 9563
+    "controls": 5,  # 9564
+    "tablet": 6,  # 9565, the tablet's viewer
+    "web": 7,  # 9566, a Pepper's web server
+    "devtools": 8,  # 9567, the tablet's DevTools
+}
+# How far apart two sims' NAOqi ports should be, so their blocks never overlap
+SIM_SPACING = 10
+# The ports a NAOqi version's own processes hold inside its container, where the sim's NAOqi
+# also listens: 2.8's launcher and its core package's public service directory.
+NAOQI_INNER_PORTS: dict[str, dict[int, str]] = {
+    "2.8": {9558: "naoqi-bin", 9560: "publicsd"},
+}
+
+
+@dataclass(frozen=True)
+class Ports:
+    """Every port a sim takes on the host, from its NAOqi port: the default sim's are 9559 and
+    9562 to 9567. The controls' and the tablet viewer's are the config's when it sets them."""
+
+    naoqi: int
+    audio_output: int
+    host_link: int
+    controls: int
+    tablet: int
+    web: int
+    devtools: int
+
+    @classmethod
+    def following(
+        cls, naoqi: int, *, controls: int | None = None, tablet: int | None = None
+    ) -> Self:
+        at = {name: naoqi + offset for name, offset in _PORT_OFFSETS.items()}
+        return cls(
+            naoqi=naoqi,
+            audio_output=at["audio_output"],
+            host_link=at["host_link"],
+            controls=at["controls"] if controls is None else controls,
+            tablet=at["tablet"] if tablet is None else tablet,
+            web=at["web"],
+            devtools=at["devtools"],
+        )
+
+    def names(self) -> dict[int, str]:
+        """Each port with what takes it, for messages."""
+        return {
+            self.naoqi: "NAOqi",
+            self.audio_output: "the audio output",
+            self.host_link: "the host link",
+            self.controls: "the controls",
+            self.tablet: "the tablet's viewer",
+            self.web: "the web server",
+            self.devtools: "the tablet's DevTools",
+        }
+
+
 # --- Blocks --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class NaoqiSettings(_Loaders):
-    """Which NAOqi runs, and how long `start()` waits for it. The version has no default: every
-    config names it."""
+    """Which NAOqi runs, the port it answers on, and how long `start()` waits for it. The
+    version has no default: every config names it. The port is the sim's: every other port of
+    the sim follows it (`Ports`), so sims whose ports differ run together
+    (specs/runtime/several-sims.md)."""
 
     version: NaoqiVersion
+    port: int = DEFAULT_NAOQI_PORT
     ready_timeout_s: float = 240.0
 
     def __post_init__(self) -> None:
         _check_choice(self.version, NaoqiVersion, "version")
+        top = 65535 - max(_PORT_OFFSETS.values())
+        if not MIN_NAOQI_PORT <= self.port <= top:
+            raise ConfigError(
+                f"must be a port from {MIN_NAOQI_PORT} to {top}, so that every port of the "
+                f"sim, up to {max(_PORT_OFFSETS.values())} above it, is one; got {self.port}",
+                key="port",
+            )
+        if self.port in NAOQI_INNER_PORTS.get(self.version, {}):
+            raise ConfigError(
+                f"{self.port} is taken inside NAOqi {self.version}'s container by "
+                f"{NAOQI_INNER_PORTS[self.version][self.port]}: choose another port",
+                key="port",
+            )
         if not (math.isfinite(self.ready_timeout_s) and self.ready_timeout_s > 0):
             raise ConfigError(
                 f"must be a positive number, got {self.ready_timeout_s!r}",
@@ -317,7 +400,10 @@ class NaoqiSettings(_Loaders):
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
         return _parse_block(
-            cls, data, path, {"version": _as_str, "ready_timeout_s": _as_number}
+            cls,
+            data,
+            path,
+            {"version": _as_str, "port": _as_int, "ready_timeout_s": _as_number},
         )
 
 
@@ -728,11 +814,12 @@ class ControlsSettings(_Loaders):
     """The controls page and its HTTP API (specs/host/controls.md)."""
 
     enabled: bool = False
-    port: int = 9564  # on 127.0.0.1 only
+    # on 127.0.0.1 only; left out, it follows naoqi.port (9564 on the default sim)
+    port: int | None = None
     open: bool = False  # open the page in the default browser once the robot is ready
 
     def __post_init__(self) -> None:
-        if not 1 <= self.port <= 65535:
+        if self.port is not None and not 1 <= self.port <= 65535:
             raise ConfigError(
                 f"must be a port, 1 to 65535, got {self.port}", key="port"
             )
@@ -740,20 +827,11 @@ class ControlsSettings(_Loaders):
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
         return _parse_block(
-            cls, data, path, {"enabled": _as_bool, "port": _as_int, "open": _as_bool}
+            cls,
+            data,
+            path,
+            {"enabled": _as_bool, "port": _as_optional_int, "open": _as_bool},
         )
-
-
-# The ports a tablet's viewer cannot take: NAOqi's, the audio output's, the host link's, a Pepper's
-# web server's and the tablet's DevTools port (specs/services/tablet.md, "On the host")
-TABLET_DEVTOOLS_PORT = 9567
-_TABLET_TAKEN_PORTS = {
-    9559: "NAOqi",
-    9562: "the audio output",
-    9563: "the host link",
-    9566: "the web server",
-    TABLET_DEVTOOLS_PORT: "the tablet's DevTools",
-}
 
 
 @dataclass(frozen=True)
@@ -763,7 +841,9 @@ class TabletSettings(_Loaders):
     tablet unplugged."""
 
     enabled: bool | None = None
-    port: int = 9565  # the viewer's, on 127.0.0.1 unless shared
+    # the viewer's, on 127.0.0.1 unless shared; left out, it follows naoqi.port (9565 on the
+    # default sim)
+    port: int | None = None
     open: bool = False  # open the viewer in the default browser once the robot is ready
     # the viewer on the network too, for another machine or a touch tablet, with a token
     share: bool = False
@@ -771,13 +851,9 @@ class TabletSettings(_Loaders):
     window: bool = True
 
     def __post_init__(self) -> None:
-        if not 1 <= self.port <= 65535:
+        if self.port is not None and not 1 <= self.port <= 65535:
             raise ConfigError(
                 f"must be a port, 1 to 65535, got {self.port}", key="port"
-            )
-        if self.port in _TABLET_TAKEN_PORTS:
-            raise ConfigError(
-                f"{self.port} is {_TABLET_TAKEN_PORTS[self.port]}'s port", key="port"
             )
 
     @classmethod
@@ -788,7 +864,7 @@ class TabletSettings(_Loaders):
             path,
             {
                 "enabled": _as_optional_bool,
-                "port": _as_int,
+                "port": _as_optional_int,
                 "open": _as_bool,
                 "share": _as_bool,
                 "window": _as_bool,
@@ -843,14 +919,7 @@ class NaoqiSimConfig(_Loaders):
             object.__setattr__(self, "tablet", replace(self.tablet, enabled=has_tablet))
         elif self.tablet.enabled and not has_tablet:
             raise ConfigError(f"a {robot.type} has no tablet", key="tablet.enabled")
-        if (
-            self.tablet.enabled
-            and self.controls.enabled
-            and self.tablet.port == self.controls.port
-        ):
-            raise ConfigError(
-                f"{self.tablet.port} is the controls' port too", key="tablet.port"
-            )
+        self._check_ports()
         if "life" in without and self.setup.life_on:
             raise ConfigError(f"Autonomous Life {not_yet}", key="setup.life_on")
         if "window" in without and not self.viewer.headless:
@@ -861,6 +930,37 @@ class NaoqiSimConfig(_Loaders):
                     f"the {source!r} source {not_yet}: the webcam is",
                     key=f"video_input.{camera}.source",
                 )
+
+    @property
+    def ports(self) -> Ports:
+        """Every port this sim takes on the host (specs/runtime/several-sims.md)."""
+        return Ports.following(
+            self.naoqi.port, controls=self.controls.port, tablet=self.tablet.port
+        )
+
+    def _check_ports(self) -> None:
+        """A port the config sets may not be another of the sim's, nor the other's."""
+        ports = self.ports
+        others = {
+            ports.naoqi: "NAOqi",
+            ports.audio_output: "the audio output",
+            ports.host_link: "the host link",
+            ports.web: "the web server",
+            ports.devtools: "the tablet's DevTools",
+        }
+        for name, block in (("controls", self.controls), ("tablet", self.tablet)):
+            if block.port is not None and block.enabled and block.port in others:
+                raise ConfigError(
+                    f"{block.port} is {others[block.port]}'s port", key=f"{name}.port"
+                )
+        if (
+            self.tablet.enabled
+            and self.controls.enabled
+            and ports.tablet == ports.controls
+        ):
+            raise ConfigError(
+                f"{ports.tablet} is the controls' port too", key="tablet.port"
+            )
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:

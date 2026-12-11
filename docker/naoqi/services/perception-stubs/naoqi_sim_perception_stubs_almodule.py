@@ -4,6 +4,7 @@ table, on NAOqi's broker, in place of the modules the people-perception library 
 also _UserIdentification, the face-recognition user database life's usersession waits for, as on
 2.8: a qi service, since its `match` answers a typed struct an ALModule cannot declare. Only NAOqi's
 own modules call it, inside the container, so its session's own endpoint is enough."""
+import os
 import sys
 
 from naoqi import ALModule, ALProxy
@@ -66,7 +67,8 @@ if VERSION != "2.1":
 
     core.install(UserIdentification, core.IDENT_METHODS, varargs=True)
     _session = qi.Session()
-    _session.connect("tcp://127.0.0.1:9559")
+    # NAOqi's port, the sim's (specs/runtime/several-sims.md): 9559 on the default sim
+    _session.connect("tcp://127.0.0.1:%s" % os.environ.get("NAOQI_SIM_INTERNAL_PORT", "9559"))
     _session.registerService(core.IDENT_NAME, UserIdentification())
 core.write_stubs_key(ALProxy("ALMemory").insertData, VERSION)
 LOG(method="registered", names=__all__)

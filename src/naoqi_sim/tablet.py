@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from naoqi_sim.config import TABLET_DEVTOOLS_PORT
+from naoqi_sim.config import DEFAULT_NAOQI_PORT, Ports
 from naoqi_sim.errors import NaoqiSimError
 
 WIDTH, HEIGHT = 1280, 800  # the tablet's screen, in pixels
@@ -49,9 +49,9 @@ class TabletClient:
 
     def __init__(
         self,
-        port: int = 9565,
+        port: int = Ports.following(DEFAULT_NAOQI_PORT).tablet,
         *,
-        devtools_port: int = TABLET_DEVTOOLS_PORT,
+        devtools_port: int = Ports.following(DEFAULT_NAOQI_PORT).devtools,
         host: str = "127.0.0.1",
         timeout: float = 10.0,
         token: str = "",

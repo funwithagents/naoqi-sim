@@ -40,7 +40,7 @@ asyncio.run(main())
 - `async with` starts it and stops it on the way out, also after an error. `await sim.start()` and `await sim.stop()` do the same by hand.
 - A start checks everything first (Docker, the images, the extras, the ports) and raises an error that says what to do before anything runs.
 - `sim.url` is `tcp://127.0.0.1:9559`. Your code opens its own `qi.Session`, exactly as for a NAO; naoqi-sim gives no session of its own.
-- One robot runs per machine: its ports are fixed.
+- Several robots run at once on different NAOqi ports: `NaoqiSim(NaoqiSimConfig(naoqi=NaoqiSettings(version="2.8", port=9659)))` answers on `tcp://127.0.0.1:9659`, its other ports following ([configuration.md](../reference/configuration.md#several-robots-at-once)). `list_sims()` gives the ports of those that run.
 
 ## Describe the robot
 

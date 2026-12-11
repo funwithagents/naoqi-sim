@@ -11,15 +11,20 @@ hangs on the `info` calls `FAKE_QICLI_HANG` numbers (`first-last`), fails the ca
 `NaoqiSim.setReady` and `NaoqiSim.isReady` in either suite's output style.
 `naoqi-bin` records its arguments and the environment the loader reads. `iptables` logs its
 arguments, knows the one rule it was given, and refuses to add it when `FAKE_IPTABLES_REFUSE` is set
-(a host without the NET_ADMIN capability); `hostname -I` answers `FAKE_HOSTNAME_I`.
+(a host without the NET_ADMIN capability); `hostname -I` answers `FAKE_HOSTNAME_I`. 2.8's core
+package is a small zip with the gateway's manifest entry, and the package store's installed
+manifest is absent until a test writes it; the gateway's port is rewritten by this Python, not the
+robot's python2 (which stands for 2.5's bridge here).
 """
 
 import os
 import signal
+import stat
 import subprocess
 import sys
 import textwrap
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -183,6 +188,18 @@ FAKE_PYTHON2 = textwrap.dedent(
 LOOPBACK_RULE = (
     "OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 9559 -j REDIRECT --to-ports 9558"
 )
+
+# 2.8's core package's manifest: the gateway on 9559, and a process on loopback 9560
+CORE_MANIFEST = (
+    '<service name="Gateway" autorun="true" execStart="./bin/qi-secure-gateway --qi-url [URL] '
+    '--qi-listen-url tcp://0.0.0.0:9559" />\n'
+    '<service name="PublicSD" execStart="./bin/publicsd --qi-listen-url tcp://127.0.0.1:9560" />\n'
+)
+
+
+def gateway_port(text: str) -> str:
+    return text.split("qi-secure-gateway")[1].split("tcp://0.0.0.0:")[1].split('"')[0]
+
 
 # The suites' model preference (2.8's names Pepper's model) and the model files both suites have
 # between them (specs/container/container.md, "The robot model").
@@ -396,6 +413,23 @@ class Fakes:
         self.tmp = tmp_path / "tmp"
         self.service_logs = tmp_path / "service-logs"  # 2.8's per-service log files
         self.tmp.mkdir()
+        # 2.8's core package, as the image has it, and where NAOqi installs its manifest
+        self.core_package = self.naoqi_home / "share" / "naoqi" / "apps" / "core.pkg"
+        self.core_package.parent.mkdir(parents=True)
+        with zipfile.ZipFile(self.core_package, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in (
+                ("manifest.xml", CORE_MANIFEST),
+                ("bin/publicsd", "ELF"),
+            ):
+                entry = zipfile.ZipInfo(name)
+                entry.external_attr = (stat.S_IFREG | 0o755) << 16
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(entry, data)
+        self.core_installed = tmp_path / "store" / "apps" / "core" / "manifest.xml"
+
+    def core_package_manifest(self) -> str:
+        with zipfile.ZipFile(self.core_package) as z:
+            return z.read("manifest.xml").decode()
 
     def env(self, extra: dict[str, str]) -> dict[str, str]:
         return {
@@ -408,6 +442,9 @@ class Fakes:
             "NAOQI_SIM_POLL_INTERVAL": "0.05",
             "FAKE_QICLI_SERVICES": SERVICES,
             "NAOQI_SIM_WEB_PORT": str(self.web_port),
+            "NAOQI_SIM_CORE_PACKAGE": str(self.core_package),
+            "NAOQI_SIM_CORE_MANIFEST": str(self.core_installed),
+            "NAOQI_SIM_CORE_PYTHON": sys.executable,
             **extra,
         }
 
@@ -664,7 +701,10 @@ def test_2_5_serves_a_peppers_web_pages_before_it_is_ready(fakes):
     end = time.time() + 5
     while not bridge.exists() and time.time() < end:
         time.sleep(0.05)
-    assert bridge.read_text() == f"{fakes.naoqi_home}/bin/qimessaging-json"
+    # given NAOqi's URL, its one argument
+    assert bridge.read_text() == (
+        f"{fakes.naoqi_home}/bin/qimessaging-json tcp://127.0.0.1:9559"
+    )
     gets = (fakes.dir / "web-gets").read_text().split()
     assert gets[-2:] == ["/libs/qi/2/qi.js", "/libs/qimessaging/2/socket.io/1/"]
     assert f"web server on {fakes.web_port}" in ep.output()
@@ -1202,6 +1242,114 @@ def test_2_1_needs_no_redirect(fakes):
     ep.wait_for_ready()
     assert fakes.iptables() == []
     assert fakes.naoqi_bin("loopback") == "naoqi"  # its broker is 9559
+    assert fakes.naoqi_bin("port") == "9559"  # where our modules reach it
+
+
+# --- A sim on another port (specs/runtime/several-sims.md; container.md, "A sim on another port")
+
+
+def redirect_to(port: int) -> str:
+    return (
+        f"OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 9559 -j REDIRECT --to-ports {port}"
+    )
+
+
+def test_2_1_on_another_port_listens_there_and_redirects_9559_to_it(fakes):
+    ep = Entrypoint(fakes, "2.1", {"NAOQI_SIM_PUBLIC_PORT": "9659"})
+    ep.wait_for_ready()
+    assert fakes.naoqi_bin("args").startswith("-b 0.0.0.0 -p 9659 --autoload-file ")
+    assert all("tcp://127.0.0.1:9659" in c for c in fakes.calls())
+    assert fakes.iptables() == [
+        f"-w -t nat -C {redirect_to(9659)}",
+        f"-w -t nat -A {redirect_to(9659)}",
+    ]
+    assert fakes.naoqi_bin("loopback") == "naoqi"  # redirected before NAOqi starts
+    assert fakes.naoqi_bin("port") == "9659"
+
+
+def test_2_1_on_another_port_boots_on_when_the_host_refuses_the_redirect(fakes):
+    ep = Entrypoint(
+        fakes, "2.1", {"NAOQI_SIM_PUBLIC_PORT": "9659", "FAKE_IPTABLES_REFUSE": "1"}
+    )
+    ep.wait_for_ready()
+    assert fakes.naoqi_bin("loopback") == "nothing"  # no NAOqi on 127.0.0.1:9559
+    assert "127.0.0.1:9559 stays the port of nothing" in ep.output()
+
+
+def test_2_5_on_another_port_listens_there_and_gives_its_bridge_that_url(fakes):
+    ep = Entrypoint(fakes, "2.5", {"NAOQI_SIM_PUBLIC_PORT": "9659"})
+    ep.wait_for_ready()
+    assert fakes.naoqi_bin("args").startswith(
+        "--qi-standalone --qi-listen-url tcp://0.0.0.0:9659"
+    )
+    bridge = fakes.dir / "python2-args"
+    end = time.time() + 5
+    while not bridge.exists() and time.time() < end:
+        time.sleep(0.05)
+    assert bridge.read_text().endswith(" tcp://127.0.0.1:9659")
+    assert fakes.iptables()[-1] == f"-w -t nat -A {redirect_to(9659)}"
+    assert (fakes.naoqi_bin("loopback"), fakes.naoqi_bin("port")) == ("naoqi", "9659")
+
+
+def test_2_8_on_the_default_port_rewrites_no_package(fakes):
+    before = fakes.core_package.read_bytes()
+    ep = Entrypoint(fakes, "2.8")
+    ep.wait_for_ready()
+    assert fakes.core_package.read_bytes() == before
+    assert (
+        "the gateway listens on 9559, as the image's core package has it" in ep.output()
+    )
+
+
+def test_2_8_on_another_port_moves_the_gateway_in_the_package_naoqi_installs(fakes):
+    ep = Entrypoint(fakes, "2.8", {"NAOQI_SIM_PUBLIC_PORT": "9659"})
+    ep.wait_for_ready()
+    manifest = fakes.core_package_manifest()
+    assert gateway_port(manifest) == "9659"
+    assert "tcp://127.0.0.1:9560" in manifest  # the rest as it was
+    with zipfile.ZipFile(fakes.core_package) as z:  # every entry keeps its mode bits
+        assert {e.external_attr >> 16 for e in z.infolist()} == {stat.S_IFREG | 0o755}
+    assert "the gateway listens on 9659, in the image's core package" in ep.output()
+    # NAOqi itself stays on its loopback port, behind the gateway
+    assert fakes.naoqi_bin("args").startswith("--qi-listen-url tcp://127.0.0.1:9558")
+
+
+@pytest.mark.parametrize(("was", "port"), [("9600", "9659"), ("9659", "9559")])
+def test_2_8_moves_the_gateway_in_the_manifest_a_package_store_installed(
+    fakes, was, port
+):
+    """NAOqi never reinstalls a package its store holds: a store that booted on one port is
+    moved to the next run's, back to 9559 included."""
+    fakes.core_installed.parent.mkdir(parents=True)
+    fakes.core_installed.write_text(
+        CORE_MANIFEST.replace("0.0.0.0:9559", f"0.0.0.0:{was}")
+    )
+    before = fakes.core_package.read_bytes()
+    ep = Entrypoint(fakes, "2.8", {"NAOQI_SIM_PUBLIC_PORT": port})
+    ep.wait_for_ready()
+    assert gateway_port(fakes.core_installed.read_text()) == port
+    assert fakes.core_package.read_bytes() == before  # the image's package untouched
+    assert (
+        f"the gateway listens on {port}, in the installed core package" in ep.output()
+    )
+
+
+def test_2_8_fails_when_the_gateway_has_no_port_to_move(fakes):
+    fakes.core_installed.parent.mkdir(parents=True)
+    fakes.core_installed.write_text("<services/>")
+    ep = Entrypoint(fakes, "2.8", {"NAOQI_SIM_PUBLIC_PORT": "9659"})
+    assert ep.wait_exit() == 1
+    assert "setting the gateway's port to 9659 failed: no gateway port" in ep.output()
+    assert not fakes.started_naoqi()
+
+
+def test_the_healthcheck_asks_naoqi_on_the_sims_port(fakes):
+    (fakes.dir / "ready").touch()
+    env = fakes.env({"NAOQI_SIM_PUBLIC_PORT": "9659"})
+    assert (
+        subprocess.run(["bash", str(HEALTHCHECK)], env=env, check=False).returncode == 0
+    )
+    assert fakes.calls() == ["call NaoqiSim.isReady --qi-url tcp://127.0.0.1:9659"]
 
 
 @pytest.mark.parametrize(

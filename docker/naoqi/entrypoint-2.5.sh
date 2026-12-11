@@ -80,7 +80,7 @@ web_server() {
   nginx -c "$NGINX_CONF" -g "daemon off;" &
   local nginx=$!
   HELPER_PIDS="$HELPER_PIDS $nginx"
-  python2 "$BRIDGE" >/dev/null 2>&1 &
+  python2 "$BRIDGE" "tcp://127.0.0.1:$PUBLIC_PORT" >/dev/null 2>&1 &  # NAOqi, its one argument
   HELPER_PIDS="$HELPER_PIDS $!"
   trap 'kill -TERM $NAOQI_PID $HELPER_PIDS 2>/dev/null' TERM INT
   local i
@@ -99,13 +99,14 @@ robot_model 1.8 pepper  # a Pepper 1.8, the one robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" "$LAUNCHER_ENTRIES" "modularityperception:naoqi_sim_perception_sources" $ADDED_ENTRIES
 export NAOQI_SIM_MODULARITY_PROGRAMS="$NAOQI_HOME/share/naoqi/vision/mds/peopleperception_sources.mds"
 export NAOQI_SIM_PYTHON_MODULES="$MODULES" NAOQI_SIM_MODULES_DIR="$NAOQI_HOME/modules"
-export NAOQI_SIM_LOOPBACK_9559=naoqi  # NAOqi is 9559, inside as outside (NaoqiSim/Loopback9559)
+export NAOQI_SIM_INTERNAL_PORT=$PUBLIC_PORT  # where our modules reach NAOqi
+naoqi_on_9559  # 127.0.0.1:9559 is NAOqi, itself or redirected to it (NaoqiSim/Loopback9559)
 # naoqi-service reads its autoload file and its prefix from the environment, as naoqi-bin gives
 # them to it in the suite's layout. AL_DISABLE_LIFE: Life stays `disabled` at boot instead of
 # starting in `solitary`, and a client's setState still works (specs/container/autonomous-life.md).
 export AL_AUTOLOAD_FILE="$AUTOLOAD" QI_SDK_PREFIX="$NAOQI_HOME" AL_DISABLE_LIFE=1
 NAOQI_BIN=naoqi-service
-start_naoqi tcp://127.0.0.1:9559 --qi-standalone --qi-listen-url tcp://0.0.0.0:9559 "$@"
+start_naoqi "tcp://127.0.0.1:$PUBLIC_PORT" --qi-standalone --qi-listen-url "tcp://0.0.0.0:$PUBLIC_PORT" "$@"
 wait_for_naoqi ALLauncher ALPythonBridge $LAUNCHER $LAST
 check_answer replaced $REPLACED
 check_answer added $ADDED

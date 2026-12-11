@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from naoqi_sim import files, suite
-from naoqi_sim.config import SetupSettings
+from naoqi_sim.config import DEFAULT_NAOQI_PORT, SetupSettings
 from naoqi_sim.errors import (
     BootError,
     DockerUnavailableError,
@@ -44,21 +44,22 @@ DOCKER = (
     files.RECIPES
 )  # the package data when installed, the checkout's docker/ otherwise
 COMPOSE = DOCKER / "compose.yaml"
+# A Pepper's head on its tablet's link, added to COMPOSE only for a Pepper with its tablet
+COMPOSE_TABLET = DOCKER / "compose.tablet.yaml"
 IMAGE_DATA = files.IMAGE_DATA
 RECORD = "images.json"  # in the image data folder, gitignored with it
 LABEL = "io.naoqi-sim.version"
 RECIPES_LABEL = "io.naoqi-sim.recipes"
 TTS_IMAGE = "naoqi-sim/tts:dev"
-TTS_CONTAINER = "naoqi-sim-tts"
 PERCEPTION_IMAGE = "naoqi-sim/perception:dev"
-PERCEPTION_CONTAINER = "naoqi-sim-perception"
 PERCEPTION_URL = "http://perception:8080"  # where the NAOqi services reach the engine
 ASR_IMAGE = "naoqi-sim/asr:dev"
-ASR_CONTAINER = "naoqi-sim-asr"
 ASR_URL = "http://asr:8080"  # where ALSpeechRecognition reaches the engine
 TABLET_IMAGE = "naoqi-sim/tablet:dev"  # a Pepper's tablet (specs/services/tablet.md)
-TABLET_CONTAINER = "naoqi-sim-tablet"
-NAOQI_PORT = 9559
+# The default sim's compose project; a sim on another NAOqi port is `naoqi-sim-<port>`
+# (specs/runtime/several-sims.md, "What a sim owns")
+PROJECT = "naoqi-sim"
+NAOQI_PORT = DEFAULT_NAOQI_PORT  # where the images are verified
 READY_TIMEOUT = 240.0  # seconds for the NAOqi container to turn healthy
 TTS_TIMEOUT = (
     60.0  # seconds for the tts engine to load its voices once NAOqi is healthy
@@ -71,19 +72,47 @@ TABLET_TIMEOUT = 60.0  # seconds for the tablet's Chromium to start
 POLL = 1.0
 
 
+def project(port: int) -> str:
+    """The compose project of the sim whose NAOqi answers on `port`."""
+    return PROJECT if port == DEFAULT_NAOQI_PORT else f"{PROJECT}-{port}"
+
+
+def port_of(name: str) -> int | None:
+    """The NAOqi port of a sim's compose project, or None for a project that is not a sim's."""
+    if name == PROJECT:
+        return DEFAULT_NAOQI_PORT
+    digits = name.removeprefix(f"{PROJECT}-")
+    return int(digits) if digits != name and digits.isdigit() else None
+
+
+def container(service: str, project: str = PROJECT) -> str:
+    """A compose service's container in a sim's project (docker/compose.yaml's container_name)."""
+    return f"{project}-{service}"
+
+
 @dataclass(frozen=True)
 class Images:
     version: str
     image: str  # the NAOqi image tag
     service: str  # its compose service
-    container: str
-    profile: (
-        str  # its compose profile: every NAOqi service has one, so one runs at a time
-    )
+    profile: str  # its compose profile: every NAOqi service has one
     tablet: bool = False  # its robot has a tablet (a Pepper's, on 2.5)
 
-    def compose(self) -> list[str]:
-        return ["docker", "compose", "-f", str(COMPOSE), "--profile", self.profile]
+    def compose(self, project: str = PROJECT, tablet: bool = False) -> list[str]:
+        """`docker compose` on a sim's project, for this version; with its robot's tablet, the
+        head on the tablet's link too."""
+        files = ["-f", str(COMPOSE)]
+        if tablet:
+            files += ["-f", str(COMPOSE_TABLET)]
+        return [
+            "docker",
+            "compose",
+            *files,
+            "-p",
+            project,
+            "--profile",
+            self.profile,
+        ]
 
     @property
     def engines(self) -> tuple[str, ...]:
@@ -103,20 +132,9 @@ class Images:
 
 
 IMAGES = {
-    "2.1": Images(
-        "2.1", "naoqi-sim/naoqi:2.1.4.13", "naoqi21", "naoqi-sim-naoqi21", "2.1"
-    ),
-    "2.5": Images(
-        "2.5",
-        "naoqi-sim/naoqi:2.5.10.7",
-        "naoqi25",
-        "naoqi-sim-naoqi25",
-        "2.5",
-        tablet=True,
-    ),
-    "2.8": Images(
-        "2.8", "naoqi-sim/naoqi:2.8.7.4", "naoqi28", "naoqi-sim-naoqi28", "2.8"
-    ),
+    "2.1": Images("2.1", "naoqi-sim/naoqi:2.1.4.13", "naoqi21", "2.1"),
+    "2.5": Images("2.5", "naoqi-sim/naoqi:2.5.10.7", "naoqi25", "2.5", tablet=True),
+    "2.8": Images("2.8", "naoqi-sim/naoqi:2.8.7.4", "naoqi28", "2.8"),
 }
 
 
@@ -240,14 +258,20 @@ def require_docker() -> None:
         )
 
 
-def require_free(port: int) -> None:
+def taken(port: int) -> bool:
+    """Something listens on 127.0.0.1:`port`."""
     with socket.socket() as s:
         s.settimeout(0.5)
-        if s.connect_ex(("127.0.0.1", port)) == 0:
-            raise PortInUseError(
-                f"127.0.0.1:{port} is taken: stop the running naoqi-sim (or the stack "
-                "started by hand) first"
-            )
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def require_free(port: int, what: str = "") -> None:
+    if taken(port):
+        raise PortInUseError(
+            f"127.0.0.1:{port}{f' ({what})' if what else ''} is taken: stop the naoqi-sim "
+            "that runs there (or the stack started by hand), or run this one on another "
+            "naoqi.port (`--port`)"
+        )
 
 
 def container_logs(container: str) -> str:
@@ -260,9 +284,9 @@ class _BootLog:
     which name what a slow boot waits for, the rest at DEBUG. Reads the whole log each time and
     counts the lines already relayed."""
 
-    def __init__(self, images: Images):
+    def __init__(self, images: Images, project: str):
         self._prefix = label(images.version)
-        self._container = images.container
+        self._container = container(images.service, project)
         self._seen = [0, 0]  # stdout, stderr lines already relayed
 
     def relay(self) -> None:
@@ -281,7 +305,10 @@ class _BootLog:
 
 
 def wait_healthy(
-    images: Images, timeout: float | None = None, abort: threading.Event | None = None
+    images: Images,
+    timeout: float | None = None,
+    abort: threading.Event | None = None,
+    project: str = PROJECT,
 ) -> None:
     """Until the version's NAOqi container is healthy; `BootError` if it exits, turns
     unhealthy or takes longer than `timeout` (default `READY_TIMEOUT`), with the end of its log,
@@ -292,10 +319,11 @@ def wait_healthy(
         label(images.version),
         timeout,
     )
-    boot_log = _BootLog(images)
+    boot_log = _BootLog(images, project)
+    naoqi = container(images.service, project)
     end = time.monotonic() + timeout
     while True:
-        state = _state(images.container)
+        state = _state(naoqi)
         if state == ["running", "healthy"]:
             boot_log.relay()
             log.info("%s: NAOqi started", label(images.version))
@@ -303,12 +331,12 @@ def wait_healthy(
         if state[0] != "running" or state[1:] == ["unhealthy"]:
             raise BootError(
                 f"NAOqi {images.version} did not boot ({' '.join(state)}):\n"
-                + container_logs(images.container)
+                + container_logs(naoqi)
             )
         if time.monotonic() > end:
             raise BootError(
                 f"NAOqi {images.version} not healthy after {timeout:.0f} s:\n"
-                + container_logs(images.container)
+                + container_logs(naoqi)
             )
         boot_log.relay()
         if abort is not None and abort.wait(POLL):
@@ -334,6 +362,7 @@ def wait_tts(
     languages: Iterable[str],
     timeout: float | None = None,
     abort: threading.Event | None = None,
+    project: str = PROJECT,
 ) -> None:
     """Until the speech engine's container is healthy: every installed language's voice loaded,
     a language's first use downloading its voice (tts-engine.md, "Languages"). `BootError` if it
@@ -348,7 +377,7 @@ def wait_tts(
     )
     _engine_wait(
         "tts",
-        TTS_CONTAINER,
+        container("tts", project),
         timeout,
         abort,
         f"{label(images.version)}: speech engine ready",
@@ -390,6 +419,7 @@ def wait_perception(
     images: Images,
     timeout: float | None = None,
     abort: threading.Event | None = None,
+    project: str = PROJECT,
 ) -> None:
     """Until the perception engine's container is healthy: its model loaded (perception-engine.md,
     "Image and process"). `BootError` as `wait_tts`, default `PERCEPTION_TIMEOUT`."""
@@ -397,7 +427,7 @@ def wait_perception(
     log.info("%s: waiting for the perception engine", label(images.version))
     _engine_wait(
         "perception",
-        PERCEPTION_CONTAINER,
+        container("perception", project),
         timeout,
         abort,
         f"{label(images.version)}: perception engine ready",
@@ -408,6 +438,7 @@ def wait_tablet(
     images: Images,
     timeout: float | None = None,
     abort: threading.Event | None = None,
+    project: str = PROJECT,
 ) -> None:
     """Until the tablet's container is healthy: its Chromium up and its page loaded
     (specs/services/tablet.md). `BootError` as `wait_tts`, default `TABLET_TIMEOUT`."""
@@ -415,7 +446,7 @@ def wait_tablet(
     log.info("%s: waiting for the tablet", label(images.version))
     _engine_wait(
         "tablet",
-        TABLET_CONTAINER,
+        container("tablet", project),
         timeout,
         abort,
         f"{label(images.version)}: tablet ready",
@@ -427,6 +458,7 @@ def wait_asr(
     languages: Iterable[str],
     timeout: float | None = None,
     abort: threading.Event | None = None,
+    project: str = PROJECT,
 ) -> None:
     """Until the speech recognition engine's container is healthy: every installed language's
     model loaded, a language's first use downloading its model (asr-engine.md, "Models").
@@ -440,7 +472,7 @@ def wait_asr(
     )
     _engine_wait(
         "speech recognition",
-        ASR_CONTAINER,
+        container("asr", project),
         timeout,
         abort,
         f"{label(images.version)}: speech recognition engine ready",
@@ -469,7 +501,7 @@ def _verify(images: Images, env: dict[str, str]) -> None:
     require_free(NAOQI_PORT)
     try:
         res = run(
-            *images.compose(),
+            *images.compose(tablet=images.tablet),
             "up",
             "-d",
             *images.engines,
@@ -492,7 +524,7 @@ def _verify(images: Images, env: dict[str, str]) -> None:
         if images.tablet:
             wait_tablet(images)
     finally:
-        run(*images.compose(), "down", timeout=300, env=env)
+        run(*images.compose(tablet=images.tablet), "down", timeout=300, env=env)
 
 
 def _fetch_build_verify(images: Images, image_data: Path) -> None:

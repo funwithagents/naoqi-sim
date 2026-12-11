@@ -19,6 +19,7 @@ from naoqi_sim.config import (
     NaoqiSettings,
     NaoqiSimConfig,
     PerceptionSettings,
+    Ports,
     RobotSettings,
     SetupSettings,
     SpeechRecognitionSettings,
@@ -598,7 +599,8 @@ def test_a_robot_may_sit_on_both_versions(version):
 
 
 def test_the_controls_are_off_unless_the_config_turns_them_on():
-    assert defaults().controls == ControlsSettings(enabled=False, port=9564, open=False)
+    assert defaults().controls == ControlsSettings(enabled=False, port=None, open=False)
+    assert defaults().ports.controls == 9564  # left out, it follows NAOqi's port
     config = load({"controls": {"enabled": True, "port": 8000}})
     assert config.controls == ControlsSettings(enabled=True, port=8000)
     assert config.to_dict()["controls"] == {
@@ -658,9 +660,10 @@ def test_a_colour_its_robot_never_came_in_is_refused(naoqi, robot, message):
     ("naoqi", "has"), [("2.5", True), ("2.1", False), ("2.8", False)]
 )
 def test_a_pepper_has_its_tablet_and_a_nao_none(naoqi, has):
-    tablet = NaoqiSimConfig.from_dict(on(naoqi)).tablet
-    assert tablet.enabled is has
-    assert (tablet.port, tablet.open) == (9565, False)
+    config = NaoqiSimConfig.from_dict(on(naoqi))
+    assert config.tablet.enabled is has
+    assert (config.tablet.port, config.tablet.open) == (None, False)
+    assert config.ports.tablet == 9565  # left out, it follows NAOqi's port
 
 
 def test_the_tablet_is_in_the_window_unless_the_config_says_not():
@@ -703,3 +706,83 @@ def test_the_tablet_and_the_controls_cannot_share_a_port():
             }
         )
     assert error.value.key == "tablet.port"
+
+
+# --- The ports (specs/runtime/several-sims.md, "One field: `naoqi.port`") ------------------
+
+
+def test_the_default_sim_is_on_its_ports_of_old():
+    config = NaoqiSimConfig.from_dict(on("2.1"))
+    assert config.naoqi.port == 9559
+    assert config.ports == Ports(
+        naoqi=9559,
+        audio_output=9562,
+        host_link=9563,
+        controls=9564,
+        tablet=9565,
+        web=9566,
+        devtools=9567,
+    )
+
+
+def test_every_port_follows_naoqis():
+    config = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5", "port": 9659}})
+    assert config.ports == Ports(
+        naoqi=9659,
+        audio_output=9662,
+        host_link=9663,
+        controls=9664,
+        tablet=9665,
+        web=9666,
+        devtools=9667,
+    )
+    # unset, the controls' and the tablet's stay unset, so a file copied from this one and
+    # given another naoqi.port moves them too
+    assert config.to_dict()["naoqi"]["port"] == 9659
+    assert config.to_dict()["controls"]["port"] is None
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config
+
+
+def test_a_port_the_config_sets_is_kept():
+    config = NaoqiSimConfig.from_dict(
+        {
+            "naoqi": {"version": "2.5", "port": 9659},
+            "controls": {"enabled": True, "port": 8000},
+            "tablet": {"port": 8001},
+        }
+    )
+    assert (config.ports.controls, config.ports.tablet) == (8000, 8001)
+    assert config.ports.audio_output == 9662
+
+
+@pytest.mark.parametrize("port", [0, 1023, 65528, 70000])
+def test_naoqis_port_leaves_room_for_the_ports_that_follow_it(port):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({"naoqi": {"version": "2.1", "port": port}})
+    assert error.value.key == "naoqi.port"
+
+
+def test_the_highest_naoqi_port_keeps_every_port_a_port():
+    config = NaoqiSimConfig.from_dict({"naoqi": {"version": "2.1", "port": 65527}})
+    assert config.ports.devtools == 65535
+
+
+@pytest.mark.parametrize(("port", "holder"), [(9558, "naoqi-bin"), (9560, "publicsd")])
+def test_2_8_cannot_take_the_ports_its_own_processes_hold(port, holder):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({"naoqi": {"version": "2.8", "port": port}})
+    assert error.value.key == "naoqi.port" and holder in str(error.value)
+    # elsewhere they are ports like any
+    assert NaoqiSimConfig.from_dict({"naoqi": {"version": "2.1", "port": port}})
+
+
+@pytest.mark.parametrize("port", [9659, 9662, 9663, 9666, 9667])
+def test_the_controls_cannot_take_another_port_of_their_sim(port):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict(
+            {
+                "naoqi": {"version": "2.5", "port": 9659},
+                "controls": {"enabled": True, "port": port},
+            }
+        )
+    assert error.value.key == "controls.port"

@@ -31,7 +31,7 @@ It is named after its role, not after a loudspeaker: where the audio ends up is 
 
 ### Run by `NaoqiSim`
 
-The audio output has no command of its own: a running `NaoqiSim` ([api.md](../runtime/api.md)) starts it in-process, listening on `0.0.0.0:9562`, before the containers, and stops it after them. The containers reach it at `host.docker.internal:9562`. Its events (`start`, `interrupted`, `end`, `stop-request`, per stream) go to the debug log.
+The audio output has no command of its own: a running `NaoqiSim` ([api.md](../runtime/api.md)) starts it in-process, listening on `0.0.0.0:9562` (the default sim's; another sim's follows its NAOqi port, [several-sims.md](../runtime/several-sims.md)), before the containers, and stops it after them. The containers reach it at `host.docker.internal:9562`. Its events (`start`, `interrupted`, `end`, `stop-request`, per stream) go to the debug log.
 
 ### Protocol (TCP)
 

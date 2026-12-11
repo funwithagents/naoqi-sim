@@ -2,7 +2,7 @@
 
 ## Ports
 
-naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per machine.
+naoqi-sim listens on `127.0.0.1` only. A robot's ports all follow its NAOqi port, `naoqi.port` (`--port`), so robots on different NAOqi ports run together ([configuration.md](configuration.md#several-robots-at-once)). The default robot's:
 
 | Port | What | When |
 |---|---|---|
@@ -10,8 +10,11 @@ naoqi-sim listens on `127.0.0.1` only, on fixed ports, so one robot runs per mac
 | 9562 | The robot's loudspeakers: the containers send the audio to play | Always |
 | 9563 | The robot's microphones: the container fetches what they hear | With a microphone (`--mic`) or the fake audio source |
 | 9564 | The controls page | With `--controls`; the port is a config field |
+| 9565, 9566, 9567 | A Pepper's tablet viewer, web server and the tablet's DevTools | On NAOqi 2.5 |
 
-`127.0.0.1:9559 is taken` at the start means another naoqi-sim runs, or one died without stopping: `naoqi-sim status` shows it, `naoqi-sim cleanup` removes it. A real NAOqi or Choregraphe's own virtual robot on the same machine takes 9559 too.
+`127.0.0.1:9559 (NAOqi) is taken` at the start means another program holds it: a naoqi-sim on that port, one that died without stopping, a real NAOqi or Choregraphe's own virtual robot. When it is a naoqi-sim, the message names its port. `naoqi-sim status` shows every robot that runs, `naoqi-sim cleanup` removes those that died, and `--port` runs this one on other ports.
+
+`the sim on port 9559's tablet holds it` means a Pepper with its tablet already runs: one robot at a time has a tablet. Run the second with `--no-tablet`.
 
 ## Files on disk
 

@@ -6,7 +6,8 @@
 # Any failure exits non-zero after terminating NAOqi, so a failed boot shows as an exited
 # container, never as a half-robot. Tunables (images never change them; the host-side tests do):
 # NAOQI_SIM_READY_TRIES, NAOQI_SIM_SETTLE_POLLS, NAOQI_SIM_POLL_INTERVAL, NAOQI_SIM_QICLI_TIMEOUT, NAOQI_SIM_MOVE_TIMEOUT,
-# NAOQI_SIM_QICLI_HANGS, NAOQI_SIM_CRASH_TRACE, NAOQI_HOME.
+# NAOQI_SIM_QICLI_HANGS, NAOQI_SIM_CRASH_TRACE, NAOQI_SIM_CORE_MANIFEST, NAOQI_SIM_CORE_PACKAGE,
+# NAOQI_SIM_CORE_PYTHON, NAOQI_HOME.
 set -u
 NAOQI_HOME=${NAOQI_HOME:-/opt/naoqi}
 cd "$NAOQI_HOME"
@@ -20,6 +21,9 @@ PROGRESS=10                                  # polls between two "still waiting"
 NAOQI_PID=
 HELPER_PIDS= # what runs beside NAOqi (2.5: its web server), stopped with it
 URL=
+# NAOqi's port: the sim's, the same inside the container as on the host, where Docker publishes it
+# (specs/runtime/several-sims.md); 9559 on the default sim.
+PUBLIC_PORT=${NAOQI_SIM_PUBLIC_PORT:-9559}
 # CRASH_TRACE: a version's entrypoint sets it, before start_naoqi, to glibc's libSegFault, preloaded
 # into NAOqi when the file is there: a crash (a segfault, or the abort of glibc's heap checks) then
 # writes NAOqi's backtrace to CRASH_FILE, and crash_trace prints it into the container's log. The
@@ -115,21 +119,86 @@ robot_model() {
   log "robot: $type $version ($file)"
 }
 
-# loopback_to_naoqi <NAOqi's port>: robot software connects to 127.0.0.1:9559, which a robot's NAOqi
-# serves and 2.8's gateway holds on the sim. Redirect the container's own connections there to NAOqi,
-# once (container.md, "Network layout"). A host that refuses the NET_ADMIN capability leaves the
-# port to the gateway: logged, and the boot goes on. Exports what 127.0.0.1:9559 is for the status
-# module (NaoqiSim/Loopback9559).
+# loopback_to_naoqi <NAOqi's port> [<what 9559 is without the rule>]: robot software connects to
+# 127.0.0.1:9559, which a robot's NAOqi serves and 2.8's gateway holds on the sim (a 2.1 or 2.5 sim
+# on another port: nothing). Redirect the container's own connections there to NAOqi, once
+# (container.md, "Network layout", "A sim on another port"). A host that refuses the NET_ADMIN
+# capability leaves the port as it is: logged, and the boot goes on. Exports what 127.0.0.1:9559 is
+# for the status module (NaoqiSim/Loopback9559).
 loopback_to_naoqi() {
   local spec="OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 9559 -j REDIRECT --to-ports $1" err
+  local otherwise=${2:-gateway}
   if iptables -w -t nat -C $spec 2>/dev/null || err=$(iptables -w -t nat -A $spec 2>&1); then
     NAOQI_SIM_LOOPBACK_9559=naoqi
     log "127.0.0.1:9559 is NAOqi: the container's own connections there go to port $1"
   else
-    NAOQI_SIM_LOOPBACK_9559=gateway
-    log "127.0.0.1:9559 stays the gateway: ${err:-iptables failed} (no NET_ADMIN capability?)"
+    NAOQI_SIM_LOOPBACK_9559=$otherwise
+    log "127.0.0.1:9559 stays the ${otherwise/nothing/port of nothing}: ${err:-iptables failed} (no NET_ADMIN capability?)"
   fi
   export NAOQI_SIM_LOOPBACK_9559
+}
+
+# naoqi_on_9559: on 2.1 and 2.5, NAOqi itself listens on PUBLIC_PORT, so 127.0.0.1:9559 is NAOqi
+# on the default sim with no rule, and a sim on another port redirects it there.
+naoqi_on_9559() {
+  if [ "$PUBLIC_PORT" = 9559 ]; then
+    export NAOQI_SIM_LOOPBACK_9559=naoqi
+  else
+    loopback_to_naoqi "$PUBLIC_PORT" nothing
+  fi
+}
+
+# gateway_port: 2.8's gateway, which the core package's manifest starts on 9559, listens on
+# PUBLIC_PORT (container.md, "A sim on another port"). NAOqi installs the package from the image
+# at the package store's first boot and never again: so the installed manifest when the store has
+# it, else the image's package. A manifest already on that port is left as it is, so the default
+# sim's boot rewrites nothing.
+CORE_MANIFEST=${NAOQI_SIM_CORE_MANIFEST:-/home/nao/.local/share/PackageManager/apps/core/manifest.xml}
+CORE_PACKAGE=${NAOQI_SIM_CORE_PACKAGE:-$NAOQI_HOME/share/naoqi/apps/core-0.1.1-agility-276-linux64.pkg}
+gateway_port() {
+  local out
+  out=$("${NAOQI_SIM_CORE_PYTHON:-python2}" - "$PUBLIC_PORT" "$CORE_MANIFEST" "$CORE_PACKAGE" \
+    "${TMPDIR:-/tmp}" 2>&1 <<'PY'
+import os, re, shutil, sys, zipfile
+port, installed, package, tmp = sys.argv[1:]
+port = port.encode("ascii")
+listen = re.compile(br'qi-secure-gateway[^"]*--qi-listen-url tcp://0\.0\.0\.0:(\d+)')
+
+
+def moved(manifest, where):
+    found = listen.search(manifest)
+    if found is None:
+        sys.exit("no gateway port in " + where)
+    if found.group(1) == port:
+        return None
+    return manifest[: found.start(1)] + port + manifest[found.end(1):]
+
+
+if os.path.exists(installed):
+    with open(installed, "rb") as f:
+        text = moved(f.read(), installed)
+    if text is not None:
+        with open(installed, "wb") as f:
+            f.write(text)
+    print("in the installed core package")
+else:
+    source = zipfile.ZipFile(package)
+    text = moved(source.read("manifest.xml"), package)
+    if text is None:
+        print("as the image's core package has it")
+        sys.exit(0)
+    copy = os.path.join(tmp, "naoqi-sim-core.pkg")
+    out = zipfile.ZipFile(copy, "w")
+    for entry in source.infolist():  # each entry keeps its mode bits and compression
+        out.writestr(entry, text if entry.filename == "manifest.xml" else source.read(entry))
+    out.close()
+    source.close()
+    shutil.copyfile(copy, package)
+    os.remove(copy)
+    print("in the image's core package, which NAOqi installs at this boot")
+PY
+  ) || fail "setting the gateway's port to $PUBLIC_PORT failed: $out"
+  log "the gateway listens on $PUBLIC_PORT, $out"
 }
 
 # start_naoqi <url the entrypoint reaches NAOqi on> <NAOqi's arguments...>: starts NAOQI_BIN, the

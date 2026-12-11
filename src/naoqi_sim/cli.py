@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from naoqi_sim import docker_images, stack
-from naoqi_sim.config import ROBOTS, ConfigError, NaoqiSimConfig
+from naoqi_sim.config import DEFAULT_NAOQI_PORT, ROBOTS, ConfigError, NaoqiSimConfig
 from naoqi_sim.errors import MissingExtraError, NaoqiSimError
 from naoqi_sim.sim import NaoqiSim
 
@@ -27,6 +27,7 @@ _ROBOT_OPTIONS = {
     "robot": "--robot",
     "robot_version": "--robot-version",
     "robot_name": "--robot-name",
+    "port": "--port",
     "viewer": "--viewer",
     "webcam": "--webcam",
     "mic": "--mic",
@@ -65,6 +66,13 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
         "--robot-name",
         metavar="NAME",
         help="the robot's name, which it answers to in its dialog (default: nao)",
+    )
+    described.add_argument(
+        "--port",
+        type=int,
+        metavar="PORT",
+        help=f"the port NAOqi answers on, which the sim's other ports follow (default: "
+        f"{DEFAULT_NAOQI_PORT}); another port runs a second sim beside a running one",
     )
     described.add_argument(
         "--viewer",
@@ -106,7 +114,11 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
 
 def _config(ap: argparse.ArgumentParser, a: argparse.Namespace) -> NaoqiSimConfig:
     """The config `run` and `config` were asked for: the file's, or the robot options'."""
-    given = [option for dest, option in _ROBOT_OPTIONS.items() if getattr(a, dest)]
+    given = [
+        option
+        for dest, option in _ROBOT_OPTIONS.items()
+        if getattr(a, dest) not in (None, False)
+    ]
     if a.config:
         if given:
             ap.error(
@@ -120,8 +132,11 @@ def _config(ap: argparse.ArgumentParser, a: argparse.Namespace) -> NaoqiSimConfi
             "(or --config FILE for a config of your own)"
         )
     robot = {"type": a.robot, "version": a.robot_version, "name": a.robot_name}
+    naoqi: dict[str, object] = {"version": a.naoqi}
+    if a.port is not None:
+        naoqi["port"] = a.port
     data: dict[str, object] = {
-        "naoqi": {"version": a.naoqi},
+        "naoqi": naoqi,
         "robot": {key: value for key, value in robot.items() if value},
     }
     cameras = {}
@@ -218,15 +233,24 @@ def _parser() -> argparse.ArgumentParser:
     meshes.add_argument(
         "--remove", action="store_true", help="delete the installed meshes instead"
     )
-    commands.add_parser(
+    status = commands.add_parser(
         "status",
-        help="the containers and the robot's state; exits 0 when it is ready",
+        help="each sim's containers and robot's state; exits 0 when every one is ready",
     )
-    commands.add_parser(
+    cleanup = commands.add_parser(
         "cleanup",
-        help="remove the containers a run that died without stopping left behind",
+        help="remove the containers runs that died without stopping left behind",
     )
-    logs = commands.add_parser("logs", help="the containers' logs")
+    logs = commands.add_parser("logs", help="a sim's containers' logs")
+    for command, what in (
+        (status, "only the sim on this NAOqi port (default: every sim found)"),
+        (
+            cleanup,
+            "only the sim on this NAOqi port (default: every sim no longer running)",
+        ),
+        (logs, "the sim on this NAOqi port (default: the only sim found)"),
+    ):
+        command.add_argument("--port", type=int, metavar="PORT", help=what)
     logs.add_argument("--follow", "-f", action="store_true", help="keep following")
     logs.add_argument("--tail", type=int, metavar="N", help="only the last N lines")
     return ap
@@ -348,7 +372,7 @@ def _print_status(status: stack.StackStatus) -> None:
         print("naoqi-sim is not running")
         return
     for c in status.containers:
-        print(f"{c.name:<20} {c.state}{f' ({c.health})' if c.health else ''}")
+        print(f"{c.name:<28} {c.state}{f' ({c.health})' if c.health else ''}")
     if status.naoqi is None:
         print(
             "NaoqiSim service: not reachable yet (the NAOqi container is not healthy)"
@@ -359,6 +383,27 @@ def _print_status(status: stack.StackStatus) -> None:
         f"naoqi-sim {n.version} on NAOqi {n.naoqi_version}, ready: {str(n.ready).lower()}"
     )
     print(f"camera source: {n.camera_source}, audio source: {n.audio_source}")
+
+
+def _status(port: int | None) -> int:
+    """One sim's status, or each sim's found, headed by its address; 0 when all are ready."""
+    if port is not None:
+        status = asyncio.run(stack.read_status(port))
+        _print_status(status)
+        return 0 if status.ready else 1
+    sims = asyncio.run(stack.list_sims())
+    if not sims:
+        print("naoqi-sim is not running")
+        return 1
+    ready = True
+    for i, sim in enumerate(sims):
+        if i:
+            print()
+        print(f"{stack.naoqi_url(sim)}:")
+        status = asyncio.run(stack.read_status(sim))
+        _print_status(status)
+        ready = ready and status.ready
+    return 0 if ready else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -389,14 +434,24 @@ def main(argv: list[str] | None = None) -> int:
         elif a.command == "fetch-meshes":
             return _fetch_meshes(a)
         elif a.command == "status":
-            status = asyncio.run(stack.read_status())
-            _print_status(status)
-            return 0 if status.ready else 1
+            return _status(a.port)
         elif a.command == "cleanup":
-            removed = asyncio.run(stack.cleanup())
+            removed = asyncio.run(stack.cleanup(a.port))
             print(f"removed {', '.join(removed)}" if removed else "nothing to remove")
         elif a.command == "logs":
-            return stack.show_logs(follow=a.follow, tail=a.tail)
+            port = a.port
+            if port is None:
+                sims = asyncio.run(stack.list_sims())
+                if len(sims) > 1:
+                    print(
+                        "error: several sims run, on ports "
+                        + ", ".join(map(str, sims))
+                        + ": name one with --port",
+                        file=sys.stderr,
+                    )
+                    return 2
+                port = sims[0] if sims else DEFAULT_NAOQI_PORT
+            return stack.show_logs(follow=a.follow, tail=a.tail, port=port)
     except ConfigError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

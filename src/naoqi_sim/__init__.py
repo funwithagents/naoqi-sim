@@ -24,6 +24,7 @@ from naoqi_sim.config import (
     NaoqiSimConfig,
     NaoqiVersion,
     PerceptionSettings,
+    Ports,
     RobotPosture,
     RobotSettings,
     SetupSettings,
@@ -56,6 +57,7 @@ from naoqi_sim.stack import (
     NaoqiSimStatus,
     StackStatus,
     cleanup,
+    list_sims,
     read_status,
 )
 
@@ -96,6 +98,7 @@ __all__ = [
     "PerceptionSettings",
     "Playback",
     "PortInUseError",
+    "Ports",
     "RobotPosture",
     "RobotSettings",
     "SetupSettings",
@@ -111,6 +114,7 @@ __all__ = [
     "check_images",
     "cleanup",
     "fetch_and_build_images",
+    "list_sims",
     "read_status",
 ]
 
