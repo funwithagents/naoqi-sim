@@ -98,9 +98,12 @@ def test_a_second_sim_answers_on_its_own_port_only(nao, second):
     if nao.version.name == "2.5":
         missing = [name for name in missing if name not in OWN_SESSION_25]
     assert missing == [] and on_9559 == []
+    # a call through the sim's port alone: a service of NAOqi's own process, not one of 2.5's
+    # own-session modules, which the strict expected failure below holds
     session = connect(sim.url)
     try:
-        assert session.service("ALSystem").systemVersion() == nao.version.naoqi_version
+        expected = {"2.1": "2.1.4", "2.5": "2.5.8", "2.8": "2.8"}[nao.version.name]
+        assert session.service("ALMemory").version() == expected
     finally:
         session.close()
 
