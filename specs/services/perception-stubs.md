@@ -10,12 +10,13 @@ code:
 tests:
   - tests/test_perception_stubs_core.py
   - tests/test_entrypoint.py
+  - tests/test_qi_service_session.py
   - tests-e2e/test_perception_live.py
 ---
 
 # Perception stubs: the modules that depend on the people-perception library
 
-**Status:** Implemented
+**Status:** Updated
 
 Design settled Oct 29, 2026, after a survey of both images; built by [plans/202610291800_face-detection-and-people-perception.md](../../plans/202610291800_face-detection-and-people-perception.md).
 
@@ -42,7 +43,7 @@ This spec gives each of them an API-only stub, the kind the inventory analysis d
 - **Events** are declared (`getEventList`) and never raised; the keys never written. A client subscribing to `GazeAnalysis/PersonStartsLookingAtRobot` waits as it did on the desktop.
 - **Settings round-trip**: each setter stores, each getter answers the last value, with the defaults above.
 
-- **2.5 serves 2.8's set on 2.1's object model** (built Dec 4, 2026). Its suite has 2.8's perception modules (the hidden `_ALFastPersonTracking` and `_ALFindPersonHead`, `ALWavingDetection`, `_UserIdentification` registered by the people library, `ALUserSession` waiting for it) but loads Python modules as 2.1 does, so the 2.1 shells serve it, choosing 2.8's table from the image's `NAOQI_SIM_NAOQI_VERSION` (`almodule_version()`). `_UserIdentification` is the one qi service among them: its `match` answers a typed struct an `ALModule` cannot declare, so the 2.1 shell registers it on 2.5 from a `qi.Session` of its own, the same class as 2.8's. That session serves it on an endpoint of its own inside the container, which is enough: only `_UserSessionManager`, in the container, calls it (measured: 2.5's Python `qi` registers a service with the typed `match`, a `qi.Signal` and `qi.Property`s). The tracking processes need the shared sources as on 2.8, loaded by the same autoload entry.
+- **2.5 serves 2.8's set on 2.1's object model** (built Dec 4, 2026). Its suite has 2.8's perception modules (the hidden `_ALFastPersonTracking` and `_ALFindPersonHead`, `ALWavingDetection`, `_UserIdentification` registered by the people library, `ALUserSession` waiting for it) but loads Python modules as 2.1 does, so the 2.1 shells serve it, choosing 2.8's table from the image's `NAOQI_SIM_NAOQI_VERSION` (`almodule_version()`). `_UserIdentification` is the one qi service among them: its `match` answers a typed struct an `ALModule` cannot declare, so the 2.1 shell registers it on 2.5 as a qi service, the same class as 2.8's, on NAOqi's own session (the Python bridge's), so it advertises NAOqi's port like every built-in ([several-sims.md](../runtime/several-sims.md), "Our qi services on 2.5: on NAOqi's own session"); a session of its own listened on a random port that only clients inside the container reached (measured: 2.5's Python `qi` registers a service with the typed `match`, a `qi.Signal` and `qi.Property`s). The tracking processes need the shared sources as on 2.8, loaded by the same autoload entry.
 
 ### The tracking processes: kept, with the sources they read (2.8, 2.5)
 

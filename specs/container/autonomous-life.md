@@ -102,7 +102,7 @@ The two versions do it differently on a robot, and so do the sims.
 Measured Dec 4, 2026 on the 2.5 sim. Life runs as the desktop suite ships it: `solitary` with awareness on, `disabled` back to `Crouch`. What it calls and the suite does not load, each now there:
 
 - **The speech's hidden `reset` and `languageTTS`** ("Error during reset of TTS"): the speech front has 2.8's hidden signals and `reset` on 2.5 too ([speech.md](../services/speech.md)).
-- **`_ALBrightnessStatistics`** (`_start`, `_stop`): 2.8's module, loaded on 2.5 as it is, a qi service from a session of its own; only Life, in the container, calls it ([brightness-statistics.md](../services/brightness-statistics.md)).
+- **`_ALBrightnessStatistics`** (`_start`, `_stop`): 2.8's module, loaded on 2.5 as it is, a qi service on NAOqi's own session; only Life, in the container, calls it ([brightness-statistics.md](../services/brightness-statistics.md)).
 - **`_ALExpressiveness`, `ALAutonomousBlinking`, `ALAutonomousMoves`**: built-ins a Pepper autoloads that the suite ships without loading; the entrypoint adds them, as 2.1's does a NAO's ([container.md](container.md), "Entrypoint"). On 2.5 blinking is a qi module with a public name.
 - **The launchpad's people keys**: 2.5's launchpad, as the others', writes none, so naoqi-sim's module writes them ([launchpad-people.md](../services/launchpad-people.md)).
 

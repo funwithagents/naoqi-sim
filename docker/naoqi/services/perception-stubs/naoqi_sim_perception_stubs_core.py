@@ -323,6 +323,23 @@ def almodule_version():
     return "2.5" if os.environ.get("NAOQI_SIM_NAOQI_VERSION", "").startswith("2.5.") else "2.1"
 
 
+def naoqi_session():
+    """The qi session a qi service module registers on. On 2.5, NAOqi's own (the Python bridge's
+    default session, in naoqi-service): a service registered there advertises NAOqi's port, the
+    sim's, which a host reaching published ports alone reaches; a session of its own would listen
+    on a random port of its own (specs/runtime/several-sims.md). On 2.8, a session of its own,
+    connected to NAOqi: the gateway relays every service through its port."""
+    if os.environ.get("NAOQI_SIM_NAOQI_VERSION", "").startswith("2.5."):
+        import inaoqi
+
+        return inaoqi._getDefaultSession()
+    import qi
+
+    session = qi.Session()
+    session.connect("tcp://127.0.0.1:%s" % os.environ.get("NAOQI_SIM_INTERNAL_PORT", "9559"))
+    return session
+
+
 def stubs(version):
     """The stubs this version serves, in load order."""
     return [s for s in STUBS if s.name(version) is not None]

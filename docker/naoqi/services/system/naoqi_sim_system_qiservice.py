@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""ALSystem for NAOqi 2.5 and 2.8: a qi service from a session of its own, so systemInfo and
+"""ALSystem for NAOqi 2.5 and 2.8: a qi service (NAOqi's own session on 2.5), so systemInfo and
 diskFree declare the robot's structs (a Pepper's settings page reads systemInfo's fields by name);
 the answers in naoqi_sim_system_core (specs/services/system.md)."""
-import os
 import sys
 
 import qi
@@ -34,9 +33,7 @@ class SystemService(object):
 
 _system = core.System(log=LOG)
 core.install(SystemService, _system.version, skip=("systemInfo", "diskFree"))
-_url = "tcp://127.0.0.1:%s" % os.environ.get("NAOQI_SIM_INTERNAL_PORT", "9559")
-_session = qi.Session()
-_session.connect(_url)
+_session = core.naoqi_session()  # NAOqi's own on 2.5, so ALSystem is on NAOqi's port
 _sid = _session.registerService(core.NAME, SystemService(_system))
 _session.service("ALMemory").insertData(core.SOURCE_KEY, core.SOURCE)
 LOG(method="registered", name=core.NAME, id=_sid, version=_system.naoqi_version)

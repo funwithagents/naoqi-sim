@@ -9,12 +9,13 @@ code:
 tests:
   - tests/test_system_core.py
   - tests/test_entrypoint.py
+  - tests/test_qi_service_session.py
   - tests-e2e/test_system_live.py
 ---
 
 # ALSystem
 
-**Status:** Implemented
+**Status:** Updated
 
 Designed and built Dec 9, 2026, by [plans/202612091409_alsystem.md](../../plans/202612091409_alsystem.md).
 
@@ -67,7 +68,7 @@ The API is the robot's: the methods of the public ALSystem reference for each ve
 A Python 2.7 module of ours inside NAOqi ([service-replacement.md](../container/service-replacement.md)), in `docker/naoqi/services/system/`: a core tested on the host, under one shell per object model.
 
 - **2.1**: an `ALModule` on the broker (`naoqi_sim_system_almodule`), so a behavior's `ALProxy("ALSystem")` finds it; its hidden methods bound by hand, as an `ALModule` binds no method whose name starts with `_`. An `ALModule` declares no struct: `systemInfo` and `diskFree` answer lists in the structs' order, where a Python 3 client of a robot's gets them by field name. It answers integers in 32 bits, so `diskFree`'s sizes are doubles (exact up to 2^53): as integers a 561 GB disk came back as 1.7 GB, its free space larger than its size (measured Dec 9, 2026).
-- **2.5 and 2.8**: a qi service (`naoqi_sim_system_qiservice`) from a session of its own, as the brightness statistics are on both ([brightness-statistics.md](brightness-statistics.md)), so `systemInfo` and `diskFree` declare their structs: a Pepper's settings page reads `systemInfo`'s fields by name, and a Python 3 client gets them as dicts (measured on both). A box's `ALProxy("ALSystem")` finds it.
+- **2.5 and 2.8**: a qi service (`naoqi_sim_system_qiservice`), as the brightness statistics are on both ([brightness-statistics.md](brightness-statistics.md)), so `systemInfo` and `diskFree` declare their structs: a Pepper's settings page reads `systemInfo`'s fields by name, and a Python 3 client gets them as dicts (measured on both). A box's `ALProxy("ALSystem")` finds it. On 2.5 it registers on NAOqi's own session, the Python bridge's, so it advertises NAOqi's port and a host reaching published ports alone reaches it; on 2.8 on a session of its own, which the gateway relays ([several-sims.md](../runtime/several-sims.md), "Our qi services on 2.5: on NAOqi's own session").
 - The loader loads it right after the status module, before any built-in that could ask for it; the entrypoint checks `ALSystem` answers with our other added names.
 
 ### Tests

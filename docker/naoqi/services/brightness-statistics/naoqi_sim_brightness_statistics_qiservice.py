@@ -2,7 +2,6 @@
 """_ALBrightnessStatistics on NAOqi 2.8 and 2.5: a hidden qi service in naoqi-service with the two methods
 Autonomous Life calls, _start() and _stop(); the camera and the keys in its core
 (specs/services/brightness-statistics.md). 2.8 only: a NAO 2.1 has no such module."""
-import os
 import sys
 
 import qi
@@ -30,9 +29,7 @@ class BrightnessStatisticsService(object):
         self.core.stop()
 
 
-_url = "tcp://127.0.0.1:%s" % os.environ.get("NAOQI_SIM_INTERNAL_PORT", "9559")
-_session = qi.Session()
-_session.connect(_url)
+_session = ext.naoqi_session()  # NAOqi's own on 2.5, so the module is on NAOqi's port
 _service = BrightnessStatisticsService(_session)
 _sid = _session.registerService(core.NAME, _service)
 LOG(method="registered", name=core.NAME, id=_sid)
