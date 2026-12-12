@@ -51,6 +51,7 @@ The `naoqi-sim` command is how a person runs a simulated NAO from a terminal. It
 | `--robot-version VERSION` | `robot.version` (`v4`, `v5`, `v6`; a Pepper's `1.8`); left out, the NAOqi version's default (`v5` on 2.1, `1.8` on 2.5, `v6` on 2.8) | |
 | `--robot-name NAME` | `robot.name`; left out, `nao` | |
 | `--port PORT` | `naoqi.port`, the port NAOqi answers on, which the sim's other ports follow; left out, 9559. A second sim beside a running one is this option ([several-sims.md](several-sims.md)) | |
+| `--packages-volume VOLUME` | `naoqi.packages_volume`, the Docker volume of the robot's installed packages, kept apart from its usual one; left out, the sim's own ([container.md](../container/container.md), "Package store") | |
 | `--viewer` | The sim window (`viewer.headless` false) with both camera pictures and the people (`cameras_display`, `people_display`), and both head cameras on `render` | The `viewer` extra |
 | `--webcam` | The top camera on `webcam`. The bottom one stays as it is: `render` with `--viewer`, unfed without | The `webcam` extra |
 | `--mic` | `audio_input.source` `mic`: the robot hears the host microphone | |

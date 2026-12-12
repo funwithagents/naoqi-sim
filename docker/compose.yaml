@@ -309,9 +309,13 @@ networks:
           gateway: 198.18.0.254
 
 volumes:
+  # naoqi.packages_volume, or the sim's own (specs/container/container.md, "Package store")
   packages-2.1:
+    name: ${NAOQI_SIM_PACKAGES_VOLUME:-${NAOQI_SIM_PROJECT:-naoqi-sim}_packages-2.1}
   packages-2.5:
+    name: ${NAOQI_SIM_PACKAGES_VOLUME:-${NAOQI_SIM_PROJECT:-naoqi-sim}_packages-2.5}
   packages-2.8:
+    name: ${NAOQI_SIM_PACKAGES_VOLUME:-${NAOQI_SIM_PROJECT:-naoqi-sim}_packages-2.8}
   # Every sim's: named here, so not the project's (several-sims.md, "What a sim owns").
   language-packs:
     name: naoqi-sim_language-packs

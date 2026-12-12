@@ -117,6 +117,16 @@ def project(config: NaoqiSimConfig) -> str:
     return docker_images.project(config.naoqi.port)
 
 
+def packages_volume(config: NaoqiSimConfig) -> str:
+    """The Docker volume holding the robot's installed packages: `naoqi.packages_volume`, or the
+    sim's own (`naoqi-sim_packages-2.8`, `naoqi-sim-9659_packages-2.8`)
+    (specs/container/container.md, "Package store")."""
+    return (
+        config.naoqi.packages_volume
+        or f"{project(config)}_packages-{config.naoqi.version}"
+    )
+
+
 def ports_env(ports: Ports) -> dict[str, str]:
     """The sim's project and ports, which docker/compose.yaml publishes and hands the containers;
     every compose call on the sim's project gets them, so that its container names resolve."""
@@ -143,6 +153,8 @@ def compose_env(config: NaoqiSimConfig, tablet_token: str = "") -> dict[str, str
     viewer, its run's token."""
     return {
         **ports_env(config.ports),
+        # The volume of the robot's installed packages, which the NAOqi container mounts
+        "NAOQI_SIM_PACKAGES_VOLUME": packages_volume(config),
         # The robot's language packs, its language at boot first (the containers read it there)
         "NAOQI_SIM_LANGUAGES": ",".join(languages(config)),
         # The robot's state when the sim is ready, which the NAOqi entrypoint brings it to.

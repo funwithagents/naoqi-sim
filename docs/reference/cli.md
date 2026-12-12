@@ -41,7 +41,8 @@ Installs Aldebaran's meshes of each robot the window draws, so it shows the real
 
 ```
 naoqi-sim run --naoqi VERSION [--robot TYPE] [--robot-version VERSION] [--robot-name NAME]
-              [--port PORT] [--viewer] [--webcam] [--mic] [--controls] [--tablet | --no-tablet]
+              [--port PORT] [--packages-volume VOLUME] [--viewer] [--webcam] [--mic] [--controls]
+              [--tablet | --no-tablet]
 naoqi-sim run --config FILE
 ```
 
@@ -54,6 +55,7 @@ Starts the robot, prints `ready at tcp://127.0.0.1:9559` once any qi client can 
 | `--robot-version VERSION` | The robot's version: a NAO's `v4`, `v5` or `v6`, a Pepper's `1.8`. Left out, `v5` on NAOqi 2.1, `1.8` on 2.5 and `v6` on 2.8 | |
 | `--robot-name NAME` | The robot's name, which it answers to in its dialog. Left out, `nao` | |
 | `--port PORT` | The port NAOqi answers on; the robot's other ports follow it. Left out, `9559`. A second robot beside a running one is this option: `--port 9659` ([several robots at once](configuration.md#several-robots-at-once)) | |
+| `--packages-volume VOLUME` | Keeps the robot's installed packages in that Docker volume, apart from its usual one; a new volume starts with the robot's own packages only. Left out, the usual one ([`packages_volume`](configuration.md#naoqi-which-naoqi)) | |
 | `--viewer` | Opens the 3D window, with the two camera images and the people the robot perceives, and feeds both of the robot's cameras what they see in the scene | The `viewer` extra |
 | `--webcam` | Feeds the robot's top camera your default webcam. With `--viewer` the bottom camera still sees the scene; without, it is not fed | The `webcam` extra |
 | `--mic` | Lets the robot hear your default microphone | |

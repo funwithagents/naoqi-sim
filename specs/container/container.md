@@ -4,6 +4,7 @@ code:
   - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/Dockerfile.naoqi-2.8
   - docker/compose.yaml
+  - src/naoqi_sim/stack.py
   - docker/naoqi/entrypoint-2.1.sh
   - docker/naoqi/entrypoint-2.5.sh
   - docker/naoqi/entrypoint-2.8.sh
@@ -22,6 +23,7 @@ code:
 tests:
   - tests/test_suite.py
   - tests/test_docker_images.py
+  - tests/test_stack.py
   - tests-e2e/test_docker_images_live.py
   - tests-e2e/test_speech_live.py
   - tests/test_suite.py
@@ -153,6 +155,8 @@ Each Dockerfile has three stages, so the compiler and the headers never reach th
 - The image creates that directory owned by `nao`, so Docker initialises a new volume with that owner (an empty volume would otherwise be owned by root and `PackageManager` could not write).
 - A package built with Python's `zipfile` must give each entry regular-file mode bits (`external_attr = (stat.S_IFREG | 0o644) << 16`, as `zip` on Linux writes): 2.8's `PackageManager` cannot read back an entry without them (`Invalid manifest`), which `ZipFile.writestr(name, data)` produces. 2.1 accepts both.
 - `docker compose down -v` deletes the volumes: back to the image's factory packages, reinstalled at the next boot.
+- **Another volume.** A sim's own store is the volume `<project>_packages-<version>` (`naoqi-sim_packages-2.8`, `naoqi-sim-9659_packages-2.8`), the name compose gave it before the volume could be chosen, so an upgrade keeps the packages installed. `naoqi.packages_volume` names another Docker volume for the robot's packages, used as given (`naoqi-sim_packages-2.8-test`): its name is one Docker accepts (letters, digits, `_`, `.`, `-`, at least two, starting with a letter or a digit). A new volume starts with the image's factory packages; the sim's own is untouched by a run on another. Packages are version-specific, so a volume serves one NAOqi version. `docker/compose.yaml` names each version's volume `${NAOQI_SIM_PACKAGES_VOLUME:-<project>_packages-<version>}`: a run gives it the config's (`stack.packages_volume(config)`), and a compose call that names none (a status, a cleanup) resolves the sim's own.
+- **Why**: a store is what was installed on the robot, and the user's (apps copied from their own robot, say) change what the robot does: a Pepper's `run_dialog_dev` starts as soon as a person is in zone 1, Life goes interactive and its page takes the tablet, as on a Pepper. The live tier runs its robots on volumes of their own (`naoqi-sim_packages-<version>-test`), which it deletes before its first boot and after its last stop, so its results never depend on what the user installed and it never installs or removes packages in the user's store ([testing.md](../testing/testing.md), "Live tier: the tests drive the stack").
 - The system packages (`animations`, and the 2.8 suite's own) are reinstalled from the image when missing from the store, so a volume created before an image change still gets them.
 
 ### Images

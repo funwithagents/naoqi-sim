@@ -225,6 +225,10 @@ OPTIONS = [
         ["--naoqi", "2.5", "--port", "9659"],
         NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5", port=9659)),
     ),
+    (
+        ["--naoqi", "2.8", "--packages-volume", "demo"],
+        NaoqiSimConfig(naoqi=NaoqiSettings(version="2.8", packages_volume="demo")),
+    ),
 ]
 
 

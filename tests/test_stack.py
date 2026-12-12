@@ -5,6 +5,7 @@ of the `NaoqiSim` service is replaced; the live tier covers it. A sim these test
 dead is on a free block of ports, never on a sim that may run on the machine."""
 
 import asyncio
+import re
 import socket
 import subprocess
 import threading
@@ -492,3 +493,41 @@ def test_only_a_pepper_with_its_tablet_takes_the_tablets_link(docker):
     assert not any("198.18.0.1" in line for line in lines)
     override = (files.RECIPES / "compose.tablet.yaml").read_text()
     assert "naoqi25:" in override and "ipv4_address: 198.18.0.1" in override
+
+
+def _compose_volume_names(env: dict[str, str]) -> dict[str, str]:
+    """The package store volumes' names docker/compose.yaml gives under `env`, its
+    ${VAR:-default} resolved as compose does."""
+    compose = (files.RECIPES / "compose.yaml").read_text()
+    names = re.findall(r"^  (packages-2\.\d):\n    name: (.+)$", compose, re.MULTILINE)
+
+    def resolve(text: str) -> str:
+        # innermost first, so a default that is itself ${...} resolves
+        inner = re.compile(r"\$\{(\w+):-([^${}]*)\}")
+        while inner.search(text):
+            text = inner.sub(lambda m: env.get(m[1]) or m[2], text)
+        return text
+
+    return {volume: resolve(name) for volume, name in names}
+
+
+@pytest.mark.parametrize(
+    ("naoqi", "volume"),
+    [
+        ({"version": "2.8"}, "naoqi-sim_packages-2.8"),
+        ({"version": "2.5", "port": 9659}, "naoqi-sim-9659_packages-2.5"),
+        ({"version": "2.1", "packages_volume": "my-tests_2.1"}, "my-tests_2.1"),
+        ({"version": "2.5", "port": 9659, "packages_volume": "other"}, "other"),
+    ],
+)
+def test_the_robot_mounts_the_packages_volume_its_config_names(naoqi, volume):
+    """specs/container/container.md, "Package store": the sim's own volume keeps the name it
+    always had, so an upgrade keeps the packages installed; another is used as named."""
+    config = NaoqiSimConfig.from_dict({"naoqi": naoqi})
+    assert stack.packages_volume(config) == volume
+    mounted = _compose_volume_names(stack.compose_env(config))
+    assert mounted[f"packages-{config.naoqi.version}"] == volume
+    # a compose call that names no volume (a status, a cleanup) resolves the sim's own
+    env = stack.ports_env(config.ports)
+    own = f"{stack.project(config)}_packages-{config.naoqi.version}"
+    assert _compose_volume_names(env)[f"packages-{config.naoqi.version}"] == own

@@ -14,7 +14,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 
 ```json
 {
-  "naoqi": { "version": "2.8", "port": 9559, "ready_timeout_s": 240 },
+  "naoqi": { "version": "2.8", "port": 9559, "ready_timeout_s": 240, "packages_volume": null },
   "robot": { "type": "nao", "version": "v6", "color": "grey", "name": "nao" },
   "setup": {
     "available_languages": ["English", "French"],
@@ -55,6 +55,7 @@ A misspelt or unknown key, a wrong value or an impossible combination is refused
 | `version` | `"2.1"`, `"2.5"`, `"2.8"` | Required | The NAOqi version: 2.1.4.13, 2.5.10.7 or 2.8.7.4 |
 | `port` | 1024 to 65527; on 2.8, not 9558 nor 9560 | `9559` | The port NAOqi answers on, `tcp://127.0.0.1:<port>`. The robot's other ports follow it: see [Several robots at once](#several-robots-at-once) |
 | `ready_timeout_s` | A positive number | `240` | How long a start waits for NAOqi to be ready before failing |
+| `packages_volume` | `null`, or a Docker volume's name | `null`: the robot's usual volume, `naoqi-sim_packages-<version>` | The Docker volume where the robot's installed packages are kept. Another name gives the robot that volume, kept apart from its usual one; a new volume starts with the robot's own packages only: to try something on a robot with nothing of yours installed, or to keep two sets of apps. One volume per NAOqi version: packages are version-specific. Delete it with `docker volume rm` to start afresh |
 
 ## `robot`: which robot
 

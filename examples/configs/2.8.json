@@ -2,7 +2,8 @@
   "naoqi": {
     "version": "2.8",
     "port": 9559,
-    "ready_timeout_s": 240.0
+    "ready_timeout_s": 240.0,
+    "packages_volume": null
   },
   "robot": {
     "type": "nao",

@@ -9,7 +9,13 @@ import time
 
 import pytest
 from conftest import Nao
-from support import _run, connect, wait_until
+from support import (
+    _run,
+    connect,
+    live_packages_volume,
+    remove_packages_volume,
+    wait_until,
+)
 
 from naoqi_sim import MemorySink, NaoqiSim, list_sims
 from naoqi_sim.config import (
@@ -43,7 +49,11 @@ def second_config(nao: Nao, port: int, **blocks) -> NaoqiSimConfig:
     """Headless and silent, no camera, no microphone; a Pepper's tablet unplugged, as the tier's
     own sim holds the tablet link (several-sims.md, "One tablet at a time")."""
     settings = {
-        "naoqi": NaoqiSettings(version=nao.version.name, port=port),  # type: ignore[arg-type]
+        "naoqi": NaoqiSettings(
+            version=nao.version.name,  # type: ignore[arg-type]
+            port=port,
+            packages_volume=live_packages_volume(nao.version.name, port),
+        ),
         "audio_output": AudioOutputSettings(mode="silent"),
         "viewer": ViewerSettings(headless=True, variant="placeholder"),
         "tablet": TabletSettings(
@@ -60,11 +70,13 @@ def second(nao: Nao):
     (a boot is the slow part), stopped by the last test or after them."""
     sink = MemorySink()
     sim = NaoqiSim(second_config(nao, free_naoqi_port()), sink=sink)
+    remove_packages_volume(sim.config)
     nao.runner.run(sim.start())
     try:
         yield sim, sink
     finally:
         nao.runner.run(sim.stop())
+        remove_packages_volume(sim.config)  # a second robot leaves no store behind
 
 
 def not_on_the_port(sim: NaoqiSim) -> tuple[list[str], list[str]]:
