@@ -29,7 +29,7 @@ This config is the **host-level** description. The container keeps its own inter
 
 ```json
 {
-  "naoqi": { "version": "2.1", "port": 9559, "ready_timeout_s": 240 },
+  "naoqi": { "version": "2.1", "port": 9559, "ready_timeout_s": 240, "packages_volume": null },
   "robot": { "type": "nao", "version": "v5", "color": "red", "name": "nao" },
   "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false,
              "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 } },
@@ -68,6 +68,8 @@ class NaoqiSettings:
     version: NaoqiVersion
     # start() waits this long for the container to be healthy
     ready_timeout_s: float = 240.0
+    # the Docker volume of the robot's installed packages: None the sim's own
+    packages_volume: str | None = None
 
 
 @dataclass
@@ -275,6 +277,10 @@ class TabletSettings:
 ### The ports
 
 `naoqi.port` (default 9559) is the port NAOqi answers on, and the one field that moves a sim: every other port follows it at the same distance as on the default sim (the audio output's 9562, the host link's 9563, the controls' 9564, the tablet viewer's 9565, a Pepper's web server's 9566, the tablet's DevTools 9567), so two configs whose `naoqi.port` differ run together ([several-sims.md](several-sims.md), "One field: `naoqi.port`"). `controls.port` and `tablet.port` left out (`null`) follow it too, and stay `null`, so a copied file follows its `naoqi.port`; set, they are taken as given. `NaoqiSimConfig.ports` gives every port resolved. At load, `naoqi.port` is an integer from 1024 to 65527, and on 2.8 not 9558 nor 9560, which that NAOqi holds inside its container.
+
+### The packages volume
+
+`naoqi.packages_volume` (default `null`) is the Docker volume holding the robot's installed packages: `null` the sim's own (`naoqi-sim_packages-2.8`), which keeps what was installed from run to run; a name, that volume, used as given and kept apart (a test's, an empty robot's), a new one starting with the image's factory packages. At load it is `null` or a name Docker accepts: letters, digits, `_`, `.` and `-`, at least two, starting with a letter or a digit ([container.md](../container/container.md), "Package store").
 
 ### The perception engine
 

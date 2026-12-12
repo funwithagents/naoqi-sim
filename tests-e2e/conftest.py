@@ -34,7 +34,9 @@ from support import (
     connect,
     e2e_versions,
     ensure_images,
+    live_packages_volume,
     not_yet,
+    remove_packages_volume,
     require_docker,
     require_free_ports,
 )
@@ -86,14 +88,18 @@ def pytest_configure(config):
 
 def live_config(version: str, **blocks) -> NaoqiSimConfig:
     """Headless and silent, with the render camera on naoqi-viewer's empty scene (the tests spawn
-    what the cameras look at, as props), the fake audio source and the controls: what the live
-    tier runs, unless a test asks for something else. NAOQI_SIM_E2E_WINDOW=1 opens the window."""
+    what the cameras look at, as props), the fake audio source and the controls, and the test
+    package store, not the user's: what the live tier runs, unless a test asks for something
+    else. NAOQI_SIM_E2E_WINDOW=1 opens the window."""
     cameras = VideoInputSettings(
         top=CameraSettings(source="render"),
         bottom=CameraSettings(source="render", fps=5),
     )
     settings = {
-        "naoqi": NaoqiSettings(version=version),  # type: ignore[arg-type]
+        "naoqi": NaoqiSettings(
+            version=version,  # type: ignore[arg-type]
+            packages_volume=live_packages_volume(version),
+        ),
         "audio_output": AudioOutputSettings(mode="silent"),
         "viewer": ViewerSettings(
             headless=False, variant="auto", people_display=True, cameras_display=True
@@ -252,10 +258,14 @@ def nao(request) -> Iterator[Nao]:
         nao = Nao(
             version, runner
         )  # started by `_the_robot_runs`, before the first test
+        remove_packages_volume(
+            nao.sim.config
+        )  # the robot's own packages only, as a new robot
         try:
             yield nao
         finally:
             nao.stop()
+            remove_packages_volume(nao.sim.config)
 
 
 @pytest.fixture(autouse=True)

@@ -28,6 +28,7 @@ _ROBOT_OPTIONS = {
     "robot_version": "--robot-version",
     "robot_name": "--robot-name",
     "port": "--port",
+    "packages_volume": "--packages-volume",
     "viewer": "--viewer",
     "webcam": "--webcam",
     "mic": "--mic",
@@ -73,6 +74,13 @@ def _add_robot_options(command: argparse.ArgumentParser) -> None:
         metavar="PORT",
         help=f"the port NAOqi answers on, which the sim's other ports follow (default: "
         f"{DEFAULT_NAOQI_PORT}); another port runs a second sim beside a running one",
+    )
+    described.add_argument(
+        "--packages-volume",
+        metavar="VOLUME",
+        help="the Docker volume of the robot's installed packages, kept apart from its usual "
+        "one (default: naoqi-sim_packages-<NAOqi version>); a new volume starts with the "
+        "robot's own packages only",
     )
     described.add_argument(
         "--viewer",
@@ -135,6 +143,8 @@ def _config(ap: argparse.ArgumentParser, a: argparse.Namespace) -> NaoqiSimConfi
     naoqi: dict[str, object] = {"version": a.naoqi}
     if a.port is not None:
         naoqi["port"] = a.port
+    if a.packages_volume is not None:
+        naoqi["packages_volume"] = a.packages_volume
     data: dict[str, object] = {
         "naoqi": naoqi,
         "robot": {key: value for key, value in robot.items() if value},

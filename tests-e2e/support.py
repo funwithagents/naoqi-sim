@@ -28,7 +28,8 @@ import numpy as np
 import pytest
 import qi
 
-from naoqi_sim import docker_images, suite
+from naoqi_sim import docker_images, stack, suite
+from naoqi_sim.config import NaoqiSimConfig
 from naoqi_sim.errors import ImagesMissingError, ImagesOutdatedError, NaoqiSimError
 
 REPO = Path(__file__).resolve().parent.parent
@@ -326,6 +327,24 @@ def connect(url: str = URL) -> qi.Session:
     session = qi.Session()
     session.connect(url)
     return session
+
+
+def live_packages_volume(version: str, port: int = 9559) -> str:
+    """The packages volume of a live robot, kept apart from the user's own sim's (what they
+    installed there would change what the tests see: specs/testing/testing.md, "Live tier"):
+    `naoqi-sim_packages-2.8-test`, `naoqi-sim-9659_packages-2.8-test`."""
+    return f"{docker_images.project(port)}_packages-{version}-test"
+
+
+def remove_packages_volume(config: NaoqiSimConfig) -> None:
+    """Deletes the config's packages volume, so its next boot starts from the robot's own
+    packages. Called with no container on it: before the first boot and after the last stop."""
+    volume = stack.packages_volume(config)
+    res = _run("docker", "volume", "rm", "--force", volume)
+    if res.returncode != 0:
+        raise AssertionError(
+            f"could not delete the test packages volume {volume}: {res.stderr}"
+        )
 
 
 def _run(

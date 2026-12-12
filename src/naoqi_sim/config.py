@@ -33,6 +33,8 @@ MAX_FPS = 30  # a NAO camera's highest frame rate
 _ROBOT_NAME = re.compile(
     r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 )  # a hostname's label
+# A Docker volume's name, as Docker accepts it (specs/container/container.md, "Package store")
+_VOLUME_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]+")
 
 # The robots each NAOqi version runs, as (type, version), its default first: the real pairs only
 # (a NAO V4 or V5 ran NAOqi 2.1, a Pepper runs 2.5, a NAO V6 runs 2.8), whatever model files a
@@ -170,6 +172,10 @@ def _as_int(value: Any) -> int:
 
 def _as_optional_int(value: Any) -> int | None:
     return None if value is None else _as_int(value)
+
+
+def _as_optional_str(value: Any) -> str | None:
+    return None if value is None else _as_str(value)
 
 
 def _as_latency(value: Any) -> str | float:
@@ -370,11 +376,14 @@ class NaoqiSettings(_Loaders):
     """Which NAOqi runs, the port it answers on, and how long `start()` waits for it. The
     version has no default: every config names it. The port is the sim's: every other port of
     the sim follows it (`Ports`), so sims whose ports differ run together
-    (specs/runtime/several-sims.md)."""
+    (specs/runtime/several-sims.md). The packages volume is the Docker volume holding the robot's
+    installed packages: None the sim's own, a name another volume, kept apart (a test's, an empty
+    robot's)."""
 
     version: NaoqiVersion
     port: int = DEFAULT_NAOQI_PORT
     ready_timeout_s: float = 240.0
+    packages_volume: str | None = None
 
     def __post_init__(self) -> None:
         _check_choice(self.version, NaoqiVersion, "version")
@@ -396,6 +405,15 @@ class NaoqiSettings(_Loaders):
                 f"must be a positive number, got {self.ready_timeout_s!r}",
                 key="ready_timeout_s",
             )
+        if self.packages_volume is not None and not (
+            isinstance(self.packages_volume, str)
+            and _VOLUME_NAME.fullmatch(self.packages_volume)
+        ):
+            raise ConfigError(
+                "must be null or a Docker volume's name: letters, digits, '_', '.' and '-', "
+                f"at least two, starting with a letter or a digit; got {self.packages_volume!r}",
+                key="packages_volume",
+            )
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
@@ -403,7 +421,12 @@ class NaoqiSettings(_Loaders):
             cls,
             data,
             path,
-            {"version": _as_str, "port": _as_int, "ready_timeout_s": _as_number},
+            {
+                "version": _as_str,
+                "port": _as_int,
+                "ready_timeout_s": _as_number,
+                "packages_volume": _as_optional_str,
+            },
         )
 
 

@@ -786,3 +786,22 @@ def test_the_controls_cannot_take_another_port_of_their_sim(port):
             }
         )
     assert error.value.key == "controls.port"
+
+
+def test_a_robot_keeps_its_usual_packages_volume_unless_one_is_named():
+    """specs/container/container.md, "Package store"."""
+    assert defaults().naoqi.packages_volume is None
+    config = NaoqiSimConfig.from_dict(
+        {"naoqi": {"version": "2.8", "packages_volume": "naoqi-sim_packages-2.8-test"}}
+    )
+    assert config.naoqi.packages_volume == "naoqi-sim_packages-2.8-test"
+    assert NaoqiSimConfig.from_dict(config.to_dict()) == config
+
+
+@pytest.mark.parametrize(
+    "name", ["", "x", "-test", "_a", "my volume", "a/b", "é1", 5, True]
+)
+def test_a_packages_volume_is_named_as_docker_names_one(name):
+    with pytest.raises(ConfigError) as error:
+        NaoqiSimConfig.from_dict({"naoqi": {"version": "2.5", "packages_volume": name}})
+    assert error.value.key == "naoqi.packages_volume"
