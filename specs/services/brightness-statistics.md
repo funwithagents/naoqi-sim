@@ -14,7 +14,7 @@ tests:
 
 # Brightness statistics
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -55,7 +55,7 @@ With the two keys raised by a client ten times a second in place of the service,
 
 ### The service
 
-**On 2.5 too** (since Dec 4, 2026): a Pepper's Life calls `_start` and `_stop` as a NAO 6's does, so 2.5 loads the same qi service module, registered there on NAOqi's own session, so it advertises NAOqi's port as on 2.8 the gateway relays it ([several-sims.md](../runtime/several-sims.md), "Our qi services on 2.5: on NAOqi's own session"); only Life, in the container, calls it. A Pepper's stop gesture is a NAO 6's, the same rule in a real Pepper's configuration (Dec 7, 2026), so the controls do it on 2.5 as on 2.8 ([controls.md](../host/controls.md)).
+**On 2.5 too** (since Dec 4, 2026): a Pepper's Life calls `_start` and `_stop` as a NAO 6's does, so 2.5 loads the same qi service module, registered there on NAOqi's own session, so it advertises NAOqi's port as on 2.8 the gateway relays it ([several-sims.md](../runtime/several-sims.md), "Our qi services on 2.5: on NAOqi's own session"); it reads the camera and raises its keys through NAOqi's in-process `ALProxy` there, as the 2.5 face detection does, since `getImageRemote`'s image called through that session fails its conversion; only Life, in the container, calls it. A Pepper's stop gesture is a NAO 6's, the same rule in a real Pepper's configuration (Dec 7, 2026), so the controls do it on 2.5 as on 2.8 ([controls.md](../host/controls.md)).
 
 **A Pepper's Life sometimes skips `_stop`.** Now and then a Pepper's Life goes `disabled` without calling `_stop()`: its log has no "Calling _ALBrightnessStatistics._stop()" for that change, and the service goes on reading the camera and raising both keys while Life is off, until the next `_start()` (which finds it running) and the next `_stop()` that does come. Measured on a real Pepper 2.5.10.7 (Dec 8, 2026: one cycle of `solitary` then `disabled` in eight, the keys still changing 3 s after `setState("disabled")` returned) and on the 2.5 sim (about one cycle in three, whatever the time between the two states); a NAO 6's Life on 2.8 has not been seen to. The sim keeps the robot's behaviour: the service stops when it is called and never on its own. Nothing depends on it: Life's rules that read the keys do not run while Life is off.
 

@@ -103,7 +103,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612101301_tablet-web-view-device.md](202612101301_tablet-web-view-device.md) | A Pepper's tablet: the web view as the tablet's device, a page seeing 1707×1067 at a pixel ratio of 0.75, laid out as its viewport line asks by Chromium's rules from its first script; the shell keeping 1280×800 ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612101444_tablet-reset-takes-the-page.md](202612101444_tablet-reset-takes-the-page.md) | A Pepper's tablet: Life's reset (`resetTablet`) takes the web view's page away, as on a Pepper: the hidden page no longer answers `executeJS`, `showWebview()` without an address shows the blank page ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612111615_several-sims.md](202612111615_several-sims.md) | Several sims at once: `naoqi.port` and the ports that follow it, NAOqi on that port inside its container (2.8's gateway port written at start), a compose project per sim, `list_sims` and `--port` on the commands, the live test that holds on any Docker | Done |
-| [202612112302_qi-services-on-naoqis-session-2-5.md](202612112302_qi-services-on-naoqis-session-2-5.md) | On NAOqi 2.5, `ALSystem`, `_ALBrightnessStatistics` and `_UserIdentification` register on NAOqi's own session, so they advertise NAOqi's port and a host reaching published ports alone reaches them | In progress |
+| [202612112302_qi-services-on-naoqis-session-2-5.md](202612112302_qi-services-on-naoqis-session-2-5.md) | On NAOqi 2.5, `ALSystem`, `_ALBrightnessStatistics` and `_UserIdentification` register on NAOqi's own session, so they advertise NAOqi's port and a host reaching published ports alone reaches them | Done |
 
 ## Status legend
 

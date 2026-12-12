@@ -21,7 +21,7 @@ tests:
 
 # Several sims at once
 
-**Status:** Updated
+**Status:** Implemented
 
 ## Purpose
 
@@ -115,7 +115,7 @@ The rule "same port inside and outside" is what makes a sim independent of how t
 
 #### Our qi services on 2.5: on NAOqi's own session
 
-On 2.5, three of our modules are qi services, not `ALModule`s (`ALSystem`, `_UserIdentification`, `_ALBrightnessStatistics`). Registered from a `qi.Session` of their own, each listened on a random port and advertised only that (`tcp://<container>:<random>`, `tcp://127.0.0.1:<random>`), on the default sim as on any other: a host that reaches published ports alone (Windows' WSL, Docker Desktop) could not reach them, whatever the sim's port (measured Dec 11, 2026, found by this spec's live test on Windows). They register on NAOqi's own session instead, the one the Python bridge in `naoqi-service` holds (`inaoqi._getDefaultSession()`, `naoqi_session()` in their cores), so they advertise NAOqi's port as every built-in does (measured Dec 11, 2026: `ALSystem` on a sim on 9759 advertises `tcp://127.0.0.1:9759`, its typed `systemInfo` and `diskFree` answer). On 2.8 they keep a session of their own, as all our qi services there: the gateway relays every service through its port.
+On 2.5, three of our modules are qi services, not `ALModule`s (`ALSystem`, `_UserIdentification`, `_ALBrightnessStatistics`). Registered from a `qi.Session` of their own, each listened on a random port and advertised only that (`tcp://<container>:<random>`, `tcp://127.0.0.1:<random>`), on the default sim as on any other: a host that reaches published ports alone (Windows' WSL, Docker Desktop) could not reach them, whatever the sim's port (measured Dec 11, 2026, found by this spec's live test on Windows). They register on NAOqi's own session instead, the one the Python bridge in `naoqi-service` holds (`inaoqi._getDefaultSession()`, `naoqi_session()` in their cores), so they advertise NAOqi's port as every built-in does (measured Dec 11, 2026: `ALSystem` on a sim on 9759 advertises `tcp://127.0.0.1:9759`, its typed `systemInfo` and `diskFree` answer). What they call goes through NAOqi's in-process `ALProxy` on 2.5, as our `ALModule`s' calls do: through NAOqi's own session, `ALVideoDevice.getImageRemote`'s binary image fails its conversion to Python ("Type mismatch", measured Dec 12, 2026), which left the brightness statistics without a picture. On 2.8 they keep a session of their own, as all our qi services there: the gateway relays every service through its port.
 
 ### Load
 

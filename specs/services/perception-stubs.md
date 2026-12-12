@@ -16,7 +16,7 @@ tests:
 
 # Perception stubs: the modules that depend on the people-perception library
 
-**Status:** Updated
+**Status:** Implemented
 
 Design settled Oct 29, 2026, after a survey of both images; built by [plans/202610291800_face-detection-and-people-perception.md](../../plans/202610291800_face-detection-and-people-perception.md).
 
