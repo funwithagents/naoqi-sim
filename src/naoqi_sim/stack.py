@@ -1,8 +1,10 @@
 """The containers of a running naoqi-sim, and what other terminals read from them (specs/runtime/api.md).
 
 `up`/`down`/`wait_ready` are the container steps of `NaoqiSim.start()` and `stop()`.
-`read_status` and `cleanup` serve `naoqi-sim status` and `naoqi-sim cleanup`, run from any
-terminal: they read Docker and the `NaoqiSim` service, so they need no `NaoqiSim` object.
+`list_sims`, `read_status` and `cleanup` serve `naoqi-sim status` and `naoqi-sim cleanup`, run
+from any terminal: they read Docker and the `NaoqiSim` service, so they need no `NaoqiSim` object.
+Each sim is a compose project of its own, named from its NAOqi port
+(specs/runtime/several-sims.md): `naoqi-sim` on 9559, `naoqi-sim-<port>` otherwise.
 """
 
 import asyncio
@@ -13,23 +15,25 @@ import threading
 from dataclasses import dataclass
 
 from naoqi_sim import docker_images, files
-from naoqi_sim.config import NaoqiSimConfig
-from naoqi_sim.docker_images import COMPOSE, IMAGES, run
+from naoqi_sim.config import DEFAULT_NAOQI_PORT, NaoqiSimConfig, Ports
+from naoqi_sim.docker_images import COMPOSE, IMAGES, port_of, run
 from naoqi_sim.errors import BootError, NaoqiSimError
 
 log = logging.getLogger(__name__)
 
-PROJECT = "naoqi-sim"
-URL = "tcp://127.0.0.1:9559"
-NAOQI_PORT = docker_images.NAOQI_PORT
-AUDIO_OUTPUT_PORT = 9562  # the tts container streams to host.docker.internal:9562
-HOST_LINK_PORT = (
-    9563  # the containers' services connect out to host.docker.internal:9563
-)
+
+def naoqi_url(port: int = DEFAULT_NAOQI_PORT) -> str:
+    """Where the sim whose NAOqi answers on `port` is, for any qi client."""
+    return f"tcp://127.0.0.1:{port}"
+
+
+URL = naoqi_url()  # the default sim's
 # A Pepper's web server, the robot's port 80 (specs/services/tablet.md): on the NAOqi versions
 # whose container serves one
-WEB_PORT = 9566
 WEB_SERVER_VERSIONS = frozenset({"2.5"})
+# naoqi-bin's port Choregraphe 2.1 plays behaviors through, published on the default sim only
+# (specs/runtime/several-sims.md, open question 1)
+BEHAVIOR_PORT = 15000
 
 
 @dataclass(frozen=True)
@@ -108,13 +112,37 @@ def engagement_zones(config: NaoqiSimConfig) -> str:
 TABLET_SUBNET = "198.18.0.0/24"
 
 
-def compose_env(config: NaoqiSimConfig, tablet_token: str = "") -> dict[str, str]:
-    """The environment every compose call of a run gets, from the config: the installed
-    languages, which robot it is, its state at boot and engagement zones, and the perception and speech recognition engines' URLs, each empty when its
-    engine is off so the NAOqi modules reach none (compose keeps an empty value as is); with a
-    shared tablet viewer, its run's token."""
+def project(config: NaoqiSimConfig) -> str:
+    """The sim's compose project (specs/runtime/several-sims.md, "What a sim owns")."""
+    return docker_images.project(config.naoqi.port)
+
+
+def ports_env(ports: Ports) -> dict[str, str]:
+    """The sim's project and ports, which docker/compose.yaml publishes and hands the containers;
+    every compose call on the sim's project gets them, so that its container names resolve."""
     return {
         **files.compose_env(),
+        "NAOQI_SIM_PROJECT": docker_images.project(ports.naoqi),
+        "NAOQI_SIM_PUBLIC_PORT": str(ports.naoqi),
+        "NAOQI_SIM_AUDIO_OUTPUT_PORT": str(ports.audio_output),
+        "NAOQI_SIM_HOST_LINK_PORT": str(ports.host_link),
+        "NAOQI_SIM_HOST_WEB_PORT": str(ports.web),
+        "NAOQI_SIM_HOST_DEVTOOLS_PORT": str(ports.devtools),
+        # Empty on any other sim: Docker picks a port, so two 2.1 sims never collide on it.
+        "NAOQI_SIM_BEHAVIOR_PORT": str(BEHAVIOR_PORT)
+        if ports.naoqi == DEFAULT_NAOQI_PORT
+        else "",
+    }
+
+
+def compose_env(config: NaoqiSimConfig, tablet_token: str = "") -> dict[str, str]:
+    """The environment every compose call of a run gets, from the config: its project and
+    ports, the installed languages, which robot it is, its state at boot and engagement zones,
+    and the perception and speech recognition engines' URLs, each empty when its engine is off
+    so the NAOqi modules reach none (compose keeps an empty value as is); with a shared tablet
+    viewer, its run's token."""
+    return {
+        **ports_env(config.ports),
         # The robot's language packs, its language at boot first (the containers read it there)
         "NAOQI_SIM_LANGUAGES": ",".join(languages(config)),
         # The robot's state when the sim is ready, which the NAOqi entrypoint brings it to.
@@ -139,7 +167,7 @@ def compose_env(config: NaoqiSimConfig, tablet_token: str = "") -> dict[str, str
         else "",
         # A Pepper's tablet: ALTabletService in NAOqi, and the viewer's port on the host.
         "NAOQI_SIM_TABLET": "1" if config.tablet.enabled else "0",
-        "NAOQI_SIM_TABLET_PORT": str(config.tablet.port),
+        "NAOQI_SIM_TABLET_PORT": str(config.ports.tablet),
         # Shared on the network (tablet.share): published on every address, with a token.
         "NAOQI_SIM_TABLET_BIND": "0.0.0.0" if config.tablet.share else "127.0.0.1",
         "NAOQI_SIM_TABLET_TOKEN": tablet_token if config.tablet.share else "",
@@ -151,7 +179,7 @@ def up(config: NaoqiSimConfig, tablet_token: str = "") -> None:
     images."""
     images = IMAGES[config.naoqi.version]
     res = run(
-        *images.compose(),
+        *images.compose(project(config), tablet=bool(config.tablet.enabled)),
         "up",
         "-d",
         "--no-build",
@@ -161,6 +189,14 @@ def up(config: NaoqiSimConfig, tablet_token: str = "") -> None:
     )
     if res.returncode != 0:
         if config.tablet.enabled and "overlaps" in res.stderr:
+            holder = _tablet_link_holder()
+            if holder is not None:
+                raise BootError(
+                    f"a Pepper's tablet needs the network {TABLET_SUBNET}, its robot's "
+                    f"addresses, and the sim on port {holder}'s tablet holds it: one sim has "
+                    "a tablet at a time. Run this Pepper with its tablet unplugged "
+                    "(`--no-tablet`), or stop that sim first"
+                )
             raise BootError(
                 f"a Pepper's tablet needs the network {TABLET_SUBNET}, its robot's addresses, "
                 "and another Docker network already takes them: remove that network "
@@ -178,46 +214,107 @@ def wait_ready(config: NaoqiSimConfig, abort: threading.Event | None = None) -> 
     speech engine's first use of a language downloads its voice, which NAOqi's boot usually
     hides, as the recognition engine's first use of a language downloads its model."""
     images = IMAGES[config.naoqi.version]
-    docker_images.wait_healthy(
-        images, timeout=config.naoqi.ready_timeout_s, abort=abort
-    )
+    timeout = config.naoqi.ready_timeout_s
+    name = project(config)
+    docker_images.wait_healthy(images, timeout=timeout, abort=abort, project=name)
     docker_images.wait_tts(
-        images,
-        languages(config),
-        timeout=config.naoqi.ready_timeout_s,
-        abort=abort,
+        images, languages(config), timeout=timeout, abort=abort, project=name
     )
     if config.perception.enabled:
         docker_images.wait_perception(
-            images, timeout=config.naoqi.ready_timeout_s, abort=abort
+            images, timeout=timeout, abort=abort, project=name
         )
     if config.speech_recognition.enabled:
         docker_images.wait_asr(
-            images,
-            languages(config),
-            timeout=config.naoqi.ready_timeout_s,
-            abort=abort,
+            images, languages(config), timeout=timeout, abort=abort, project=name
         )
     if config.tablet.enabled:
-        docker_images.wait_tablet(
-            images, timeout=config.naoqi.ready_timeout_s, abort=abort
-        )
+        docker_images.wait_tablet(images, timeout=timeout, abort=abort, project=name)
 
 
-def down(version: str) -> None:
-    """`docker compose down`: removes the containers, keeps the package store volumes."""
-    res = run(*IMAGES[version].compose(), "down", timeout=300, env=files.compose_env())
+def down(config: NaoqiSimConfig) -> None:
+    """`docker compose down` on the sim's project: removes its containers and networks, keeps
+    the volumes (its package store, the shared language packs)."""
+    version = config.naoqi.version
+    res = run(
+        *IMAGES[version].compose(project(config), tablet=bool(config.tablet.enabled)),
+        "down",
+        timeout=300,
+        env=ports_env(config.ports),
+    )
     if res.returncode != 0:
         raise NaoqiSimError(
             f"docker compose down failed for NAOqi {version}:\n{res.stderr[-3000:]}"
         )
 
 
+def _tablet_link_holder() -> int | None:
+    """The NAOqi port of the sim whose tablet holds the tablet link's network, if one does."""
+    res = run(
+        "docker",
+        "network",
+        "ls",
+        "--filter",
+        "label=com.docker.compose.network=tablet",
+        "--format",
+        '{{.Label "com.docker.compose.project"}}',
+    )
+    if res.returncode != 0:
+        return None
+    for name in res.stdout.split():
+        port = port_of(name)
+        if port is not None:
+            return port
+    return None
+
+
 # --- Without a NaoqiSim object --------------------------------------------------------
 
 
-def _containers() -> list[ContainerState]:
-    res = run("docker", "compose", "-p", PROJECT, "ps", "-a", "--format", "json")
+def _sims() -> list[int]:
+    """The NAOqi ports of the compose projects of sims, running or left behind."""
+    res = run("docker", "compose", "ls", "-a", "--format", "json")
+    if res.returncode != 0:
+        raise NaoqiSimError(f"docker compose ls failed:\n{res.stderr[-3000:]}")
+    text = res.stdout.strip()
+    rows = json.loads(text) if text else []
+    found = {port_of(r.get("Name", "")) for r in rows}
+    return sorted(p for p in found if p is not None)
+
+
+async def list_sims() -> list[int]:
+    """The NAOqi ports of the sims on this machine, running or left behind, in order."""
+
+    def find() -> list[int]:
+        docker_images.require_docker()
+        return _sims()
+
+    return await asyncio.to_thread(find)
+
+
+def sim_holding(port: int) -> int | None:
+    """The NAOqi port of the sim one of whose ports is `port`, if a sim's project is there."""
+    try:
+        sims = _sims()
+    except NaoqiSimError:
+        return None
+    for naoqi in sims:
+        if port in Ports.following(naoqi).names():
+            return naoqi
+    return None
+
+
+def _containers(port: int = DEFAULT_NAOQI_PORT) -> list[ContainerState]:
+    res = run(
+        "docker",
+        "compose",
+        "-p",
+        docker_images.project(port),
+        "ps",
+        "-a",
+        "--format",
+        "json",
+    )
     if res.returncode != 0:
         raise NaoqiSimError(f"docker compose ps failed:\n{res.stderr[-3000:]}")
     # One JSON object per line (Compose 2.21+), or one array (older releases).
@@ -284,59 +381,95 @@ def read_naoqisim_status(url: str = URL) -> NaoqiSimStatus:
         session.close()
 
 
-def _read_status() -> StackStatus:
+def _read_status(port: int) -> StackStatus:
     docker_images.require_docker()
-    containers = _containers()
+    containers = _containers(port)
     naoqi_healthy = any(
         c.service in {i.service for i in IMAGES.values()}
         and c.state == "running"
         and c.health == "healthy"
         for c in containers
     )
-    return StackStatus(containers, read_naoqisim_status() if naoqi_healthy else None)
+    return StackStatus(
+        containers, read_naoqisim_status(naoqi_url(port)) if naoqi_healthy else None
+    )
 
 
-async def read_status() -> StackStatus:
-    """The state of whatever naoqi-sim runs on this machine."""
-    return await asyncio.to_thread(_read_status)
+async def read_status(port: int = DEFAULT_NAOQI_PORT) -> StackStatus:
+    """The state of the sim whose NAOqi answers on `port`, the default sim's by default."""
+    return await asyncio.to_thread(_read_status, port)
 
 
-def _cleanup() -> list[str]:
-    docker_images.require_docker()
-    try:
-        docker_images.require_free(AUDIO_OUTPUT_PORT)
-    except NaoqiSimError:
-        raise NaoqiSimError(
-            "a naoqi-sim is still running (its audio output holds port "
-            f"{AUDIO_OUTPUT_PORT}): press Ctrl-C in its terminal to stop it"
-        ) from None
-    names = [c.name for c in _containers()]
+def alive(port: int) -> bool:
+    """The sim on that NAOqi port still runs: its audio output, in its `NaoqiSim`'s process,
+    holds its port."""
+    return docker_images.taken(Ports.following(port).audio_output)
+
+
+def _still_running(port: int) -> NaoqiSimError:
+    return NaoqiSimError(
+        f"the naoqi-sim on port {port} is still running (its audio output holds port "
+        f"{Ports.following(port).audio_output}): press Ctrl-C in its terminal to stop it"
+    )
+
+
+def _down(port: int) -> list[str]:
+    names = [c.name for c in _containers(port)]
     res = run(
         "docker",
         "compose",
         "-f",
         str(COMPOSE),
+        "-p",
+        docker_images.project(port),
         "--profile",
         "*",
         "down",
         timeout=300,
-        env=files.compose_env(),
+        env=ports_env(Ports.following(port)),
     )
     if res.returncode != 0:
         raise NaoqiSimError(f"docker compose down failed:\n{res.stderr[-3000:]}")
     return names
 
 
-async def cleanup() -> list[str]:
-    """Remove what a `NaoqiSim` that died without stopping left behind; returns the containers
-    removed. Refuses while a naoqi-sim is still running."""
-    return await asyncio.to_thread(_cleanup)
-
-
-def show_logs(follow: bool = False, tail: int | None = None) -> int:
-    """`docker compose logs` on the naoqi-sim project, straight to the terminal."""
+def _cleanup(port: int | None) -> list[str]:
     docker_images.require_docker()
-    args = ["docker", "compose", "-p", PROJECT, "logs"]
+    if port is not None:
+        if alive(port):
+            raise _still_running(port)
+        return _down(port)
+    sims = _sims()
+    dead = [p for p in sims if not alive(p)]
+    if sims and not dead:
+        # Nothing left behind, and a sim running: say so, as for the one sim of old.
+        raise (
+            _still_running(sims[0])
+            if len(sims) == 1
+            else NaoqiSimError(
+                "the naoqi-sims on ports "
+                + ", ".join(map(str, sims))
+                + " are still running: press Ctrl-C in their terminals to stop them"
+            )
+        )
+    for p in sims:
+        if p not in dead:
+            log.info("the naoqi-sim on port %d is still running: left as it is", p)
+    return [name for p in dead for name in _down(p)]
+
+
+async def cleanup(port: int | None = None) -> list[str]:
+    """Remove what sims that died without stopping left behind, the one on `port` or every
+    one; returns the containers removed. Refuses a sim that still runs."""
+    return await asyncio.to_thread(_cleanup, port)
+
+
+def show_logs(
+    follow: bool = False, tail: int | None = None, port: int = DEFAULT_NAOQI_PORT
+) -> int:
+    """`docker compose logs` on a sim's project, straight to the terminal."""
+    docker_images.require_docker()
+    args = ["docker", "compose", "-p", docker_images.project(port), "logs"]
     if follow:
         args.append("--follow")
     if tail is not None:

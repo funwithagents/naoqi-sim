@@ -137,10 +137,15 @@ RUN mkdir -p /opt/naoqi/var/www/libs/qimessaging/2 \
 # Robot software in the image (specs/container/container.md): the robot's /usr/bin/python2 and python,
 # the suite's own interpreter (which its qi bindings, in its site-packages, are built for), its
 # libraries known to the linker after the system's, so it also starts with an empty environment. mpg123 (LGPL-2.1) decodes the MP3s a NAO plays and the suite's
-# libsndfile cannot read (specs/services/audio-player.md, "Formats").
+# libsndfile cannot read (specs/services/audio-player.md, "Formats"). iptables for the entrypoint's
+# loopback redirect of a sim on another port (127.0.0.1:9559 to NAOqi, as on a robot; container.md,
+# "A sim on another port"), runnable by nao, as 2.8's: a file capability (compose adds NET_ADMIN to
+# the container) and a writable lock.
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpg123 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mpg123 iptables libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \
+ && setcap cap_net_admin,cap_net_raw+ep "$(readlink -f /sbin/iptables)" \
+ && touch /run/xtables.lock && chmod 666 /run/xtables.lock \
  && ln -s /opt/naoqi/bin/python2.orig /usr/bin/python2 && ln -s python2 /usr/bin/python \
  && echo /opt/naoqi/lib > /etc/ld.so.conf.d/zz-naoqi.conf && ldconfig
 

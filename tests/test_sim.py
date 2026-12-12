@@ -16,13 +16,14 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
-from ports import free_port
+from ports import free_block, free_port
 from test_audio_input import fake_sounddevice  # noqa: F401 (a fixture)
 
 from naoqi_sim import docker_images, sim, stack, webcam
 from naoqi_sim.audio_input import FakeAudioSource
 from naoqi_sim.audio_output import DevicePlayer, MemorySink
 from naoqi_sim.config import (
+    DEFAULT_NAOQI_PORT,
     AudioInputSettings,
     AudioOutputSettings,
     CameraSettings,
@@ -32,7 +33,6 @@ from naoqi_sim.config import (
     PerceptionSettings,
     SetupSettings,
     SpeechRecognitionSettings,
-    TabletSettings,
     VideoInputSettings,
     ViewerSettings,
 )
@@ -54,11 +54,19 @@ WINDOW = ViewerSettings(headless=False)
 
 
 def sim_config(**blocks) -> NaoqiSimConfig:
-    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`; a Pepper's tablet on a free
-    port, not on a running naoqi-sim's."""
-    blocks.setdefault("naoqi", NaoqiSettings(version="2.1"))
-    blocks.setdefault("tablet", TabletSettings(port=free_port()))
+    """A config on NAOqi 2.1, unless `blocks` names its own `naoqi`, on free ports of its own,
+    never a running naoqi-sim's: its NAOqi port the first of a free block, which its other
+    ports follow (specs/runtime/several-sims.md)."""
+    naoqi = blocks.get("naoqi", NaoqiSettings(version="2.1"))
+    if naoqi.port == DEFAULT_NAOQI_PORT:
+        naoqi = dataclasses.replace(naoqi, port=free_block())
+    blocks["naoqi"] = naoqi
     return NaoqiSimConfig(**blocks)
+
+
+def container(config: NaoqiSimConfig, service: str) -> str:
+    """A compose service's container in the config's sim's project."""
+    return docker_images.container(service, stack.project(config))
 
 
 RENDER = VideoInputSettings(
@@ -88,7 +96,7 @@ class Viewer:
         self.config = (settings, url, robot)
         return "viewer-config"
 
-    def world(self, config):
+    def world(self, config, connect=None):
         viewer = self
 
         class World:
@@ -163,25 +171,25 @@ def env(docker, monkeypatch):
     """The fake Docker with the images in place, free ports, and a stand-in viewer."""
     checked: list[str] = []
     monkeypatch.setattr(docker_images, "check_images", checked.append)
-    monkeypatch.setattr(sim, "NAOQI_PORT", free_port())
-    monkeypatch.setattr(sim, "AUDIO_OUTPUT_PORT", free_port())
-    monkeypatch.setattr(sim, "HOST_LINK_PORT", free_port())
-    monkeypatch.setattr(sim, "WEB_PORT", free_port())
-    monkeypatch.setattr(sim, "TABLET_DEVTOOLS_PORT", free_port())
     Tablet.waits, Tablet.never = [], False
     monkeypatch.setattr(sim, "TabletClient", Tablet)
     viewer = Viewer()
     monkeypatch.setattr(sim, "viewer_config", viewer.viewer_config)
     monkeypatch.setattr(sim, "SimWorld", viewer.world)
     naoqi = Naoqi(viewer.events)
-    monkeypatch.setattr(stack, "connect", lambda: naoqi)
+    monkeypatch.setattr(stack, "connect", lambda url=stack.URL: naoqi)
     docker.checked = checked  # type: ignore[attr-defined]
     docker.viewer = viewer  # type: ignore[attr-defined]
     return docker
 
 
 def compose_calls(docker) -> list[str]:
-    return [c for c in docker.calls if c.startswith("compose")]
+    """What compose was asked to do, its read-only listing of projects left out."""
+    return [
+        c
+        for c in docker.calls
+        if c.startswith("compose") and not c.startswith("compose ls")
+    ]
 
 
 def play(port: int, seconds: float = 0.2, rate: int = 8000) -> None:
@@ -208,7 +216,8 @@ def test_start_runs_the_robot_and_stop_takes_it_down(env):
 
     asyncio.run(naoqisim.start())
     try:
-        assert naoqisim.running and naoqisim.url == "tcp://127.0.0.1:9559"
+        assert naoqisim.running
+        assert naoqisim.url == f"tcp://127.0.0.1:{config.naoqi.port}"
         assert env.checked == ["2.1"]
         [up] = [c for c in compose_calls(env) if " up " in c]
         assert "--profile 2.1" in up
@@ -218,13 +227,11 @@ def test_start_runs_the_robot_and_stop_takes_it_down(env):
         assert env.read()["up_perception_url"] == "http://perception:8080"
         assert env.read()["up_asr_url"] == "http://asr:8080"
         assert env.read()["containers"] == {
-            "naoqi-sim-naoqi21": "healthy",
-            "naoqi-sim-tts": "healthy",
-            "naoqi-sim-perception": "healthy",
-            "naoqi-sim-asr": "healthy",
+            container(config, s): "healthy"
+            for s in ("naoqi21", "tts", "perception", "asr")
         }
         # The audio output is up: what the containers stream reaches the sink.
-        play(sim.AUDIO_OUTPUT_PORT)
+        play(config.ports.audio_output)
         assert sink.wait_for(lambda p: True).duration_s == pytest.approx(0.2)
         assert env.viewer.events == []  # headless, no render camera: no viewer
     finally:
@@ -232,7 +239,7 @@ def test_start_runs_the_robot_and_stop_takes_it_down(env):
 
     assert not naoqisim.running
     assert env.read()["containers"] == {}
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
     with pytest.raises(NotRunningError):
         naoqisim.url  # noqa: B018
     asyncio.run(naoqisim.stop())  # a no-op once stopped
@@ -263,12 +270,15 @@ def test_async_with_runs_the_version_and_stops_it(env):
 
 
 def test_the_window_runs_the_viewer_and_stop_closes_it(env):
-    naoqisim = sim.NaoqiSim(sim_config(viewer=WINDOW), sink=MemorySink())
+    config = sim_config(viewer=WINDOW)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
     asyncio.run(naoqisim.start())
     asyncio.run(naoqisim.stop())
 
     settings, url, robot = env.viewer.config
-    assert settings == WINDOW and url == "tcp://127.0.0.1:9559" and robot == "nao"
+    # the viewer is given this sim's NAOqi, on its own port
+    assert settings == WINDOW and robot == "nao"
+    assert url == f"tcp://127.0.0.1:{config.naoqi.port}"
     assert env.viewer.events == ["launch viewer-config", "close"]
 
 
@@ -374,7 +384,7 @@ def test_a_webcam_that_cannot_open_fails_before_anything_starts(env, camera):
     ):
         asyncio.run(sim.NaoqiSim(config, sink=MemorySink()).start())
     assert compose_calls(env) == []
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
     assert camera.released == camera.opens == 1
 
 
@@ -438,14 +448,35 @@ def test_a_missing_viewer_extra_fails_before_anything_starts(env, monkeypatch):
     assert compose_calls(env) == []
 
 
-@pytest.mark.parametrize("which", ["NAOQI_PORT", "AUDIO_OUTPUT_PORT", "HOST_LINK_PORT"])
+@pytest.mark.parametrize("which", ["naoqi", "audio_output", "host_link"])
 def test_a_taken_port_fails_before_anything_starts(env, which):
     config = sim_config(viewer=HEADLESS, audio_input=AudioInputSettings(source="fake"))
     with socket.socket() as s:
-        s.bind(("127.0.0.1", getattr(sim, which)))
+        s.bind(("127.0.0.1", getattr(config.ports, which)))
         s.listen()
-        with pytest.raises(PortInUseError, match=str(getattr(sim, which))):
+        with pytest.raises(PortInUseError, match=str(getattr(config.ports, which))):
             asyncio.run(sim.NaoqiSim(config).start())
+    assert compose_calls(env) == []
+
+
+def test_a_port_another_sim_holds_names_that_sim(env):
+    """specs/runtime/several-sims.md, "One field": what the user needs is the other sim's port."""
+    other = sim_config(viewer=HEADLESS)
+    holder = other.naoqi.port
+    env.set(containers={container(other, "naoqi21"): "healthy"})
+    # this sim's NAOqi port is the other's audio output
+    config = sim_config(
+        naoqi=NaoqiSettings(version="2.1", port=holder + 3), viewer=HEADLESS
+    )
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", holder + 3))
+        s.listen()
+        with pytest.raises(
+            PortInUseError,
+            match=rf"127\.0\.0\.1:{holder + 3} \(NAOqi\) is taken by the naoqi-sim on "
+            rf"port {holder}: .*--port.*10 or more",
+        ):
+            asyncio.run(sim.NaoqiSim(config, sink=MemorySink()).start())
     assert compose_calls(env) == []
 
 
@@ -456,10 +487,10 @@ def test_a_taken_web_server_port_fails_a_naoqi_that_serves_pages(env, version, r
     """9566 is a Pepper's web server (specs/services/tablet.md): only 2.5 needs it free."""
     config = sim_config(naoqi=NaoqiSettings(version=version), viewer=HEADLESS)
     with socket.socket() as s:
-        s.bind(("127.0.0.1", sim.WEB_PORT))
+        s.bind(("127.0.0.1", config.ports.web))
         s.listen()
         if refused:
-            with pytest.raises(PortInUseError, match=str(sim.WEB_PORT)):
+            with pytest.raises(PortInUseError, match=str(config.ports.web)):
                 asyncio.run(sim.NaoqiSim(config).start())
             assert compose_calls(env) == []
         else:
@@ -469,10 +500,11 @@ def test_a_taken_web_server_port_fails_a_naoqi_that_serves_pages(env, version, r
 
 
 def test_the_host_link_port_is_free_to_use_without_an_audio_input(env):
+    config = sim_config(viewer=HEADLESS)
     with socket.socket() as s:
-        s.bind(("127.0.0.1", sim.HOST_LINK_PORT))
+        s.bind(("127.0.0.1", config.ports.host_link))
         s.listen()
-        naoqisim = sim.NaoqiSim(sim_config(viewer=HEADLESS), sink=MemorySink())
+        naoqisim = sim.NaoqiSim(config, sink=MemorySink())
         asyncio.run(naoqisim.start())
         asyncio.run(naoqisim.stop())
 
@@ -482,7 +514,7 @@ def test_the_fake_audio_input_serves_the_link_from_boot_to_stop(env, monkeypatch
     link_open_at_up: list[bool] = []
 
     def recording_up(config, *args):
-        link_open_at_up.append(listening(sim.HOST_LINK_PORT))
+        link_open_at_up.append(listening(config.ports.host_link))
         return up(config, *args)
 
     monkeypatch.setattr(stack, "up", recording_up)
@@ -499,7 +531,7 @@ def test_the_fake_audio_input_serves_the_link_from_boot_to_stop(env, monkeypatch
         assert link_open_at_up == [True]  # open before the containers boot
         assert isinstance(naoqisim.fake_audio, FakeAudioSource)
         # ALAudioDevice's side of the link gets audio once it says what it needs.
-        with socket.create_connection(("127.0.0.1", sim.HOST_LINK_PORT)) as s:
+        with socket.create_connection(("127.0.0.1", config.ports.host_link)) as s:
             s.sendall(encode({"type": "hello", "service": "ALAudioDevice"}))
             fmt = {"rate": 16000, "channel": "front", "deinterleaved": False}
             s.sendall(encode({"type": "need", "formats": [fmt], "energy": False}))
@@ -522,7 +554,7 @@ def test_the_fake_audio_input_serves_the_link_from_boot_to_stop(env, monkeypatch
         "NaoqiSim/Camera/Source = none",
     ]
     assert events[-1] == "close"
-    assert not listening(sim.HOST_LINK_PORT)
+    assert not listening(config.ports.host_link)
 
 
 def test_start_and_stop_log_each_step_as_it_comes(env, caplog):
@@ -544,7 +576,7 @@ def test_start_and_stop_log_each_step_as_it_comes(env, caplog):
         "NAOqi 2.1 (sim): starting",
         "NAOqi 2.1 (sim): checking Docker, the images and the ports",
         "NAOqi 2.1 (sim): starting the audio output (MemorySink)",
-        f"NAOqi 2.1 (sim): opening the host link on port {sim.HOST_LINK_PORT}",
+        f"NAOqi 2.1 (sim): opening the host link on port {config.ports.host_link}",
         "NAOqi 2.1 (sim): starting the containers (tts, perception, asr, naoqi21)",
         "NAOqi 2.1 (sim): containers up, waiting for NAOqi to start (up to 240 s)",
         "NAOqi 2.1 (sim): NAOqi started",
@@ -591,7 +623,7 @@ def test_without_the_perception_engine_its_container_is_neither_started_nor_awai
         [up] = [c for c in compose_calls(env) if " up " in c]
         assert up.endswith("up -d --no-build tts asr naoqi21")
         assert env.read()["up_perception_url"] == ""  # the modules reach no engine
-        assert "naoqi-sim-perception" not in env.read()["containers"]
+        assert container(config, "perception") not in env.read()["containers"]
         assert (
             "NAOqi 2.1 (sim): starting the containers (tts, asr, naoqi21)"
             in caplog.messages
@@ -624,7 +656,7 @@ def test_without_the_speech_recognition_engine_its_container_is_neither_started_
         [up] = [c for c in compose_calls(env) if " up " in c]
         assert up.endswith("up -d --no-build tts perception naoqi21")
         assert env.read()["up_asr_url"] == ""  # ALSpeechRecognition reaches no engine
-        assert "naoqi-sim-asr" not in env.read()["containers"]
+        assert container(config, "asr") not in env.read()["containers"]
         assert not any("speech recognition engine" in m for m in caplog.messages)
     finally:
         asyncio.run(naoqisim.stop())
@@ -660,19 +692,20 @@ def test_a_microphone_that_cannot_open_fails_before_anything_starts(env, monkeyp
     with pytest.raises(DeviceUnavailableError, match="no default input device"):
         asyncio.run(sim.NaoqiSim(config).start())
     assert compose_calls(env) == []
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
 
 
 @pytest.mark.parametrize("boot", ["exited", "unhealthy"])
 def test_a_failed_boot_stops_what_was_started(env, boot):
     env.set(boot=boot)
-    naoqisim = sim.NaoqiSim(sim_config(viewer=HEADLESS), sink=MemorySink())
+    config = sim_config(viewer=HEADLESS)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
 
     with pytest.raises(BootError, match="did not boot"):
         asyncio.run(naoqisim.start())
     assert not naoqisim.running
     assert env.read()["containers"] == {}  # compose down ran
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
 
 
 def test_a_boot_slower_than_the_timeout_fails(env):
@@ -687,22 +720,24 @@ def test_a_boot_slower_than_the_timeout_fails(env):
 
 def test_a_viewer_that_cannot_launch_stops_everything(env):
     env.viewer.launch_fails = True
+    config = sim_config(viewer=WINDOW)
     with pytest.raises(RuntimeError, match="no display"):
-        asyncio.run(sim.NaoqiSim(sim_config(viewer=WINDOW), sink=MemorySink()).start())
+        asyncio.run(sim.NaoqiSim(config, sink=MemorySink()).start())
     assert env.viewer.events == ["launch viewer-config", "close"]
     assert env.read()["containers"] == {}
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
 
 
 def test_a_cancelled_start_stops_what_was_started(env):
     # Never healthy: the start waits. `up` takes its time, as a real one does: the cancel comes
     # while it is in flight, and the teardown must not race it.
     env.set(boot="starting", up_s=0.5)
+    config = sim_config(viewer=HEADLESS)
 
     async def run():
-        naoqisim = sim.NaoqiSim(sim_config(viewer=HEADLESS), sink=MemorySink())
+        naoqisim = sim.NaoqiSim(config, sink=MemorySink())
         task = asyncio.create_task(naoqisim.start())
-        while not listening(sim.AUDIO_OUTPUT_PORT) or not any(
+        while not listening(config.ports.audio_output) or not any(
             " up " in c for c in compose_calls(env)
         ):
             await asyncio.sleep(0.02)
@@ -714,7 +749,7 @@ def test_a_cancelled_start_stops_what_was_started(env):
     naoqisim = asyncio.run(run())
     assert not naoqisim.running
     assert env.read()["containers"] == {}
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
 
 
 def test_start_twice_is_an_error(env):
@@ -729,10 +764,11 @@ def test_start_twice_is_an_error(env):
 
 
 def test_stop_carries_on_through_a_failure_and_raises_it(env, monkeypatch, caplog):
-    naoqisim = sim.NaoqiSim(sim_config(viewer=HEADLESS), sink=MemorySink())
+    config = sim_config(viewer=HEADLESS)
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
     asyncio.run(naoqisim.start())
 
-    def down_fails(version):
+    def down_fails(config):
         raise NaoqiSimError("docker compose down failed")
 
     monkeypatch.setattr(sim.stack, "down", down_fails)
@@ -742,7 +778,7 @@ def test_stop_carries_on_through_a_failure_and_raises_it(env, monkeypatch, caplo
     ):
         asyncio.run(naoqisim.stop())
     assert not naoqisim.running
-    assert not listening(sim.AUDIO_OUTPUT_PORT)  # the audio output stopped anyway
+    assert not listening(config.ports.audio_output)  # the audio output stopped anyway
     assert "NAOqi 2.1 (sim): NAOqi stopped" not in caplog.messages  # it may not have
 
 
@@ -753,7 +789,7 @@ def test_record_mode_writes_the_audio_to_a_wav_file(env, tmp_path):
     )
     naoqisim = sim.NaoqiSim(config)
     asyncio.run(naoqisim.start())
-    play(sim.AUDIO_OUTPUT_PORT, seconds=0.3)
+    play(config.ports.audio_output, seconds=0.3)
     asyncio.run(naoqisim.stop())
 
     with wave.open(str(path)) as w:
@@ -767,10 +803,11 @@ def test_record_mode_writes_the_audio_to_a_wav_file(env, tmp_path):
 
 
 def test_constructing_does_nothing(env):
-    sim.NaoqiSim(sim_config(viewer=HEADLESS))
+    config = sim_config(viewer=HEADLESS)
+    sim.NaoqiSim(config)
     time.sleep(0.05)
     assert env.calls == []
-    assert not listening(sim.AUDIO_OUTPUT_PORT)
+    assert not listening(config.ports.audio_output)
 
 
 def test_props_are_the_worlds_while_running(env):
@@ -963,9 +1000,9 @@ def test_the_windows_double_click_taps_a_sensor_while_the_touch_input_runs(env):
 def pepper(**tablet) -> NaoqiSimConfig:
     return NaoqiSimConfig.from_dict(
         {
-            "naoqi": {"version": "2.5"},
+            "naoqi": {"version": "2.5", "port": free_block()},
             "viewer": {"headless": True},
-            "tablet": {"port": free_port(), **tablet},
+            "tablet": tablet,
         }
     )
 
@@ -978,7 +1015,7 @@ def test_a_pepper_starts_with_its_tablet_once_the_robot_is_connected_to_it(env):
         up = next(c for c in compose_calls(env) if " up " in c)
         assert " tablet naoqi25" in up and env.read()["up_tablet"] == "1"
         assert Tablet.waits == [config.naoqi.ready_timeout_s]
-        assert naoqisim.tablet_url == f"http://127.0.0.1:{config.tablet.port}/"
+        assert naoqisim.tablet_url == f"http://127.0.0.1:{config.ports.tablet}/"
         assert naoqisim.tablet.url == naoqisim.tablet_url
     finally:
         asyncio.run(naoqisim.stop())
@@ -1018,7 +1055,7 @@ def test_a_shared_tablet_is_on_the_network_with_a_token_of_its_run(env, monkeypa
             state = env.read()
             token = state["up_tablet_token"]
             assert state["up_tablet_bind"] == "0.0.0.0" and len(token) >= 16
-            port = config.tablet.port
+            port = config.ports.tablet
             assert naoqisim.tablet_url == f"http://127.0.0.1:{port}/?token={token}"
             assert naoqisim.tablet_network_url == (
                 f"http://192.168.1.20:{port}/?token={token}"
@@ -1091,9 +1128,9 @@ def test_a_tablet_kept_out_of_the_window_sends_it_nothing(env):
 def test_a_taken_tablet_port_fails_before_anything_starts(env):
     config = pepper()
     with socket.socket() as s:
-        s.bind(("127.0.0.1", config.tablet.port))
+        s.bind(("127.0.0.1", config.ports.tablet))
         s.listen()
-        with pytest.raises(PortInUseError, match=str(config.tablet.port)):
+        with pytest.raises(PortInUseError, match=str(config.ports.tablet)):
             asyncio.run(sim.NaoqiSim(config).start())
     assert compose_calls(env) == []
 
@@ -1105,7 +1142,7 @@ def test_the_tablet_opens_in_the_browser_when_the_config_asks(env, monkeypatch):
     naoqisim = sim.NaoqiSim(config, sink=MemorySink())
     asyncio.run(naoqisim.start())
     asyncio.run(naoqisim.stop())
-    assert opened == [f"http://127.0.0.1:{config.tablet.port}/"]
+    assert opened == [f"http://127.0.0.1:{config.ports.tablet}/"]
 
 
 def test_a_tablet_the_robot_never_connects_to_fails_the_start(env):

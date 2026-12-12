@@ -26,24 +26,16 @@ from naoqi_sim.audio_output import (
     Server,
     WavSink,
 )
-from naoqi_sim.config import (
-    TABLET_DEVTOOLS_PORT,
-    NaoqiSettings,
-    NaoqiSimConfig,
-    NaoqiVersion,
-)
+from naoqi_sim.config import SIM_SPACING, NaoqiSettings, NaoqiSimConfig, NaoqiVersion
 from naoqi_sim.controls import Controls, Robot, stop_activity_gesture
-from naoqi_sim.errors import CameraNotFedError, NaoqiSimError, NotRunningError
-from naoqi_sim.host_link import HostLink
-from naoqi_sim.stack import (
-    AUDIO_OUTPUT_PORT,
-    HOST_LINK_PORT,
-    NAOQI_PORT,
-    URL,
-    WEB_PORT,
-    WEB_SERVER_VERSIONS,
-    NaoqiSimStatus,
+from naoqi_sim.errors import (
+    CameraNotFedError,
+    NaoqiSimError,
+    NotRunningError,
+    PortInUseError,
 )
+from naoqi_sim.host_link import HostLink
+from naoqi_sim.stack import WEB_SERVER_VERSIONS, NaoqiSimStatus
 from naoqi_sim.tablet import TabletClient, network_address
 from naoqi_sim.touch_input import Touch, TouchInput, WindowTouch
 from naoqi_sim.video_input import FrameSource, RenderSource, VideoInput
@@ -83,6 +75,8 @@ class NaoqiSim:
         if isinstance(config, str):
             config = NaoqiSimConfig(naoqi=NaoqiSettings(version=config))
         self._config = config
+        self._ports = config.ports
+        self._url = stack.naoqi_url(self._ports.naoqi)
         self._sink = sink if sink is not None else _sink_for(config)
         self._audio_output: AudioOutput | None = None
         self._link: HostLink | None = None
@@ -127,7 +121,7 @@ class NaoqiSim:
     def url(self) -> str:
         if not self._running:
             raise NotRunningError("this NaoqiSim is not running: await start() first")
-        return URL
+        return self._url
 
     @property
     def fake_audio(self) -> FakeAudioSource:
@@ -263,7 +257,7 @@ class NaoqiSim:
     async def status(self) -> NaoqiSimStatus:
         """What the `NaoqiSim` service reports, read over qi."""
         self.url  # noqa: B018  (raises NotRunningError)
-        return await asyncio.to_thread(stack.read_naoqisim_status, URL)
+        return await asyncio.to_thread(stack.read_naoqisim_status, self._url)
 
     # --- Lifecycle ------------------------------------------------------------------
 
@@ -345,24 +339,48 @@ class NaoqiSim:
         docker_images.require_docker()
         docker_images.check_images(config.naoqi.version)
         world_config = (
-            viewer_config(config.viewer, URL, config.robot.type or "nao")
+            viewer_config(config.viewer, self._url, config.robot.type or "nao")
             if needs_viewer(config)
             else None
         )
         if config.audio_input.source == "mic":
             check_mic()
-        docker_images.require_free(NAOQI_PORT)
-        docker_images.require_free(AUDIO_OUTPUT_PORT)
-        if config.audio_input.source != "none":
-            docker_images.require_free(HOST_LINK_PORT)
-        if config.controls.enabled:
-            docker_images.require_free(config.controls.port)
-        if config.naoqi.version in WEB_SERVER_VERSIONS:
-            docker_images.require_free(WEB_PORT)
-        if config.tablet.enabled:
-            docker_images.require_free(config.tablet.port)
-            docker_images.require_free(TABLET_DEVTOOLS_PORT)
+        for port, what in self._used_ports():
+            self._require_free(port, what)
         return world_config
+
+    def _used_ports(self) -> list[tuple[int, str]]:
+        """The host ports this run takes, each with what takes it
+        (specs/runtime/several-sims.md, "One field")."""
+        config, ports = self._config, self._ports
+        used = [(ports.naoqi, "NAOqi"), (ports.audio_output, "the audio output")]
+        if config.audio_input.source != "none":
+            used.append((ports.host_link, "the host link"))
+        if config.controls.enabled:
+            used.append((ports.controls, "the controls"))
+        if config.naoqi.version in WEB_SERVER_VERSIONS:
+            used.append((ports.web, "the web server"))
+        if config.tablet.enabled:
+            used += [
+                (ports.tablet, "the tablet's viewer"),
+                (ports.devtools, "the tablet's DevTools"),
+            ]
+        return used
+
+    @staticmethod
+    def _require_free(port: int, what: str) -> None:
+        """A port this run needs is free; taken, the error says which sim holds it, if one does."""
+        try:
+            docker_images.require_free(port, what)
+        except PortInUseError:
+            holder = stack.sim_holding(port)
+            if holder is None:
+                raise
+            raise PortInUseError(
+                f"127.0.0.1:{port} ({what}) is taken by the naoqi-sim on port {holder}: "
+                f"run this one on another naoqi.port (`--port`), {SIM_SPACING} or more "
+                f"away from {holder}"
+            ) from None
 
     def _webcams(self) -> dict[int, list[str]]:
         """Each webcam device the cameras' sources name, with the config keys naming it."""
@@ -394,7 +412,7 @@ class NaoqiSim:
         if isinstance(self._sink, DevicePlayer):
             self._sink.muted = False  # each run starts unmuted
         self._audio_output = AudioOutput(self._sink)
-        server = Server(("0.0.0.0", AUDIO_OUTPUT_PORT), self._audio_output)
+        server = Server(("0.0.0.0", self._ports.audio_output), self._audio_output)
         thread = threading.Thread(
             target=server.serve_forever, name="naoqi-sim-audio-output", daemon=True
         )
@@ -410,10 +428,9 @@ class NaoqiSim:
         self._undo.append(("audio output", stop_audio_output))
         if self._config.audio_input.source != "none":
             # Open before the containers boot, so ALAudioDevice finds it; closed after them.
-            log.info(
-                "%s: opening the host link on port %d", self._label, HOST_LINK_PORT
-            )
-            self._link = HostLink(HOST_LINK_PORT)
+            port = self._ports.host_link
+            log.info("%s: opening the host link on port %d", self._label, port)
+            self._link = HostLink(port)
             self._undo.append(("host link", self._close_link))
 
     def _close_link(self) -> None:
@@ -421,22 +438,30 @@ class NaoqiSim:
         if link is not None:
             link.close()
 
+    def _connect(self) -> Any:
+        """A qi session to this sim's NAOqi, for a device of its own."""
+        return stack.connect(self._url)
+
     def _start_containers(self) -> None:
-        version = self._config.naoqi.version
+        config = self._config
         log.info(
             "%s: starting the containers (%s)",
             self._label,
             ", ".join(stack.services(self._config)),
         )
         # Registered first: a failed `up` may have started some of them.
-        self._undo.append(("containers", lambda: stack.down(version)))
+        self._undo.append(("containers", lambda: stack.down(config)))
         stack.up(self._config, self._tablet_token)
 
     def _start_tablet(self) -> None:
         """Until the robot is connected to its tablet (ALTabletService answers with it); then
         the viewer opened in the browser when the config asks."""
         settings = self._config.tablet
-        tablet = TabletClient(settings.port, token=self._tablet_token)
+        tablet = TabletClient(
+            self._ports.tablet,
+            token=self._tablet_token,
+            devtools_port=self._ports.devtools,
+        )
         log.info("%s: waiting for the robot to connect to its tablet", self._label)
         tablet.wait_connected(self._config.naoqi.ready_timeout_s)
         self._undo.append(("tablet", self._forget_tablet))
@@ -467,7 +492,7 @@ class NaoqiSim:
             self._label,
             "headless" if self._config.viewer.headless else "window",
         )
-        world = SimWorld(world_config)
+        world = SimWorld(world_config, connect=self._connect)
         self._undo.append(("viewer", self._close_world))
         self._world = world
         world.launch()
@@ -505,7 +530,9 @@ class NaoqiSim:
                 self._undo.append((f"webcam {index}", webcams[index].stop))
                 webcams[index].start()
             sources[camera] = webcams[index]
-        device = VideoInput(sources, self._config.video_input.rates)
+        device = VideoInput(
+            sources, self._config.video_input.rates, connect=self._connect
+        )
         # Registered after the viewer's, so the teardown stops it first.
         self._undo.append(("video input", self._stop_video_input))
         self._video_input = device
@@ -527,7 +554,7 @@ class NaoqiSim:
             if settings.source == "fake"
             else MicSource(settings.mono)
         )
-        device = AudioInput(source, settings.mono)
+        device = AudioInput(source, settings.mono, connect=self._connect)
         self._audio_input = device
         if isinstance(source, FakeAudioSource):  # the fake room hears the robot speak
             self._audio_output.listeners.append(source.hear)
@@ -544,7 +571,9 @@ class NaoqiSim:
     def _start_touch_input(self) -> None:
         """Always on: it captures nothing of the user (specs/host/touch-input.md, "The device")."""
         log.info("%s: starting the touch input", self._label)
-        device = TouchInput(robot=self._config.robot.type or "nao")
+        device = TouchInput(
+            connect=self._connect, robot=self._config.robot.type or "nao"
+        )
         self._undo.append(("touch input", self._stop_touch_input))
         self._touch = device
         device.start()
@@ -566,13 +595,12 @@ class NaoqiSim:
         settings = self._config.controls
         assert self._touch is not None
         controls = Controls(
-            settings.port,
+            self._ports.controls,
             self._config.naoqi.version,
             self._touch,
             self._video_input,
-            robot=Robot(
-                robot=self._config.robot.type or "nao"
-            ),  # the robot's buttons, relayed to NAOqi on a session of its own
+            # the robot's buttons, relayed to NAOqi on a session of its own
+            robot=Robot(connect=self._connect, robot=self._config.robot.type or "nao"),
             mic=self._mic(),
             player=self._sink if isinstance(self._sink, DevicePlayer) else None,
             tablet_url=self._tablet.url if self._tablet is not None else None,

@@ -3,6 +3,7 @@ code:
   - docker/naoqi/Dockerfile.naoqi-2.5
   - docker/naoqi/entrypoint-2.5.sh
   - docker/compose.yaml
+  - docker/compose.tablet.yaml
   - docker/naoqi/entrypoint-lib.sh
   - docker/naoqi/web/nginx-2.5.conf
   - docker/naoqi/services/tablet/naoqi_sim_tablet_api.txt
@@ -216,7 +217,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
 ### The tablet's link
 
 - **A compose network with the robot's addresses.**
-  - The 2.5 container is `198.18.0.1` on it and the `tablet` container `198.18.0.2`, as on a Pepper.
+  - The 2.5 container is `198.18.0.1` on it and the `tablet` container `198.18.0.2`, as on a Pepper. The 2.5 container joins it only with its tablet (`docker/compose.tablet.yaml`, added to the compose files then): a Pepper with its tablet unplugged takes none of the link's addresses ([several-sims.md](../runtime/several-sims.md), "One tablet at a time").
   - The network's gateway moves to `198.18.0.254`; otherwise Docker gives the network's first address to its gateway.
   - The tablet loads `http://198.18.0.1/apps/...` as is, with no rewriting, and nginx's rule for the tablet's address applies unchanged. `robotIp()` answers `198.18.0.1`.
 - **A second network of the 2.5 service.** The 2.5 service keeps its default network, on which it reaches the engines by name (`tts`, `perception`, `asr`: [container.md](../container/container.md), "Network layout"). The `tablet` container is on the tablet's network only.

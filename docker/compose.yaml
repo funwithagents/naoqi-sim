@@ -1,5 +1,8 @@
-# The project is always `naoqi-sim` (containers, network, the package store and language packs volumes).
-name: naoqi-sim
+# One project per sim (specs/runtime/several-sims.md): `naoqi-sim` on NAOqi's default port 9559,
+# `naoqi-sim-<port>` otherwise, which names its containers, its networks and its package stores.
+# naoqi-sim sets NAOQI_SIM_PROJECT and the sim's ports on every call; left unset, as when compose runs
+# by hand, they are the default sim's.
+name: ${NAOQI_SIM_PROJECT:-naoqi-sim}
 
 services:
   tts:
@@ -9,9 +12,9 @@ services:
         io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/tts:dev
-    container_name: naoqi-sim-tts
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-tts
     environment:
-      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:${NAOQI_SIM_AUDIO_OUTPUT_PORT:-9562}
       # The installed languages (the config's speech.languages): the engine loads their voices
       # before it is healthy, fetching into the volume those the image lacks.
       NAOQI_SIM_LANGUAGES: ${NAOQI_SIM_LANGUAGES:-English,French}
@@ -34,7 +37,7 @@ services:
         io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/perception:dev
-    container_name: naoqi-sim-perception
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-perception
     healthcheck:
       # 200 once the face detection model is loaded (well under a second), 503 meanwhile.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
@@ -49,7 +52,7 @@ services:
         io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/asr:dev
-    container_name: naoqi-sim-asr
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-asr
     environment:
       # The installed languages (the config's robot.available_languages): the engine loads their
       # models before it is healthy, fetching into the volume those the image lacks.
@@ -80,9 +83,12 @@ services:
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/naoqi:2.1.4.13
     platform: linux/amd64
-    container_name: naoqi-sim-naoqi21
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-naoqi21
     # The robot's name (the config's robot.name): NAOqi's dialog reads it from the hostname.
     hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}
+    # On a port other than 9559, the entrypoint redirects the container's own connections to
+    # 127.0.0.1:9559 to NAOqi, as on a robot (container.md, "A sim on another port").
+    cap_add: [NET_ADMIN]
     environment:
       NAOQI_SIM_TTS_URL: http://tts:8080
       # The perception engine ALFaceDetection posts its frames to; the host sets it empty to run
@@ -107,17 +113,20 @@ services:
       # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
       NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
       # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
-      NAOQI_SIM_HOST_LINK: host.docker.internal:9563
+      NAOQI_SIM_HOST_LINK: host.docker.internal:${NAOQI_SIM_HOST_LINK_PORT:-9563}
+      # NAOqi's port, the same inside the container as on the host (several-sims.md): the
+      # entrypoint has NAOqi listen there, the healthcheck asks it there.
+      NAOQI_SIM_PUBLIC_PORT: ${NAOQI_SIM_PUBLIC_PORT:-9559}
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
-      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:${NAOQI_SIM_AUDIO_OUTPUT_PORT:-9562}
     # Started after the engine, not after its voices: both boot in parallel and NaoqiSim.start()
     # waits for each to be healthy (specs/runtime/api.md, "Lifecycle").
     depends_on: [tts]
     ports:
-      - "127.0.0.1:9559:9559"
+      - "127.0.0.1:${NAOQI_SIM_PUBLIC_PORT:-9559}:${NAOQI_SIM_PUBLIC_PORT:-9559}"
       # naoqi-bin's own port Choregraphe 2.1 pushes the behavior it plays to (specs/container/container.md,
-      # "Network layout").
-      - "127.0.0.1:15000:15000"
+      # "Network layout"): 15000 on the default sim; on another, empty, a port Docker picks.
+      - "127.0.0.1:${NAOQI_SIM_BEHAVIOR_PORT-15000}:15000"
     volumes:
       - packages-2.1:/home/nao/.local/share/PackageManager
     extra_hosts:
@@ -138,11 +147,13 @@ services:
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/naoqi:2.5.10.7
     platform: linux/amd64
-    container_name: naoqi-sim-naoqi25
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-naoqi25
     # The robot's name (the config's robot.name): NAOqi's dialog reads it from the hostname.
     hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}
-    # One naoqi-service process on 9559, inside as outside: no redirect, no capability
-    # (container.md, "Network layout").
+    # One naoqi-service process on NAOqi's port, inside as outside; on a port other than 9559 the
+    # entrypoint redirects the container's own connections to 127.0.0.1:9559 to it, as on a
+    # robot (container.md, "A sim on another port").
+    cap_add: [NET_ADMIN]
     environment:
       NAOQI_SIM_TTS_URL: http://tts:8080
       # The perception engine ALFaceDetection posts its frames to; the host sets it empty to run
@@ -167,24 +178,27 @@ services:
       # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
       NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
       # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
-      NAOQI_SIM_HOST_LINK: host.docker.internal:9563
+      NAOQI_SIM_HOST_LINK: host.docker.internal:${NAOQI_SIM_HOST_LINK_PORT:-9563}
+      # NAOqi's port, the same inside the container as on the host (several-sims.md): the
+      # entrypoint has NAOqi listen there, the healthcheck asks it there.
+      NAOQI_SIM_PUBLIC_PORT: ${NAOQI_SIM_PUBLIC_PORT:-9559}
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
-      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:${NAOQI_SIM_AUDIO_OUTPUT_PORT:-9562}
       # A Pepper's tablet (the config's tablet.enabled): ALTabletService and _ALAutonomousTablet
       # loaded, the tablet connecting to it on 9568 (specs/services/tablet.md).
       NAOQI_SIM_TABLET: ${NAOQI_SIM_TABLET:-0}
     depends_on: [tts]
-    # The head on the tablet's link has the robot's address there, 198.18.0.1, beside the default
-    # network on which it reaches the engines (specs/services/tablet.md, "The tablet's link").
+    # With its tablet, the head is also on the tablet's link, at the robot's address there,
+    # 198.18.0.1: compose.tablet.yaml, which naoqi-sim adds then only, so that a Pepper with its
+    # tablet unplugged never takes the link's addresses, which one sim at a time can hold
+    # (specs/services/tablet.md, "The tablet's link"; specs/runtime/several-sims.md).
     networks:
       default: {}
-      tablet:
-        ipv4_address: 198.18.0.1
     ports:
-      - "127.0.0.1:9559:9559"
+      - "127.0.0.1:${NAOQI_SIM_PUBLIC_PORT:-9559}:${NAOQI_SIM_PUBLIC_PORT:-9559}"
       # A Pepper's web server, the robot's port 80 (specs/services/tablet.md): applications' pages
       # and the QiMessaging bridge, for a desktop browser
-      - "127.0.0.1:9566:80"
+      - "127.0.0.1:${NAOQI_SIM_HOST_WEB_PORT:-9566}:80"
     volumes:
       - packages-2.5:/home/nao/.local/share/PackageManager
     extra_hosts:
@@ -199,7 +213,7 @@ services:
         io.naoqi-sim.version: ${NAOQI_SIM_VERSION:-dev}
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/tablet:dev
-    container_name: naoqi-sim-tablet
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-tablet
     networks:
       tablet:
         ipv4_address: 198.18.0.2
@@ -210,7 +224,7 @@ services:
       NAOQI_SIM_TABLET_TOKEN: ${NAOQI_SIM_TABLET_TOKEN:-}
       # The host audio output, where the tablet's sound (a video's, a page's) plays as its own
       # `tablet` stream (specs/services/tablet.md, "The tablet's sound").
-      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:${NAOQI_SIM_AUDIO_OUTPUT_PORT:-9562}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -218,7 +232,7 @@ services:
       # token when the config shares it (tablet.share). Chromium's DevTools, for a test's own
       # Playwright, is the browser's whole control: on 127.0.0.1 only, always.
       - "${NAOQI_SIM_TABLET_BIND:-127.0.0.1}:${NAOQI_SIM_TABLET_PORT:-9565}:9565"
-      - "127.0.0.1:9567:9567"
+      - "127.0.0.1:${NAOQI_SIM_HOST_DEVTOOLS_PORT:-9567}:9567"
   naoqi28:
     profiles: ["2.8"]
     build:
@@ -235,7 +249,7 @@ services:
         io.naoqi-sim.recipes: ${NAOQI_SIM_RECIPES:-}
     image: naoqi-sim/naoqi:2.8.7.4
     platform: linux/amd64
-    container_name: naoqi-sim-naoqi28
+    container_name: ${NAOQI_SIM_PROJECT:-naoqi-sim}-naoqi28
     # The robot's name (the config's robot.name): NAOqi's dialog reads it from the hostname.
     hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}
     # The entrypoint redirects the container's own connections to 127.0.0.1:9559 to NAOqi, as on a
@@ -265,12 +279,15 @@ services:
       # RobotConfig/Head/Color; empty: the model file's keys as they are (status-service.md).
       NAOQI_SIM_ROBOT_COLOR: ${NAOQI_SIM_ROBOT_COLOR:-}
       # The host link (specs/host/devices.md): ALAudioDevice connects out to the host's audio input.
-      NAOQI_SIM_HOST_LINK: host.docker.internal:9563
+      NAOQI_SIM_HOST_LINK: host.docker.internal:${NAOQI_SIM_HOST_LINK_PORT:-9563}
+      # NAOqi's port, the same inside the container as on the host (several-sims.md): the
+      # entrypoint has NAOqi listen there, the healthcheck asks it there.
+      NAOQI_SIM_PUBLIC_PORT: ${NAOQI_SIM_PUBLIC_PORT:-9559}
       # The host audio output, which ALAudioPlayer streams its sounds into (specs/services/audio-player.md).
-      NAOQI_SIM_SOUNDCARD: host.docker.internal:9562
+      NAOQI_SIM_SOUNDCARD: host.docker.internal:${NAOQI_SIM_AUDIO_OUTPUT_PORT:-9562}
     depends_on: [tts]
     ports:
-      - "127.0.0.1:9559:9559"
+      - "127.0.0.1:${NAOQI_SIM_PUBLIC_PORT:-9559}:${NAOQI_SIM_PUBLIC_PORT:-9559}"
     volumes:
       - packages-2.8:/home/nao/.local/share/PackageManager
     extra_hosts:
@@ -295,4 +312,6 @@ volumes:
   packages-2.1:
   packages-2.5:
   packages-2.8:
+  # Every sim's: named here, so not the project's (several-sims.md, "What a sim owns").
   language-packs:
+    name: naoqi-sim_language-packs

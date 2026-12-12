@@ -1,6 +1,7 @@
 {
   "naoqi": {
     "version": "2.1",
+    "port": 9559,
     "ready_timeout_s": 240.0
   },
   "robot": {
@@ -60,12 +61,12 @@
   },
   "controls": {
     "enabled": true,
-    "port": 9564,
+    "port": null,
     "open": true
   },
   "tablet": {
     "enabled": false,
-    "port": 9565,
+    "port": null,
     "open": false,
     "share": false,
     "window": true

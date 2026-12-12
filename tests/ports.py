@@ -25,3 +25,13 @@ def free_port() -> int:
                 continue
             return port
     raise AssertionError("unreachable: the count is endless")
+
+
+def free_block(size: int = 9) -> int:
+    """The first of `size` consecutive ports nothing listens on, this worker's alone: a sim's
+    NAOqi port, the sim's other ports following it (specs/runtime/several-sims.md)."""
+    while True:
+        first = free_port()
+        rest = [free_port() for _ in range(size - 1)]
+        if rest == list(range(first + 1, first + size)):
+            return first

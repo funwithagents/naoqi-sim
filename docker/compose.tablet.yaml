@@ -1,0 +1,11 @@
+# A Pepper with its tablet (the config's tablet.enabled): the head on the tablet's link, at the
+# robot's address there, beside the default network on which it reaches the engines
+# (specs/services/tablet.md, "The tablet's link"). naoqi-sim adds this file to compose.yaml only then:
+# the link's network takes 198.18.0.0/24, which one sim at a time can hold, and a Pepper whose tablet
+# is unplugged leaves it free (specs/runtime/several-sims.md, "One tablet at a time").
+services:
+  naoqi25:
+    networks:
+      default: {}
+      tablet:
+        ipv4_address: 198.18.0.1

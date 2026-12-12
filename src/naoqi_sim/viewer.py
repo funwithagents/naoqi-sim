@@ -150,8 +150,13 @@ class SimProps:
 class SimWorld:
     """One `NaoqiViewer` in sim mode, owned by a running `NaoqiSim`."""
 
-    def __init__(self, config: Any):
+    def __init__(self, config: Any, connect: Callable[[], Any] | None = None):
         from naoqi_viewer import NaoqiViewer
+
+        from naoqi_sim import stack
+
+        # a qi session to the sim's NAOqi, for the robot's frame
+        self._connect = connect or (lambda: stack.connect())
 
         self._viewer = NaoqiViewer(config, on_event=self._on_event)
         self._touch: Callable[[str], None] | None = (
@@ -221,11 +226,9 @@ class SimWorld:
             raise WorldClosed("the viewer is closed") from None
 
     def _robot_position(self) -> Sequence[float]:
-        from naoqi_sim import stack
-
         with self._session_lock:
             if self._session is None:
-                self._session = stack.connect()  # naoqi-sim's NAOqi, on its fixed URL
+                self._session = self._connect()
             return self._session.service("ALMotion").getRobotPosition(True)
 
     def close(self) -> None:

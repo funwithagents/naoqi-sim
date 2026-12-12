@@ -6,8 +6,11 @@ Docker's cache), the containers and how the NAOqi one boots (`boot`: healthy, st
 unhealthy, exited) with the log it prints as it boots (`boot_log`: one more line each time
 `docker logs` reads it, the container `starting` until all are out), how the engines'
 containers turn out (`tts_health`, `perception_health`, `asr_health`, `tablet_health`: healthy, unhealthy, exited), and whether Docker is up or a build fails.
+Containers are named as compose.yaml names them, `<project>-<service>`, the project from `-p`
+(`naoqi-sim` without it); `down` removes its project's, `compose ls` lists the projects that have
+some, and `network ls` names the project whose tablet network exists (`tablet_link`).
 Every invocation is logged, and `up` records the `NAOQI_SIM_LANGUAGES` and
-`NAOQI_SIM_PERCEPTION_URL` and `NAOQI_SIM_ASR_URL` it was given. A NAOqi build
+`NAOQI_SIM_PERCEPTION_URL` and `NAOQI_SIM_ASR_URL` it was given, and the sim's ports. A NAOqi build
 reads its `image-data` context as compose does, from `$NAOQI_SIM_IMAGE_DATA/<version>`: it records the
 folder, and fails as BuildKit does when the folder is not there.
 """
@@ -51,7 +54,16 @@ FAKE_DOCKER = textwrap.dedent(
             done(1)
         print(json.dumps([{"Id": image["Id"], "Config": {"Labels": image["Labels"]}}]))
         done()
+    if args[:2] == ["network", "ls"]:
+        if state.get("tablet_link"):
+            print(state["tablet_link"])
+        done()
+    if args[:2] == ["compose", "ls"]:
+        projects = sorted({name.rsplit("-", 1)[0] for name in state["containers"]})
+        print(json.dumps([{"Name": p, "Status": "running"} for p in projects]))
+        done()
     if args[0] == "compose":
+        project = args[args.index("-p") + 1] if "-p" in args else "naoqi-sim"
         verb = next(a for a in args if a in ("build", "up", "down", "ps", "logs"))
         services = args[args.index(verb) + 1:]
         services = [s for s in services if not s.startswith("-")]
@@ -91,26 +103,41 @@ FAKE_DOCKER = textwrap.dedent(
             state["up_tablet"] = os.environ.get("NAOQI_SIM_TABLET")
             state["up_tablet_bind"] = os.environ.get("NAOQI_SIM_TABLET_BIND")
             state["up_tablet_token"] = os.environ.get("NAOQI_SIM_TABLET_TOKEN")
+            state["up_ports"] = {
+                k: os.environ.get(k) for k in (
+                    "NAOQI_SIM_PROJECT", "NAOQI_SIM_PUBLIC_PORT", "NAOQI_SIM_AUDIO_OUTPUT_PORT",
+                    "NAOQI_SIM_HOST_LINK_PORT", "NAOQI_SIM_HOST_WEB_PORT",
+                    "NAOQI_SIM_HOST_DEVTOOLS_PORT", "NAOQI_SIM_TABLET_PORT", "NAOQI_SIM_BEHAVIOR_PORT",
+                )
+            }
+            if state.get("up_fails"):
+                print(state["up_fails"], file=sys.stderr)
+                done(1)
             for s in services:
-                name = state["services"][s]["container"]
+                name = project + "-" + s
                 if s in ("tts", "perception", "asr", "tablet"):
                     state["containers"][name] = state.get(s + "_health", "healthy")
                 else:
                     state["containers"][name] = state["boot"]
         elif verb == "logs":
-            print("naoqi-sim-naoqi21  | [entrypoint] fake log line")
+            print(project + "-naoqi21  | [entrypoint] fake log line")
         elif verb == "ps":
             looks = {"healthy": ("running", "healthy"), "starting": ("running", "starting"),
                      "unhealthy": ("running", "unhealthy"), "exited": ("exited", ""),
                      "running": ("running", "")}
-            for s, info in state["services"].items():
-                status = state["containers"].get(info["container"])
+            for s in state["services"]:
+                status = state["containers"].get(project + "-" + s)
                 if status is not None:
                     st, health = looks[status]
-                    print(json.dumps({"Name": info["container"], "Service": s,
+                    print(json.dumps({"Name": project + "-" + s, "Service": s,
                                       "State": st, "Health": health}))
         else:
-            state["containers"] = {}
+            state["containers"] = {
+                name: status for name, status in state["containers"].items()
+                if name.rsplit("-", 1)[0] != project
+            }
+            if state.get("tablet_link") == project:
+                state["tablet_link"] = None
         done()
     if args[0] == "inspect":
         status = state["containers"].get(args[-1])
@@ -140,23 +167,12 @@ class FakeDocker:
     def __init__(self, path: Path):
         self.path = path
         services = {
-            i.service: {
-                "image": i.image,
-                "container": i.container,
-                "version": i.version,
-            }
-            for i in IMAGES.values()
+            i.service: {"image": i.image, "version": i.version} for i in IMAGES.values()
         }
-        services["tts"] = {"image": TTS_IMAGE, "container": docker_images.TTS_CONTAINER}
-        services["perception"] = {
-            "image": PERCEPTION_IMAGE,
-            "container": docker_images.PERCEPTION_CONTAINER,
-        }
-        services["asr"] = {"image": ASR_IMAGE, "container": docker_images.ASR_CONTAINER}
-        services["tablet"] = {
-            "image": TABLET_IMAGE,
-            "container": docker_images.TABLET_CONTAINER,
-        }
+        services["tts"] = {"image": TTS_IMAGE}
+        services["perception"] = {"image": PERCEPTION_IMAGE}
+        services["asr"] = {"image": ASR_IMAGE}
+        services["tablet"] = {"image": TABLET_IMAGE}
         self.write(
             {
                 "calls": [],

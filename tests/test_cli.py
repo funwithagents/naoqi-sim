@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from ports import free_port
+from ports import free_block
 
 from naoqi_sim import cli, stack
 from naoqi_sim.config import (
@@ -72,19 +72,23 @@ class StandIn:
     def tablet_url(self):
         if not self.config.tablet.enabled:
             return None
-        return f"http://127.0.0.1:{self.config.tablet.port}/"
+        return f"http://127.0.0.1:{self.config.ports.tablet}/"
 
     @property
     def tablet_network_url(self):
         tablet = self.config.tablet
         if not (tablet.enabled and tablet.share):
             return None
-        return f"http://192.168.1.20:{tablet.port}/?token=tok"
+        return f"http://192.168.1.20:{self.config.ports.tablet}/?token=tok"
 
     @property
     def controls_url(self):
         controls = self.config.controls
-        return f"http://127.0.0.1:{controls.port}/" if controls.enabled else None
+        return (
+            f"http://127.0.0.1:{self.config.ports.controls}/"
+            if controls.enabled
+            else None
+        )
 
 
 @pytest.fixture
@@ -217,6 +221,10 @@ OPTIONS = [
         ["--naoqi", "2.1", "--controls"],
         on("2.1", controls=ControlsSettings(enabled=True, open=True)),
     ),
+    (
+        ["--naoqi", "2.5", "--port", "9659"],
+        NaoqiSimConfig(naoqi=NaoqiSettings(version="2.5", port=9659)),
+    ),
 ]
 
 
@@ -273,6 +281,10 @@ def test_a_file_and_robot_options_together_are_refused(
         cli.main([command, "--config", str(path), "--naoqi", "2.1", "--viewer"])
     assert exit.value.code == 2
     assert "drop --naoqi, --viewer" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as exit:
+        cli.main([command, "--config", str(path), "--port", "9659"])
+    assert exit.value.code == 2
+    assert "drop --port" in capsys.readouterr().err
     assert stand_in.made == []
 
 
@@ -392,13 +404,14 @@ def test_status_exits_0_only_when_ready(docker, monkeypatch, capsys):
     assert "naoqi-sim 0.0.1 on NAOqi 2.8.7.4, ready: true" in out
 
 
-def test_cleanup_prints_what_it_removed(docker, monkeypatch, capsys):
-    monkeypatch.setattr(stack, "AUDIO_OUTPUT_PORT", free_port())
-    docker.set(containers={"naoqi-sim-naoqi21": "exited", "naoqi-sim-tts": "running"})
+def test_cleanup_prints_what_it_removed(docker, capsys):
+    port = free_block()  # a dead sim's, on ports nothing holds
+    project = f"naoqi-sim-{port}"
+    docker.set(containers={f"{project}-naoqi21": "exited", f"{project}-tts": "running"})
 
     assert cli.main(["cleanup"]) == 0
-    assert capsys.readouterr().out == "removed naoqi-sim-naoqi21, naoqi-sim-tts\n"
-    assert cli.main(["cleanup"]) == 0
+    assert capsys.readouterr().out == f"removed {project}-naoqi21, {project}-tts\n"
+    assert cli.main(["cleanup", "--port", str(port)]) == 0
     assert capsys.readouterr().out == "nothing to remove\n"
 
 
@@ -406,6 +419,37 @@ def test_logs_passes_its_options_to_compose(docker, capfd):
     assert cli.main(["logs", "--follow", "--tail", "20"]) == 0
     assert "fake log line" in capfd.readouterr().out
     assert docker.calls[-1] == "compose -p naoqi-sim logs --follow --tail 20"
+
+
+def test_logs_shows_the_only_sim_or_the_one_named(docker, capfd):
+    docker.set(containers={"naoqi-sim-9659-naoqi28": "healthy"})
+    assert cli.main(["logs"]) == 0
+    assert docker.calls[-1] == "compose -p naoqi-sim-9659 logs"
+    docker.set(
+        containers={"naoqi-sim-9659-naoqi28": "healthy", "naoqi-sim-naoqi21": "healthy"}
+    )
+    assert cli.main(["logs"]) == 2
+    assert "ports 9559, 9659: name one with --port" in capfd.readouterr().err
+    assert cli.main(["logs", "--port", "9659"]) == 0
+    assert docker.calls[-1] == "compose -p naoqi-sim-9659 logs"
+
+
+def test_status_shows_every_sim_and_is_0_only_when_all_are_ready(
+    docker, monkeypatch, capsys
+):
+    monkeypatch.setattr(stack, "read_naoqisim_status", lambda url=stack.URL: STATUS)
+    docker.set(
+        containers={
+            "naoqi-sim-naoqi28": "healthy",
+            "naoqi-sim-9659-naoqi21": "starting",
+        }
+    )
+    assert cli.main(["status"]) == 1
+    out = capsys.readouterr().out
+    assert out.index("tcp://127.0.0.1:9559:") < out.index("tcp://127.0.0.1:9659:")
+    assert "naoqi-sim-9659-naoqi21" in out and "not reachable yet" in out
+    assert cli.main(["status", "--port", "9559"]) == 0
+    assert "naoqi-sim-9659" not in capsys.readouterr().out
 
 
 def test_without_docker_every_command_exits_1(docker, capsys):

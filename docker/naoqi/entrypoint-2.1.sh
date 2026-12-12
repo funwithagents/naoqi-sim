@@ -1,6 +1,7 @@
 #!/bin/bash
 # NAOqi 2.1 entrypoint. One naoqi-bin process holds every module and is itself the broker on the
-# public port 9559; our modules are naoqi.ALModule objects registered on that broker.
+# public port (9559, or the sim's: specs/runtime/several-sims.md); our modules are naoqi.ALModule
+# objects registered on that broker.
 #
 # Our modules take the place of ALTextToSpeech and ALAudioPlayer in NAOqi's own boot: naoqi-bin
 # loads an autoload copy without the built-ins' library and with ours right after pythonbridge
@@ -25,11 +26,12 @@ LAST="ALDialog"                           # registered last at boot (dialog, the
 robot_model v5  # a NAO V5 unless the config names another robot this NAOqi runs
 write_autoload "$LEFT_OUT" "pythonbridge:$OURS" $ADDED_ENTRIES
 export NAOQI_SIM_PYTHON_MODULES="$MODULES" NAOQI_SIM_MODULES_DIR="$NAOQI_HOME/modules"
-export NAOQI_SIM_LOOPBACK_9559=naoqi  # the broker is 9559, inside as outside (NaoqiSim/Loopback9559)
+export NAOQI_SIM_INTERNAL_PORT=$PUBLIC_PORT  # the broker, where our modules reach NAOqi
+naoqi_on_9559  # 127.0.0.1:9559 is NAOqi, the broker or redirected to it (NaoqiSim/Loopback9559)
 # naoqi-bin sometimes dies of a corrupted heap, at boot or at a sit-down (posture-library.md, "Known
 # issue: on 2.1"): its backtrace goes into the log.
 CRASH_TRACE=${NAOQI_SIM_CRASH_TRACE:-/lib/x86_64-linux-gnu/libSegFault.so}
-start_naoqi tcp://127.0.0.1:9559 -b 0.0.0.0 -p 9559 --autoload-file "$AUTOLOAD" "$@"
+start_naoqi "tcp://127.0.0.1:$PUBLIC_PORT" -b 0.0.0.0 -p "$PUBLIC_PORT" --autoload-file "$AUTOLOAD" "$@"
 wait_for_naoqi ALLauncher ALPythonBridge $LAST
 check_answer replaced $REPLACED
 check_answer added $ADDED

@@ -29,7 +29,7 @@ This config is the **host-level** description. The container keeps its own inter
 
 ```json
 {
-  "naoqi": { "version": "2.1", "ready_timeout_s": 240 },
+  "naoqi": { "version": "2.1", "port": 9559, "ready_timeout_s": 240 },
   "robot": { "type": "nao", "version": "v5", "color": "red", "name": "nao" },
   "setup": { "available_languages": ["English", "French"], "language": "English", "posture": "crouch", "stiffness_on": false, "life_on": false,
              "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 } },
@@ -272,6 +272,10 @@ class TabletSettings:
 - **Environment checks are not config checks.** Whether the `viewer` extra is installed, Docker answers, the images are built and verified, a webcam or a microphone exists, a language's voice can be fetched: `NaoqiSim.start()` checks these ([api.md](api.md)), so a config file stays valid on any machine.
 - `config.py` imports neither `qi`, nor `naoqi_viewer`, nor `sounddevice`.
 
+### The ports
+
+`naoqi.port` (default 9559) is the port NAOqi answers on, and the one field that moves a sim: every other port follows it at the same distance as on the default sim (the audio output's 9562, the host link's 9563, the controls' 9564, the tablet viewer's 9565, a Pepper's web server's 9566, the tablet's DevTools 9567), so two configs whose `naoqi.port` differ run together ([several-sims.md](several-sims.md), "One field: `naoqi.port`"). `controls.port` and `tablet.port` left out (`null`) follow it too, and stay `null`, so a copied file follows its `naoqi.port`; set, they are taken as given. `NaoqiSimConfig.ports` gives every port resolved. At load, `naoqi.port` is an integer from 1024 to 65527, and on 2.8 not 9558 nor 9560, which that NAOqi holds inside its container.
+
 ### The perception engine
 
 `perception.enabled` (default `true`) runs the `perception` container with the stack, so `ALFaceDetection` and `ALPeoplePerception` detect for real on the frames the cameras serve ([perception-engine.md](../container/perception-engine.md), [face-detection.md](../services/face-detection.md), [people-perception.md](../services/people-perception.md)); `NaoqiSim.start()` waits for it as for the `tts` engine ([api.md](api.md), "Lifecycle"). `false` starts no container and the modules find nobody, as a NAO in the dark: for a machine that never shows the robot a face, or a client that runs its own detector and pauses the robot's. The modules and the stubs are always loaded: the service list is a NAO's either way. A NAO has no such switch, so it is not a device block ([devices.md](../host/devices.md)): it is the engine's.
@@ -286,7 +290,7 @@ class TabletSettings:
 
 ### The tablet
 
-`tablet.enabled` left out is the robot's: true on a Pepper, whose tablet is part of the robot, false on a NAO, which has none ([tablet.md](../services/tablet.md), "On the host"). True on a NAO is a `ConfigError` (`tablet.enabled: a nao has no tablet`); false on a Pepper is its tablet unplugged. `port` is the viewer's, on `127.0.0.1`; it may not be one of the sim's fixed ports (9559, 9562, 9563, a Pepper's web server's 9566, the tablet's DevTools 9567) nor the controls' port. `open` opens the viewer in the default browser once the robot is ready, as the controls' `open`. `share` (default `false`) puts the viewer on the machine's network too, for another machine or a real touch tablet, with a token each run draws, which its address carries ([tablet.md](../services/tablet.md), "The viewer"). `window` (default `true`) shows the tablet's screen on the robot in the sim window ([tablet.md](../services/tablet.md), "In the sim window"); `false` keeps the window and the tablet, without the tablet's screen drawn in it, and with it the tablet's cost of a watched screen. It changes nothing without a window (a headless viewer) or without a tablet.
+`tablet.enabled` left out is the robot's: true on a Pepper, whose tablet is part of the robot, false on a NAO, which has none ([tablet.md](../services/tablet.md), "On the host"). True on a NAO is a `ConfigError` (`tablet.enabled: a nao has no tablet`); false on a Pepper is its tablet unplugged. `port` is the viewer's, on `127.0.0.1`; left out, it follows `naoqi.port` ("The ports"); it may not be another port of the same sim (NAOqi's, the audio output's, the host link's, a Pepper's web server's, the tablet's DevTools) nor the controls' port. `open` opens the viewer in the default browser once the robot is ready, as the controls' `open`. `share` (default `false`) puts the viewer on the machine's network too, for another machine or a real touch tablet, with a token each run draws, which its address carries ([tablet.md](../services/tablet.md), "The viewer"). `window` (default `true`) shows the tablet's screen on the robot in the sim window ([tablet.md](../services/tablet.md), "In the sim window"); `false` keeps the window and the tablet, without the tablet's screen drawn in it, and with it the tablet's cost of a watched screen. It changes nothing without a window (a headless viewer) or without a tablet.
 
 ### The engagement zones
 
@@ -344,5 +348,5 @@ A variation (Life on, more languages, another scene) is a copy with the fields c
 
 ## Open questions
 
-1. **More blocks.** Candidates, each deferred until its spec needs it: `speech.language` and voice, the audio output's device and volume ([audio-output.md](../host/audio-output.md), open questions), the microphone's device ([audio-input.md](../host/audio-input.md), open questions), an image data folder other than the default ([api.md](api.md), "Files on disk"), ports (today 9559, 9562 and the host link's 9563 are fixed, so one naoqi-sim runs per machine), props spawned at start from the config ([props.md](../host/props.md), open questions). Adding a block does not break existing files.
+1. **More blocks.** Candidates, each deferred until its spec needs it: `speech.language` and voice, the audio output's device and volume ([audio-output.md](../host/audio-output.md), open questions), the microphone's device ([audio-input.md](../host/audio-input.md), open questions), an image data folder other than the default ([api.md](api.md), "Files on disk"), ~~ports~~ (decided Dec 11, 2026: `naoqi.port`, [several-sims.md](several-sims.md)), props spawned at start from the config ([props.md](../host/props.md), open questions). Adding a block does not break existing files.
 2. **A Pepper's colour and remaining keys.** The version is settled (Dec 8, 2026): a real Pepper labelled 1.8a, on 2.5.10.7, says `RobotConfig/Body/Type` `Juliette`, body `1.7.1` and head `1.1.1`. The head is `JULIETTEY20B2C.xml`'s, which the sim loads (the suite's other Pepper, `JULIETTEY20MP.xml`, says 1.0.0 for both: an older Pepper, left out); the body's `1.7.1` is published in place of the file's `1.1.0` ([status-service.md](../container/status-service.md), "The robot's keys"). The row keeps `1.8`, the name people call it by, as a NAO's `v5`; the label's `a` is not part of it. Still to read on a real Pepper: `BaseVersion`, the cameras' keys and both colour keys, whose value names `white`.

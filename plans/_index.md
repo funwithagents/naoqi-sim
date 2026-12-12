@@ -102,6 +102,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612101142_tablet-viewport-line.md](202612101142_tablet-viewport-line.md) | A Pepper's tablet: the web view applies a page's viewport line (`width=1280` lays the page out on 1280×800, filling the screen; without it 1707×1067 at 0.75), touches converted from the page's own width ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612101301_tablet-web-view-device.md](202612101301_tablet-web-view-device.md) | A Pepper's tablet: the web view as the tablet's device, a page seeing 1707×1067 at a pixel ratio of 0.75, laid out as its viewport line asks by Chromium's rules from its first script; the shell keeping 1280×800 ([tablet.md](../specs/services/tablet.md)) | Done |
 | [202612101444_tablet-reset-takes-the-page.md](202612101444_tablet-reset-takes-the-page.md) | A Pepper's tablet: Life's reset (`resetTablet`) takes the web view's page away, as on a Pepper: the hidden page no longer answers `executeJS`, `showWebview()` without an address shows the blank page ([tablet.md](../specs/services/tablet.md)) | Done |
+| [202612111615_several-sims.md](202612111615_several-sims.md) | Several sims at once: `naoqi.port` and the ports that follow it, NAOqi on that port inside its container (2.8's gateway port written at start), a compose project per sim, `list_sims` and `--port` on the commands, the live test that holds on any Docker | Done |
 
 ## Status legend
 

@@ -67,6 +67,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, ha
 | **A Python API** | `NaoqiSim`: start, stop, play a sound into the microphones, place a face in the scene, press a sensor, capture what the robot said |
 | **The `NaoqiSim` service** | Tells a client it is on naoqi-sim, with the versions and what feeds each sense |
 | **Headless** | No window, no sound device, no microphone needed: it runs on a server and in CI |
+| **Several robots at once** | Each on its own NAOqi port (`--port`), from the same images: robots that talk to each other, a NAO beside a Pepper, a test beside the robot you use. One of them has a Pepper's tablet ([configuration.md](reference/configuration.md#several-robots-at-once)) |
 
 ## A Pepper on NAOqi 2.5
 

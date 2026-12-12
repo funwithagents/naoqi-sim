@@ -14,7 +14,7 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
 
 ```json
 {
-  "naoqi": { "version": "2.8", "ready_timeout_s": 240 },
+  "naoqi": { "version": "2.8", "port": 9559, "ready_timeout_s": 240 },
   "robot": { "type": "nao", "version": "v6", "color": "grey", "name": "nao" },
   "setup": {
     "available_languages": ["English", "French"],
@@ -39,8 +39,8 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
   },
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
-  "controls": { "enabled": false, "port": 9564, "open": false },
-  "tablet": { "enabled": false, "port": 9565, "open": false, "share": false, "window": true }
+  "controls": { "enabled": false, "port": null, "open": false },
+  "tablet": { "enabled": false, "port": null, "open": false, "share": false, "window": true }
 }
 ```
 
@@ -53,6 +53,7 @@ A misspelt or unknown key, a wrong value or an impossible combination is refused
 | Field | Values | Default | |
 |---|---|---|---|
 | `version` | `"2.1"`, `"2.5"`, `"2.8"` | Required | The NAOqi version: 2.1.4.13, 2.5.10.7 or 2.8.7.4 |
+| `port` | 1024 to 65527; on 2.8, not 9558 nor 9560 | `9559` | The port NAOqi answers on, `tcp://127.0.0.1:<port>`. The robot's other ports follow it: see [Several robots at once](#several-robots-at-once) |
 | `ready_timeout_s` | A positive number | `240` | How long a start waits for NAOqi to be ready before failing |
 
 ## `robot`: which robot
@@ -150,7 +151,7 @@ Turning one off spares its container on a machine that does not use it.
 | Field | Values | Default | |
 |---|---|---|---|
 | `enabled` | `true`, `false` | `false` | Serves the page on `127.0.0.1` |
-| `port` | 1 to 65535 | `9564` | Its port |
+| `port` | 1 to 65535, or `null` | `null`: 5 above `naoqi.port`, so `9564` | Its port |
 | `open` | `true`, `false` | `false` | Opens it in your browser once the robot is ready |
 
 ## `tablet`: a Pepper's tablet
@@ -158,12 +159,32 @@ Turning one off spares its container on a machine that does not use it.
 | Field | Values | Default | |
 |---|---|---|---|
 | `enabled` | `true`, `false` | `true` on a Pepper, `false` on a NAO | The robot's tablet: refused on a NAO, which has none. `false` on a Pepper is its tablet unplugged |
-| `port` | 1 to 65535 | `9565` | The viewer's port, on `127.0.0.1` |
+| `port` | 1 to 65535, or `null` | `null`: 6 above `naoqi.port`, so `9565` | The viewer's port, on `127.0.0.1` |
 | `open` | `true`, `false` | `false` | Opens the viewer in your browser once the robot is ready |
 | `share` | `true`, `false` | `false` | Also puts the viewer on your network, for another computer or a touch tablet, with a password-like token in its address |
 | `window` | `true`, `false` | `true` | Shows the tablet's screen on the robot in the sim window. `false` leaves the robot's tablet blank there, which saves the tablet some work; the tablet itself and its viewer are unchanged |
 
 The tablet runs whether or not anyone watches it: applications show their pages on it and wait on them as on a Pepper. Its viewer, the tablet's screen in your browser, is at `http://127.0.0.1:9565/`, and any number of browsers can show it at once. Each one shows the same screen, and any of them can touch it. The controls page links to it. With `share`, `naoqi-sim run` also prints the viewer's address on your network, `http://<your address>:9565/?token=…`: open it on the other device. The token changes each run, and without it the viewer refuses everything. Only share it on a network you trust. A Pepper's web server is on `127.0.0.1:9566` with or without the tablet: an installed package's page is at `http://127.0.0.1:9566/apps/<package>/`.
+
+## Several robots at once
+
+Each robot takes a block of ports on `127.0.0.1`, all following `naoqi.port`. Two robots run together when their `naoqi.port` differ by at least 10:
+
+| Port | Default robot | A robot on `"port": 9659` |
+|---|---|---|
+| NAOqi | 9559 | 9659 |
+| The robot's loudspeakers | 9562 | 9662 |
+| The robot's microphones | 9563 | 9663 |
+| The controls page | 9564 | 9664 |
+| A Pepper's tablet viewer | 9565 | 9665 |
+| A Pepper's web server | 9566 | 9666 |
+| The tablet's DevTools | 9567 | 9667 |
+
+- `controls.port` and `tablet.port` left `null` follow `naoqi.port`; set, they keep their value. Keep them `null` in a file you copy for a second robot, so that changing `naoqi.port` is enough.
+- Each robot has its own containers, its own speech and recognition engines and its own installed packages. The voices and models downloaded for other languages are shared.
+- Only one robot at a time has a Pepper's tablet. Run a second Pepper with `"tablet": { "enabled": false }` (`--no-tablet`).
+- On NAOqi 2.1, Choregraphe's Play uses a port of its own, 15000, which only the robot on 9559 has. Every other qi call works on the other robots.
+- On the command line it is `--port`: `naoqi-sim run --naoqi 2.8 --port 9659`.
 
 ## On NAOqi 2.5
 
