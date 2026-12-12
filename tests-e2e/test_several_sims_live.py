@@ -9,7 +9,7 @@ import time
 
 import pytest
 from conftest import Nao
-from support import _run, connect, known_issue, wait_until
+from support import _run, connect, wait_until
 
 from naoqi_sim import MemorySink, NaoqiSim, list_sims
 from naoqi_sim.config import (
@@ -67,11 +67,6 @@ def second(nao: Nao):
         nao.runner.run(sim.stop())
 
 
-# 2.5's modules that register from a qi session of their own, on a port of their own, on every
-# sim (several-sims.md, "Any Docker, not one", known issue)
-OWN_SESSION_25 = {"ALSystem", "_UserIdentification", "_ALBrightnessStatistics"}
-
-
 def not_on_the_port(sim: NaoqiSim) -> tuple[list[str], list[str]]:
     """The NAOqi services (its process, 2.8's gateway relaying them) that do not advertise the
     sim's port on 127.0.0.1, and every service that advertises 9559, the default sim's."""
@@ -94,29 +89,13 @@ def test_a_second_sim_answers_on_its_own_port_only(nao, second):
     """What a client that reaches published ports only (Docker Desktop) can reach."""
     sim, _ = second
     assert sim.url == f"tcp://127.0.0.1:{sim.config.naoqi.port}"
-    missing, on_9559 = not_on_the_port(sim)
-    if nao.version.name == "2.5":
-        missing = [name for name in missing if name not in OWN_SESSION_25]
-    assert missing == [] and on_9559 == []
-    # a call through the sim's port alone: a service of NAOqi's own process, not one of 2.5's
-    # own-session modules, which the strict expected failure below holds
+    assert not_on_the_port(sim) == ([], [])
+    # a call through the sim's port alone, ALSystem's answer the second sim's NAOqi version
     session = connect(sim.url)
     try:
-        expected = {"2.1": "2.1.4", "2.5": "2.5.8", "2.8": "2.8"}[nao.version.name]
-        assert session.service("ALMemory").version() == expected
+        assert session.service("ALSystem").systemVersion() == nao.version.naoqi_version
     finally:
         session.close()
-
-
-def test_every_service_of_a_second_sim_is_on_its_port(request, nao, second):
-    known_issue(
-        request,
-        nao,
-        "several-sims.md, known issue: modules on a qi session of their own",
-        versions=("2.5",),
-    )
-    sim, _ = second
-    assert not_on_the_port(sim)[0] == []
 
 
 def test_two_sims_are_two_robots(nao, second):

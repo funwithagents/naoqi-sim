@@ -2,9 +2,8 @@
 """The perception stubs for NAOqi 2.1 and 2.5: one ALModule per stub of naoqi_sim_perception_stubs_core's
 table, on NAOqi's broker, in place of the modules the people-perception library took with it. On 2.5,
 also _UserIdentification, the face-recognition user database life's usersession waits for, as on
-2.8: a qi service, since its `match` answers a typed struct an ALModule cannot declare. Only NAOqi's
-own modules call it, inside the container, so its session's own endpoint is enough."""
-import os
+2.8: a qi service, since its `match` answers a typed struct an ALModule cannot declare, registered on
+NAOqi's own session so that it advertises NAOqi's port."""
 import sys
 
 from naoqi import ALModule, ALProxy
@@ -66,9 +65,7 @@ if VERSION != "2.1":
             return core.call(self, self.HANDLERS, method, args, LOG)
 
     core.install(UserIdentification, core.IDENT_METHODS, varargs=True)
-    _session = qi.Session()
-    # NAOqi's port, the sim's (specs/runtime/several-sims.md): 9559 on the default sim
-    _session.connect("tcp://127.0.0.1:%s" % os.environ.get("NAOQI_SIM_INTERNAL_PORT", "9559"))
+    _session = core.naoqi_session()  # NAOqi's own, so the module is on NAOqi's port
     _session.registerService(core.IDENT_NAME, UserIdentification())
 core.write_stubs_key(ALProxy("ALMemory").insertData, VERSION)
 LOG(method="registered", names=__all__)
