@@ -14,6 +14,7 @@ import socket
 import socketserver
 import struct
 import threading
+from collections.abc import Sequence
 from typing import Protocol
 
 log = logging.getLogger(__name__)
@@ -110,7 +111,9 @@ class Handler(Protocol):
 class HostLink:
     """The host side: listens on `port`, hands each service's connection to its handler."""
 
-    def __init__(self, port: int, host: str = "0.0.0.0"):
+    def __init__(self, port: int, hosts: Sequence[str] = ("127.0.0.1",)):
+        """Listen on `port` at each of `hosts` (the same port on all; 0, a free one, with one
+        host only)."""
         self._handlers: dict[str, Handler] = {}
         self._current: dict[str, Connection] = {}
         # Messages of a service nobody serves yet, the newest of each type in arrival order,
@@ -129,12 +132,23 @@ class HostLink:
             allow_reuse_address = True
             daemon_threads = True
 
-        self._server = _Server((host, port), _Request)
-        self.port = self._server.server_address[1]
-        self._thread = threading.Thread(
-            target=self._server.serve_forever, name="naoqi-sim-host-link", daemon=True
-        )
-        self._thread.start()
+        self._servers: list[socketserver.ThreadingTCPServer] = []
+        try:
+            for host in hosts:
+                self._servers.append(_Server((host, port), _Request))
+        except OSError:
+            for server in self._servers:
+                server.server_close()
+            raise
+        self.port = self._servers[0].server_address[1]
+        self._threads = [
+            threading.Thread(
+                target=server.serve_forever, name="naoqi-sim-host-link", daemon=True
+            )
+            for server in self._servers
+        ]
+        for thread in self._threads:
+            thread.start()
 
     def register(self, service: str, handler: Handler) -> None:
         """Serve `service`'s connections with `handler`: one already open is handed over now,
@@ -159,9 +173,11 @@ class HostLink:
             handler = self._handlers.get(service)
             if handler is not None:
                 handler.disconnected(conn)
-        self._server.shutdown()
-        self._server.server_close()
-        self._thread.join(timeout=5)
+        for server in self._servers:
+            server.shutdown()
+            server.server_close()
+        for thread in self._threads:
+            thread.join(timeout=5)
 
     def _serve(self, sock: socket.socket, rfile: Readable) -> None:
         try:

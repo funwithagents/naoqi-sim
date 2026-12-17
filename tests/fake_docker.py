@@ -8,7 +8,8 @@ unhealthy, exited) with the log it prints as it boots (`boot_log`: one more line
 containers turn out (`tts_health`, `perception_health`, `asr_health`, `tablet_health`: healthy, unhealthy, exited), and whether Docker is up or a build fails.
 Containers are named as compose.yaml names them, `<project>-<service>`, the project from `-p`
 (`naoqi-sim` without it); `down` removes its project's, `compose ls` lists the projects that have
-some, and `network ls` names the project whose tablet network exists (`tablet_link`).
+some, `network ls` names the project whose tablet network exists (`tablet_link`), and
+`network inspect bridge` gives the default bridge's gateway (`bridge_gateway`, none unless set).
 Every invocation is logged, and `up` records the `NAOQI_SIM_LANGUAGES` and
 `NAOQI_SIM_PERCEPTION_URL` and `NAOQI_SIM_ASR_URL` it was given, and the sim's ports. A NAOqi build
 reads its `image-data` context as compose does, from `$NAOQI_SIM_IMAGE_DATA/<version>`: it records the
@@ -53,6 +54,9 @@ FAKE_DOCKER = textwrap.dedent(
         if image is None:
             done(1)
         print(json.dumps([{"Id": image["Id"], "Config": {"Labels": image["Labels"]}}]))
+        done()
+    if args[:3] == ["network", "inspect", "bridge"]:
+        print(state.get("bridge_gateway", ""))
         done()
     if args[:2] == ["network", "ls"]:
         if state.get("tablet_link"):
@@ -205,6 +209,9 @@ class FakeDocker:
 
 @pytest.fixture
 def docker(tmp_path, monkeypatch) -> FakeDocker:
+    monkeypatch.delenv(
+        "NAOQI_SIM_HOST_LISTEN", raising=False
+    )  # the developer's own, if any
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     if sys.platform == "win32":

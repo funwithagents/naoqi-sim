@@ -412,25 +412,41 @@ class NaoqiSim:
         if isinstance(self._sink, DevicePlayer):
             self._sink.muted = False  # each run starts unmuted
         self._audio_output = AudioOutput(self._sink)
-        server = Server(("0.0.0.0", self._ports.audio_output), self._audio_output)
-        thread = threading.Thread(
-            target=server.serve_forever, name="naoqi-sim-audio-output", daemon=True
-        )
-        thread.start()
+        # 127.0.0.1 and where this machine's Docker has the containers reach it, never every
+        # interface (specs/host/devices.md, "Where the host listens")
+        hosts = stack.host_addresses()
+        if hosts != [stack.LOOPBACK]:
+            log.info(
+                "%s: the containers reach this machine at %s: listening there too",
+                self._label,
+                ", ".join(h for h in hosts if h != stack.LOOPBACK),
+            )
+        servers: list[Server] = []
+        threads: list[threading.Thread] = []
 
         def stop_audio_output() -> None:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+            for thread in threads:
+                thread.join(timeout=5)
             if isinstance(self._sink, WavSink):
                 self._sink.close()
 
         self._undo.append(("audio output", stop_audio_output))
+        for host in hosts:
+            server = Server((host, self._ports.audio_output), self._audio_output)
+            thread = threading.Thread(
+                target=server.serve_forever, name="naoqi-sim-audio-output", daemon=True
+            )
+            thread.start()
+            servers.append(server)
+            threads.append(thread)
         if self._config.audio_input.source != "none":
             # Open before the containers boot, so ALAudioDevice finds it; closed after them.
             port = self._ports.host_link
             log.info("%s: opening the host link on port %d", self._label, port)
-            self._link = HostLink(port)
+            self._link = HostLink(port, hosts)
             self._undo.append(("host link", self._close_link))
 
     def _close_link(self) -> None:

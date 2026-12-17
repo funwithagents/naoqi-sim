@@ -117,7 +117,7 @@ ALL = (48000, "all", False)
 @pytest.fixture
 def link():
     host = Host()
-    link = HostLink(0, host="127.0.0.1")
+    link = HostLink(0)
     link.register(core.SERVICE, host)
     yield link, host
     link.close()
@@ -374,7 +374,7 @@ def test_a_few_early_failures_do_not_drop_a_subscriber(device):
 
 def test_the_need_is_sent_again_after_the_host_comes_back(monkeypatch):
     monkeypatch.setattr(core, "RETRY_S", 0.05)
-    first = HostLink(0, host="127.0.0.1")
+    first = HostLink(0)
     port = first.port
     first.close()  # nobody listening: subscriptions still work, nothing is delivered
     relay = Relay()
@@ -390,7 +390,7 @@ def test_the_need_is_sent_again_after_the_host_comes_back(monkeypatch):
         assert dev.subscribers() == {"Front": FRONT}
 
         host = Host()
-        second = HostLink(port, host="127.0.0.1")
+        second = HostLink(port)
         second.register(core.SERVICE, host)
         try:
             assert host.wait_need(lambda n: n["formats"], timeout=3)["formats"] == [
