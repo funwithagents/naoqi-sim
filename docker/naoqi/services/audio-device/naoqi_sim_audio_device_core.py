@@ -388,7 +388,10 @@ class Link(object):
             try:
                 while not self._stopped.is_set():
                     header, payload = read_message(rfile)
-                    self._on_message(header, payload)
+                    try:
+                        self._on_message(header, payload)
+                    except Exception as e:  # noqa: BLE001 (a bad message never ends the link)
+                        self._log("host link: a %r message failed: %r" % (header.get("type"), e))
             except (EOFError, ValueError, OSError, socket.error, struct.error) as e:
                 if not self._stopped.is_set():
                     self._log("host link lost (%s): reconnecting" % (e or "closed"))

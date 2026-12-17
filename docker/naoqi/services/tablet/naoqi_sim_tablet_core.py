@@ -216,7 +216,10 @@ class Link(object):
             except (socket.error, OSError):
                 self._drop(conn)
                 continue
-            self.on_change(True)
+            try:
+                self.on_change(True)
+            except Exception as e:  # noqa: BLE001 (the accept thread outlives a failed report)
+                self.log("the tablet's plugging failed to report: %r" % (e,))
             t = threading.Thread(target=self._read, args=(conn,), name="tablet-link-read")
             t.daemon = True
             t.start()

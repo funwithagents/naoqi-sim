@@ -74,7 +74,7 @@ class AudioSink(Protocol):
 ```
 
 - **Call discipline:** for each run of the mix, `begin` once, `feed` any number of times, `end` exactly once, also when the output fails. All calls come from the mixer's thread, so they never overlap.
-- **Streams as received.** A sink that also has `stream_begin(stream, rate, channels)`, `stream_feed(stream, chunk)` and `stream_end(stream, interrupted)` receives each stream's own PCM before conversion, from the same thread. The `MemorySink` does, so tests can assert on one stream while others play.
+- **Streams as received.** A sink that also has `stream_begin(stream, rate, channels)`, `stream_feed(stream, chunk)` and `stream_end(stream, interrupted)` receives each stream's own PCM before conversion, from the same thread. The `MemorySink` does, so tests can assert on one stream while others play. A sink whose stream method raises is logged once per stream and method (then at DEBUG); the mix plays on and the plays return.
 - **Shipped sinks:**
 
   | Sink | Does | Chosen by |

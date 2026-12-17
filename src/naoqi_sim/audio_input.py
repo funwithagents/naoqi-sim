@@ -287,13 +287,11 @@ class FakeAudioSource:
         for take in takes:
             if take.ended_at <= start or take.started_at >= end:
                 continue
+            samples = take.samples  # once: a cut (`hear(b"")`) shortens it meanwhile
             first = round((start - take.started_at) * BASE_RATE)
-            lo, hi = (
-                max(first, 0),
-                min(first + frames, round(take.duration_s * BASE_RATE)),
-            )
+            lo, hi = max(first, 0), min(first + frames, len(samples))
             if hi > lo:
-                out[lo - first : hi - first] += take.samples[lo:hi]
+                out[lo - first : hi - first] += samples[lo:hi]
         return out
 
 
@@ -573,6 +571,26 @@ class AudioInput:
                 producer.join(timeout=JOIN_TIMEOUT_S)
 
     def _produce(self, halt: threading.Event) -> None:
+        """The producer's thread, which only `halt` ends: a block that fails (a source's read)
+        is logged, the first time with its traceback, and production starts over a block later,
+        so the robot never goes deaf while the device says it runs."""
+        failures = 0
+        while not halt.is_set():
+            try:
+                self._produce_blocks(halt)
+                return
+            except Exception:
+                failures += 1
+                log.log(
+                    logging.WARNING if failures == 1 else logging.DEBUG,
+                    "audio input: producing failed (%d time%s): starting over",
+                    failures,
+                    "" if failures == 1 else "s",
+                    exc_info=failures == 1,
+                )
+                halt.wait(BLOCK_S)
+
+    def _produce_blocks(self, halt: threading.Event) -> None:
         streams: dict[Format, _Stream] = {}
         decimator: Decimator | None = None
         energy = np.zeros((0, 4))

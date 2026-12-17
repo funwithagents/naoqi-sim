@@ -227,7 +227,7 @@ Each part of a Pepper's tablet is either the robot's own (taken from the robot i
   - So the routing fallback the first design had (the tablet mapping `198.18.0.1` to the head) is not built: it would answer a collision that is not met, at the price of a second way the tablet reaches its pages.
 - **The tablet connects to the head**, as a Pepper's tablet does.
   - It connects to the hidden `_NaoqiSimTablet` service, on a port of the 2.5 container on that network, with the host link's framing ([devices.md](../host/devices.md), "The host link"). It retries every second until the head answers.
-  - On each connection the head sends the tablet's whole state, and the newest connection wins.
+  - On each connection the head sends the tablet's whole state, and the newest connection wins. A failure to report the plugging (`ALMemory` busy) is logged; the head goes on accepting and serving the tablet.
   - The tablet's app says when it has just started (`booted`), at its first connection after its start or after being plugged back ("Unplugging the tablet").
   - The link is not qi: the tablet needs no libqi (whose Linux wheels are x86_64 only), so its container runs on the machine's own architecture.
 

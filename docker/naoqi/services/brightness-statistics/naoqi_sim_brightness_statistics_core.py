@@ -51,8 +51,10 @@ class BrightnessStatistics(object):
         self.lock = threading.Lock()
         self.running = False
         self.thread = None
+        self.halt = None  # the running thread's own stop: a start during a stop never doubles it
         self.subscription = None
         self.camera_ok = True
+        self.sample_ok = True
         self.samples = 0
 
     @property
@@ -67,7 +69,9 @@ class BrightnessStatistics(object):
             if self.running:
                 return
             self.running = True
-            self.thread = threading.Thread(target=self._run, name="naoqi-sim brightness statistics")
+            self.halt = threading.Event()
+            self.thread = threading.Thread(
+                target=self._run, args=(self.halt,), name="naoqi-sim brightness statistics")
             self.thread.daemon = True
             self.thread.start()
         self.log(method="_start")
@@ -78,16 +82,27 @@ class BrightnessStatistics(object):
             if not self.running:
                 return
             self.running = False
+            self.halt.set()
             thread, self.thread = self.thread, None
         if thread is not None:
             thread.join(5.0)
         self._unsubscribe()
         self.log(method="_stop", samples=self.samples)
 
-    def _run(self):
-        while self.running:
+    def _run(self, halt):
+        """Samples until its own `halt`: a sample that fails is logged once and the loop goes on,
+        so Life's stop gesture never loses its brightness."""
+        while not halt.is_set():
             started = time.time()
-            self.sample()
+            try:
+                self.sample()
+                if not self.sample_ok:
+                    self.sample_ok = True
+                    self.log(method="sample-recovered")
+            except Exception as e:  # noqa: BLE001 (the thread outlives any one sample)
+                if self.sample_ok:
+                    self.sample_ok = False
+                    self.log(method="sample-failed", error=repr(e))
             self.sleep(max(0.0, PERIOD_S - (time.time() - started)))
 
     def sample(self):

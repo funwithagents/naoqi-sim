@@ -370,17 +370,29 @@ def test_the_thread_paces_detections_at_the_period_and_stops_cleanly():
             return 100
 
         def on_detection(self, d):
-            got.append(time.monotonic())
-            if len(got) >= 4:
+            got.append(d)
+            if len(got) >= 5:
                 done.set()
 
+    # The camera's reads, not the consumer's callbacks, are what the period spaces: a callback
+    # comes after the engine call, whose length varies on a loaded machine.
+    reads: list[float] = []
+    read = rig.video.getImageRemote
+
+    def timed_read(handle):
+        reads.append(time.monotonic())
+        return read(handle)
+
+    rig.video.getImageRemote = timed_read
     rig.detector.add_consumer(Consumer())
     rig.detector.start()
     try:
-        assert done.wait(5.0), "four detections within 5 s"
+        assert done.wait(5.0), "five detections within 5 s"
     finally:
         rig.detector.stop()
-    gaps = [b - a for a, b in pairwise(got)]
+    gaps = [
+        b - a for a, b in pairwise(reads[1:])
+    ]  # the first read follows the subscribe
     assert min(gaps) >= 0.09, gaps  # never faster than the 100 ms floor
     assert rig.video.active == set()  # unsubscribed at stop
     assert (
@@ -414,3 +426,84 @@ def test_a_consumer_that_wants_no_detection_still_gets_its_tick():
         rig.detector.stop()
     assert len(ticks) >= 3, ticks  # every IDLE_TICK_S (0.5 s)
     assert rig.video.subscriptions == []  # and the camera never subscribed
+
+
+class FlakyMotion(FakeMotion):
+    """ALMotion failing its next `failures` calls, as one does while NAOqi is busy."""
+
+    def __init__(self, failures: int):
+        self.failures = failures
+
+    def getPosition(self, name, frame, sensors):
+        if self.failures > 0:
+            self.failures -= 1
+            raise RuntimeError("ALMotion busy")
+        return super().getPosition(name, frame, sensors)
+
+
+class Wanting:
+    """A consumer at 100 ms, counting its detections."""
+
+    service = "test"
+
+    def __init__(self):
+        self.got = threading.Event()
+        self.count = 0
+
+    def wants(self):
+        return 100
+
+    def on_detection(self, d):
+        self.count += 1
+        if self.count >= 2:
+            self.got.set()
+
+
+@pytest.mark.parametrize("fault", ["motion", "reply"])
+def test_a_failed_turn_is_logged_once_and_the_detector_carries_on(fault):
+    """specs/services/face-detection.md, "Detection": an ALMotion error or an engine reply
+    without its box ends no detector; the camera is subscribed afresh after it."""
+    engine = FakeEngine([a_face()])
+    rig = Rig(engine=engine)
+    if fault == "motion":
+        rig.detector._motion = FlakyMotion(3)  # the proxy, as made at first use
+    else:
+        engine.faces = [{"score": 0.9}]  # no box
+    consumer = Wanting()
+    rig.detector.add_consumer(consumer)
+    rig.detector.start()
+    try:
+        wait = time.monotonic() + 3
+        while not rig.logged("detector-failed"):
+            assert time.monotonic() < wait, rig.log
+            time.sleep(0.01)
+        if fault == "reply":
+            engine.faces = [a_face()]
+        assert consumer.got.wait(5.0), rig.log
+    finally:
+        rig.detector.stop()
+    assert len(rig.logged("detector-failed")) == 1  # once, not once a turn
+    assert rig.logged("detector-recovered")
+    assert (
+        len(rig.video.subscriptions) >= 2
+    )  # let go after the failure, subscribed again
+    assert rig.video.active == set()
+
+
+def test_a_camera_whose_angles_fail_is_not_left_subscribed():
+    """A failure while the camera's angle map is made leaves no subscription without a map,
+    which made every later turn fail."""
+    rig = Rig(engine=FakeEngine([a_face()]))
+    calls = {"n": 0}
+    angles = rig.video.getAngularPositionFromImagePosition
+
+    def failing_once(camera, p):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("ALVideoDevice not ready")
+        return angles(camera, p)
+
+    rig.video.getAngularPositionFromImagePosition = failing_once
+    assert rig.detector.capture() is None  # a camera failure, logged
+    assert rig.detector.subscription is None and rig.video.active == set()
+    assert rig.cycle() is not None  # the next turn subscribes and detects

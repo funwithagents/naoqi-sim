@@ -542,3 +542,33 @@ def test_a_tablet_plugged_back_boots_to_the_idle_screen_with_its_settings(tablet
         assert (state["url"], state["volume"]) == ("", 3)
     finally:
         second.close()
+
+
+def test_a_failed_plugging_report_does_not_stop_the_link_accepting():
+    """The accept thread outlives a failed `on_change` (ALMemory busy at plugging): a tablet
+    that connects next is still served."""
+    reports = []
+
+    def on_change(connected):
+        reports.append(connected)
+        if len(reports) == 1:
+            raise RuntimeError("ALMemory busy")
+
+    link = core.Link(
+        lambda: [{"type": "hello"}],
+        lambda h: None,
+        on_change,
+        port=0,
+        host="127.0.0.1",
+        log=lambda msg: None,
+    )
+    try:
+        first = FakeTablet(link.port)
+        wait_until(lambda: reports[:1] == [True])
+        second = FakeTablet(link.port)
+        wait_until(lambda: len(reports) >= 2)
+        wait_until(lambda: any(h["type"] == "hello" for h in second.received))
+        first.close()
+        second.close()
+    finally:
+        link.close()

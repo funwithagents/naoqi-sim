@@ -46,6 +46,7 @@ The module replaces nothing: no built-in holds the name on either version, so it
 - **Geometry** stays NAOqi's: the angles from `ALVideoDevice`'s conversions (above), the camera poses from `ALMotion`, both in-process calls under a millisecond (measured).
 - **`pause(True)`** stops the processing and the events while keeping the subscriptions (`isPaused` true, `isProcessing` false), as on a NAO; a client that runs its own detector silences this one so, the rule of [naoqi-fidelity.md](../container/naoqi-fidelity.md) for the robot.
 - **No engine** (`perception.enabled = false`, or the container down): every frame is a frame without faces; the module keeps its schedule and logs the engine's absence once.
+- **The detector outlives any one turn.** A turn that fails for any other reason (an `ALMotion` call refused while NAOqi is busy, an engine reply without its `box`) is logged once (`detector-failed`, then `detector-recovered`); the camera is let go, so the next turn subscribes afresh, and the loop carries on a tick later. Only the module's unload ends it, so `isProcessing` (here and in [people-perception.md](people-perception.md)) never answers true over a dead detector. The camera's angle map is made before its subscription is kept: a failure there leaves no subscription without its map.
 
 ### Object model, boot, diagnostics
 
