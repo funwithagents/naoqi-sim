@@ -341,6 +341,8 @@ class AudioOutput:
             threading.Condition()
         )  # guards _streams and every _Stream's fields
         self._mixer: threading.Thread | None = None
+        # (sink method, stream) a sink failed to keep: warned once, then at DEBUG
+        self._record_failures: set[tuple[str, str]] = set()
         # When the mix fed so far finishes playing (time.monotonic()); may be read from other
         # threads, a float assignment being atomic.
         self.playing_until = 0.0
@@ -536,8 +538,20 @@ class AudioOutput:
     def _record(self, method: str, *args: Any) -> None:
         """A sink that keeps each stream (`MemorySink`) gets it as received."""
         fn = getattr(self.sink, method, None)
-        if fn is not None:
+        if fn is None:
+            return
+        try:
             fn(*args)
+        except Exception as e:  # noqa: BLE001 (a sink must not stop the mixer)
+            first = (method, args[0]) not in self._record_failures
+            self._record_failures.add((method, args[0]))
+            log.log(
+                logging.WARNING if first else logging.DEBUG,
+                "audio output: the sink failed to keep a stream (%s of %s): %s",
+                method,
+                args[0],
+                e,
+            )
 
     def _tell(self, chunk: bytes, at: float) -> None:
         for listener in list(self.listeners):

@@ -445,3 +445,16 @@ def test_a_listener_that_raises_keeps_receiving(device):
         while len(calls) <= i and time.monotonic() < deadline:
             time.sleep(0.01)
     assert len(calls) == core.FAILURES + 2
+
+
+def test_a_malformed_message_does_not_end_the_link(device):
+    """A message the device cannot read is logged and skipped: the link carries on."""
+    dev, host, relay = device
+    dev.set_preferences("Front", 16000, 3, 0)
+    dev.subscribe("Front")
+    host.wait_need(lambda n: len(n["formats"]) == 1)
+    assert host.conn is not None
+    host.conn.send({"type": "pcm"})  # no format, no channels
+    host.pcm(FRONT, 1, 1, b"\x01\x00")
+    relay.wait("Front", 1)
+    assert dev.link.connected.is_set()

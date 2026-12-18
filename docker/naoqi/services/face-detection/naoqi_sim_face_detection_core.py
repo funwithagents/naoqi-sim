@@ -147,6 +147,7 @@ class Detector(object):
         self.maps = {}
         self.engine_ok = None  # None until the first call, then whether the last one worked
         self.camera_ok = True
+        self.cycle_ok = True  # False after a turn of the loop failed, until one succeeds
         self.detections = 0
 
     @property
@@ -208,37 +209,55 @@ class Detector(object):
                     self.log(method="consumer-failed", consumer=consumer.service, error=repr(e))
 
     def _run(self):
-        next_at = None
-        last_idle = 0.0
+        """The loop, which only `stop()` ends: a turn that fails (an ALMotion call, a malformed
+        engine reply) is logged once, the camera is let go so the next turn subscribes afresh,
+        and the loop carries on a tick later."""
+        state = {"next_at": None, "last_idle": 0.0}
         while self.running:
-            if self.clock() - last_idle >= IDLE_TICK_S:
-                last_idle = self.clock()
-                self.idle()
-            period = self.period_ms()
-            if period is None:
+            try:
+                self._turn(state)
+            except Exception as e:  # noqa: BLE001 (the detector outlives any one frame)
+                if self.cycle_ok:
+                    self.cycle_ok = False
+                    self.log(method="detector-failed", error=repr(e))
+                state["next_at"] = None
                 self._unsubscribe()
                 self.wake.wait(IDLE_TICK_S)
                 self.wake.clear()
-                next_at = None
-                continue
-            now = self.clock()
-            if next_at is None:
-                next_at = now
-            if now < next_at:
-                self.wake.wait(min(next_at - now, IDLE_TICK_S))
-                self.wake.clear()
-                continue
-            # a slot missed is skipped, never caught up
-            next_at = now + period / 1000.0
-            detection = self.capture()
-            if detection is not None:
-                self.detections += 1
-                for consumer in list(self.consumers):
-                    if consumer.wants() is not None:
-                        try:
-                            consumer.on_detection(detection)
-                        except Exception as e:  # noqa: BLE001
-                            self.log(method="consumer-failed", consumer=consumer.service, error=repr(e))
+
+    def _turn(self, state):
+        """One turn of the loop: the idle ticks when due, then a detection when one is due."""
+        if self.clock() - state["last_idle"] >= IDLE_TICK_S:
+            state["last_idle"] = self.clock()
+            self.idle()
+        period = self.period_ms()
+        if period is None:
+            self._unsubscribe()
+            self.wake.wait(IDLE_TICK_S)
+            self.wake.clear()
+            state["next_at"] = None
+            return
+        now = self.clock()
+        if state["next_at"] is None:
+            state["next_at"] = now
+        if now < state["next_at"]:
+            self.wake.wait(min(state["next_at"] - now, IDLE_TICK_S))
+            self.wake.clear()
+            return
+        # a slot missed is skipped, never caught up
+        state["next_at"] = now + period / 1000.0
+        detection = self.capture()
+        if not self.cycle_ok:
+            self.cycle_ok = True
+            self.log(method="detector-recovered")
+        if detection is not None:
+            self.detections += 1
+            for consumer in list(self.consumers):
+                if consumer.wants() is not None:
+                    try:
+                        consumer.on_detection(detection)
+                    except Exception as e:  # noqa: BLE001
+                        self.log(method="consumer-failed", consumer=consumer.service, error=repr(e))
 
     def _subscribe(self):
         camera = self.camera
@@ -246,10 +265,10 @@ class Detector(object):
             return self.subscription[0]
         self._unsubscribe()
         fps = max(1, min(30, int(round(1000.0 / (self.period_ms() or DEFAULT_PERIOD_MS)))))
+        if camera not in self.maps:  # before subscribing: a failed map leaves nothing half-done
+            self.maps[camera] = AngleMap(self.video, camera)
         name = self.video.subscribeCamera(SUBSCRIBER, camera, VGA, RGB, fps)
         self.subscription = (name, camera)
-        if camera not in self.maps:
-            self.maps[camera] = AngleMap(self.video, camera)
         self.log(method="camera-subscribed", camera=camera, fps=fps)
         return name
 

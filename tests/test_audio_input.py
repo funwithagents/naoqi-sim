@@ -601,3 +601,46 @@ def test_a_mute_before_the_input_starts_holds_and_a_stop_forgets_it(fake_soundde
         assert len(streams) == 1 and streams[0].calls == ["start"]
     finally:
         mic.close()
+
+
+class FailingSource(BlockingSource):
+    """A silent source whose next `failures` reads raise, as a device's can."""
+
+    def __init__(self, failures: int):
+        super().__init__()
+        self.failures = failures
+
+    def read(self, start: float, frames: int) -> np.ndarray:
+        if self.failures > 0:
+            self.failures -= 1
+            raise RuntimeError("device hiccup")
+        return super().read(start, frames)
+
+
+def test_a_read_that_fails_never_leaves_the_robot_deaf(device, caplog):
+    """specs/host/audio-input.md: the producer starts over after a failed block, logged once
+    with its traceback, while the device says it runs."""
+    dev, conn, _ = device(FailingSource(3))
+    dev.start()
+    with caplog.at_level("DEBUG", logger="naoqi_sim.audio_input"):
+        dev.message(conn, need(FRONT), b"")
+        deadline = time.monotonic() + 2
+        while len(conn.pcm(FRONT)) < 3:
+            assert time.monotonic() < deadline, "no chunk after the failures"
+            time.sleep(0.01)
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and warnings[0].exc_info is not None
+
+
+def test_a_cut_shortening_the_robots_voice_mid_read_is_read_as_cut():
+    """`hear(b"")` truncates a take while `read` may be slicing it: the read uses the samples
+    it took, never a length from before the cut."""
+    source = FakeAudioSource()
+    t0 = time.monotonic()
+    source.hear(np.full(4800, 1000, "<i2").tobytes(), 48000, 1, t0)  # 100 ms
+    [take] = source._voice
+    take.samples = take.samples[
+        :480
+    ]  # cut 10 ms in, as `hear(b"")` does, its end not yet moved
+    block = source.read(t0, 4800)
+    assert np.count_nonzero(block[:, 0]) == 480

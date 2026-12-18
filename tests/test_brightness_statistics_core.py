@@ -140,3 +140,50 @@ def test_an_unfed_camera_raises_nothing_and_a_failing_one_recovers():
     stats.running = True  # as start() sets it, without the thread
     assert stats.sample() == pytest.approx((17.5, 0.5))
     assert "camera-recovered" in [f["method"] for f in logged]
+
+
+def test_a_sample_that_fails_is_logged_once_and_the_sampling_goes_on():
+    """specs/services/brightness-statistics.md: Life's stop gesture never loses its brightness
+    to one failed raise."""
+    video, raised = FakeVideo(room()), Raised()
+    failures = {"left": 4}
+
+    def flaky_raise(key, value):
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise RuntimeError("ALMemory busy")
+        raised(key, value)
+
+    logged = []
+    stats = core.BrightnessStatistics(
+        lambda: video, flaky_raise, log=lambda **f: logged.append(f)
+    )
+    stats.start()
+    try:
+        wait_until(lambda: len(raised.events) >= 4)
+    finally:
+        stats.stop()
+    methods = [f["method"] for f in logged]
+    assert methods.count("sample-failed") == 1 and "sample-recovered" in methods
+
+
+def test_a_start_during_a_stop_leaves_one_sampling_thread():
+    video, raised = FakeVideo(room()), Raised()
+    stats = core.BrightnessStatistics(lambda: video, raised)
+    name = "naoqi-sim brightness statistics"
+    stats.start()
+    wait_until(lambda: len(raised.events) >= 2)
+    stopping = threading.Thread(target=stats.stop)
+    stopping.start()
+    wait_until(lambda: not stats.running)  # the stop has begun: its join is under way
+    stats.start()
+    stopping.join()
+    try:
+        wait_until(
+            lambda: sum(t.name == name for t in threading.enumerate()) == 1, timeout=2
+        )
+        time.sleep(0.3)
+        assert sum(t.name == name for t in threading.enumerate()) == 1
+    finally:
+        stats.stop()
+    wait_until(lambda: all(t.name != name for t in threading.enumerate()))

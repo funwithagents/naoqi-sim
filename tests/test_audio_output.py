@@ -623,3 +623,26 @@ def test_muting_the_loudspeakers_leaves_the_listeners_hearing_the_robot(
     (stream,) = fake_sounddevice
     assert stream.written and not any(stream.written)  # the device: silence
     assert any(b"\x10\x00" in chunk for chunk in heard)  # the fake room: the robot
+
+
+class FailingStreamSink(MemorySink):
+    """A sink that keeps each stream, failing to keep its audio."""
+
+    def stream_feed(self, stream: str, chunk: bytes) -> None:
+        raise RuntimeError("disk full")
+
+
+def test_a_sink_failing_to_keep_a_stream_does_not_stop_the_mix(caplog):
+    """specs/host/audio-output.md, "Audio sinks": the mix still plays, the play returns."""
+    c = RunningOutput(FailingStreamSink())
+    try:
+        with caplog.at_level("WARNING", logger="naoqi_sim.audio_output"):
+            took = c.play(0.3)
+        assert 0.25 <= took <= 1.5
+        assert isinstance(c.sink, MemorySink)
+        [mix] = c.sink.mixes
+        assert len(mix.pcm) >= int(0.3 * 48000) * 2 * 2 * 0.9
+        # once for the stream, not once a tick
+        assert caplog.text.count("failed to keep a stream") == 1
+    finally:
+        c.shutdown()
