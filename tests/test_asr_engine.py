@@ -152,11 +152,16 @@ def put_model(root: Path, name: str) -> Path:
 
 
 def archive(name: str) -> bytes:
-    """A model's archive as the model site serves it: one folder named after the model."""
+    """A model's archive as the model site serves it: one folder named after the model. The same
+    bytes at every call: its entries carry a fixed time, where `writestr` with a bare name stamps
+    the clock's, and the pin is hashed from another call than the one the site serves."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as z:
-        z.writestr(f"{name}/conf/model.conf", "--min-active=200\n")
-        z.writestr(f"{name}/am/final.mdl", b"weights")
+        for entry, data in (
+            (f"{name}/conf/model.conf", b"--min-active=200\n"),
+            (f"{name}/am/final.mdl", b"weights"),
+        ):
+            z.writestr(zipfile.ZipInfo(entry, date_time=(2020, 1, 1, 0, 0, 0)), data)
     return buffer.getvalue()
 
 
