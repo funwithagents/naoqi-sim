@@ -799,6 +799,30 @@ def test_a_cancelled_start_stops_what_was_started(env):
     assert not listening(config.ports.audio_output)
 
 
+def test_a_start_cancelled_again_and_again_still_waits_for_the_step_in_flight(env):
+    # Ctrl-C pressed repeatedly: each cancels the start again, while `up` is in flight then
+    # while the teardown runs. Neither is left halfway, so no container comes up after `down`.
+    env.set(boot="starting", up_s=0.5)
+    config = sim_config(viewer=HEADLESS)
+
+    async def run():
+        naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+        task = asyncio.create_task(naoqisim.start())
+        while not any(" up " in c for c in compose_calls(env)):
+            await asyncio.sleep(0.02)
+        while not task.done():
+            task.cancel()
+            await asyncio.sleep(0.02)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return naoqisim
+
+    naoqisim = asyncio.run(run())
+    assert not naoqisim.running
+    assert env.read()["containers"] == {}
+    assert not listening(config.ports.audio_output)
+
+
 def test_start_twice_is_an_error(env):
     async def run():
         async with sim.NaoqiSim(

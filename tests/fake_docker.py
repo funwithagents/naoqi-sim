@@ -47,6 +47,7 @@ FAKE_DOCKER = textwrap.dedent(
         sys.exit(code)
     if state.get("down"):
         done(1)
+    time.sleep(state.get("hang_s", 0))  # a Docker that hangs
     if args[0] == "info":
         done()
     if args[:2] == ["image", "inspect"]:

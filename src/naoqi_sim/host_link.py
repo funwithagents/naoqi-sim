@@ -89,8 +89,10 @@ class Connection:
                 return False
 
     def close(self) -> None:
-        with self._lock:
-            self.closed = True
+        """End the connection now, even while a `send` is blocked in `sendall` (a container that
+        stopped reading): the shutdown is what unblocks it, so it must not wait for the lock that
+        send holds."""
+        self.closed = True
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:

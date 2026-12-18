@@ -162,15 +162,24 @@ def resolve(args: Iterable[str]) -> list[str]:
 def run(
     *args: str, timeout: float = 120, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        resolve(args),
-        capture_output=True,
-        encoding="utf-8",  # docker's own output, whatever the locale (Windows' isn't UTF-8)
-        errors="replace",
-        timeout=timeout,
-        check=False,
-        env=env,
-    )
+    """Run a docker command; `DockerUnavailableError` if it has not ended after `timeout`
+    seconds (a Docker that hangs, as one may after the machine slept)."""
+    try:
+        return subprocess.run(
+            resolve(args),
+            capture_output=True,
+            encoding="utf-8",  # docker's own output, whatever the locale (Windows' isn't UTF-8)
+            errors="replace",
+            timeout=timeout,
+            check=False,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        command = " ".join(args[:2])
+        raise DockerUnavailableError(
+            f"`{command}` did not end in {timeout:g} s: Docker does not answer "
+            "(restart Docker Desktop, OrbStack or the Docker daemon)"
+        ) from None
 
 
 def recipes_digest(docker: Path | None = None) -> str:
@@ -251,8 +260,14 @@ def check_images(version: str, image_data: Path = IMAGE_DATA) -> None:
             raise ImagesMissingError(f"{tag} was not verified: {_command(version)}")
 
 
+INFO_TIMEOUT_S = 30.0  # `docker info` answers in a second; a Docker that hangs, never
+
+
 def require_docker() -> None:
-    if shutil.which("docker") is None or run("docker", "info").returncode != 0:
+    if (
+        shutil.which("docker") is None
+        or run("docker", "info", timeout=INFO_TIMEOUT_S).returncode != 0
+    ):
         raise DockerUnavailableError(
             "Docker is not available: install it or start it (Docker Desktop, OrbStack)"
         )

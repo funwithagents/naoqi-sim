@@ -63,6 +63,26 @@ def _sink_for(config: NaoqiSimConfig) -> AudioSink:
     )
 
 
+async def _to_its_end[T](
+    fn: Callable[..., T], *args: Any, on_cancel: Callable[[], None] | None = None
+) -> T:
+    """`fn(*args)` on a thread, awaited to its end however many times the caller is cancelled
+    meanwhile (each Ctrl-C of `naoqi-sim run` cancels the start again): `on_cancel` is called
+    at the first, and the cancel is raised once `fn` has returned."""
+    future = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+    cancelled: asyncio.CancelledError | None = None
+    while not future.done():
+        try:
+            await asyncio.wait([future])
+        except asyncio.CancelledError as e:
+            if cancelled is None and on_cancel is not None:
+                on_cancel()
+            cancelled = cancelled or e
+    if cancelled is not None:
+        raise cancelled
+    return future.result()
+
+
 class NaoqiSim:
     """A simulated NAO: `await start()`, connect any qi client to `url`, `await stop()`."""
 
@@ -293,7 +313,7 @@ class NaoqiSim:
                 if self._config.controls.enabled:
                     await self._step(abort, self._start_controls)
             except BaseException:
-                await asyncio.to_thread(self._teardown, False)
+                await _to_its_end(self._teardown, False)
                 raise
             self._running = True
 
@@ -302,13 +322,7 @@ class NaoqiSim:
         """One step of `start()`, on a thread. A thread can't be interrupted: cancelled, the
         step still runs to its end (after `abort` tells a waiting step to give up), so the
         teardown never races what the step is starting, such as a `compose up` in flight."""
-        future = asyncio.ensure_future(asyncio.to_thread(fn, *args))
-        try:
-            return await asyncio.shield(future)
-        except asyncio.CancelledError:
-            abort.set()
-            await asyncio.wait([future])
-            raise
+        return await _to_its_end(fn, *args, on_cancel=abort.set)
 
     async def stop(self) -> None:
         """Stop the audio and video inputs, the simulated world, the containers, the host link and
@@ -319,7 +333,7 @@ class NaoqiSim:
                 return
             self._running = False
             log.info("%s: stopping", self._label)
-            await asyncio.to_thread(self._teardown, True)
+            await _to_its_end(self._teardown, True)
             log.info("%s: NAOqi stopped", self._label)
 
     async def __aenter__(self) -> Self:

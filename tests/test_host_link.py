@@ -192,6 +192,37 @@ def test_close_ends_every_connection(link):
         socket.create_connection(("127.0.0.1", link.port), timeout=1).recv(1)
 
 
+def test_closing_a_connection_ends_a_send_blocked_on_a_peer_that_stopped_reading():
+    # A paused container: it reads nothing, its buffer fills, `sendall` blocks holding the
+    # connection's lock. Closing must not wait for that lock, or `HostLink.close()` hangs.
+    ours, theirs = socket.socketpair()
+    conn = Connection(ours, "ALAudioDevice")
+    results: list[bool] = []
+    blocked = threading.Event()
+
+    def flood():
+        while True:
+            blocked.set()
+            ok = conn.send({"type": "pcm"}, b"\0" * 1_000_000)
+            if not ok:
+                results.append(ok)
+                return
+
+    sender = threading.Thread(target=flood, daemon=True)
+    sender.start()
+    blocked.wait(2)
+    time.sleep(0.3)  # long enough to fill both buffers
+    closer = threading.Thread(target=conn.close, daemon=True)
+    closer.start()
+    closer.join(2)
+    assert not closer.is_alive()
+    sender.join(2)
+    assert results == [False]
+    assert not conn.send({"type": "pcm"})
+    theirs.close()
+    ours.close()
+
+
 def test_one_link_listens_on_several_addresses():
     """specs/host/devices.md, "Where the host listens": the same link on each address, so a
     service's newer connection replaces its older one whichever address each came to."""

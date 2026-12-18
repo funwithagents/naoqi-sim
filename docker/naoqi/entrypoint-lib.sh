@@ -402,11 +402,25 @@ robot_state() {
   log "robot: $posture, stiffness $stiffness, life $life"
 }
 
-# mark_ready: the whole sequence succeeded. Then wait on NAOqi (signals are forwarded to it).
+# mark_ready: the whole sequence succeeded. Then wait on NAOqi (signals are forwarded to it) until
+# it has ended, and exit with its status.
 mark_ready() {
   call NaoqiSim.setReady >/dev/null 2>&1 || fail "NaoqiSim.setReady failed: the status module is not loaded"
   log "naoqi-sim ready"
-  wait "$NAOQI_PID"
+  local status
+  # A trapped signal ends `wait` at once, while NAOqi is only starting its shutdown: wait again
+  # until it has ended. This script is PID 1: its exit would kill NAOqi mid-shutdown, with 2.8's
+  # PackageManager writing its database on the packages volume.
+  while :; do
+    wait "$NAOQI_PID"
+    status=$?
+    kill -0 "$NAOQI_PID" 2>/dev/null || break
+  done
   crash_trace
-  [ -n "$HELPER_PIDS" ] && kill -TERM $HELPER_PIDS 2>/dev/null  # what runs beside NAOqi stops with it
+  if [ -n "$HELPER_PIDS" ]; then  # what runs beside NAOqi stops with it
+    kill -TERM $HELPER_PIDS 2>/dev/null
+    wait $HELPER_PIDS 2>/dev/null
+  fi
+  log "NAOqi ended (status $status)"
+  exit "$status"
 }

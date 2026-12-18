@@ -89,15 +89,22 @@ class TouchInput:
         return resolve(names, self.sensors)
 
     def stop(self) -> None:
-        """Release every sensor, then close the session. Idempotent."""
+        """Release every sensor, then close the session, as best it can (NAOqi may be gone).
+        Idempotent."""
         with self._lock:
             if self._session is None:
                 return
             for sensor in [s for s in self.sensors if self._holders.get(s)]:
-                self._write(sensor, 0.0)
+                try:
+                    self._write(sensor, 0.0)
+                except Exception as e:  # noqa: BLE001 (best effort: NAOqi may be gone)
+                    log.debug("touch input: %s not released at stop: %s", sensor, e)
             self._holders.clear()
             session, self._session, self._memory = self._session, None, None
-        session.close()
+        try:
+            session.close()
+        except Exception as e:  # noqa: BLE001 (best effort, as the release)
+            log.debug("touch input: the session did not close: %s", e)
 
     def press(self, holder: str, sensors: Iterable[str]) -> None:
         """`holder` presses the sensors; those nobody held yet are written 1.0, one after the
@@ -125,9 +132,9 @@ class TouchInput:
                 holders = self._holders.get(sensor)
                 if holders is None or holder not in holders:
                     continue
+                if holders == {holder}:
+                    self._write(sensor, 0.0)  # first: a failed write leaves it held
                 holders.discard(holder)
-                if not holders:
-                    self._write(sensor, 0.0)
 
     def pressed(self) -> list[str]:
         """The sensors pressed now, whoever holds them, in the robot's sensors' order."""

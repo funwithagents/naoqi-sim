@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -889,6 +890,13 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     from aiohttp import WSMsgType, web
     from playwright.async_api import async_playwright
 
+    # The script is the container's PID 1, to which the kernel applies no default signal action:
+    # without handlers `docker stop` would wait its grace period, then kill it before the
+    # `finally` below ends the link and Chromium.
+    stopping = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(signum, stopping.set)
     tablet = Tablet()
     if (
         tablet.sound is not None and not start_pulse()
@@ -1161,7 +1169,8 @@ async def main() -> None:  # pragma: no cover - the container's, tested in the l
     if tablet.sound is not None:
         asyncio.ensure_future(pump_sound(tablet.sound))
     try:
-        await asyncio.Event().wait()
+        await stopping.wait()
+        log.info("stopping")
     finally:
         link.cancel()
         chromium.terminate()
