@@ -47,7 +47,11 @@ COMPOSE = DOCKER / "compose.yaml"
 # A Pepper's head on its tablet's link, added to COMPOSE only for a Pepper with its tablet
 COMPOSE_TABLET = DOCKER / "compose.tablet.yaml"
 IMAGE_DATA = files.IMAGE_DATA
-RECORD = "images.json"  # in the image data folder, gitignored with it
+RECORD = "images.json"  # in RECORDS, gitignored with the image data
+# Where the record of verified images is: the default image data folder, whatever folder a build's
+# downloads went to (`--image-data`), so `run` finds it. The record is about this machine's Docker
+# images, not about the downloads.
+RECORDS = IMAGE_DATA
 LABEL = "io.naoqi-sim.version"
 RECIPES_LABEL = "io.naoqi-sim.recipes"
 TTS_IMAGE = "naoqi-sim/tts:dev"
@@ -219,29 +223,30 @@ def _inspect(tag: str) -> _Found | None:
     return _Found(info["Id"], labels.get(LABEL), labels.get(RECIPES_LABEL))
 
 
-def _verified(image_data: Path) -> dict[str, str]:
+def _verified(records: Path) -> dict[str, str]:
     """Image tag to the ID that last passed verification."""
-    path = image_data / RECORD
+    path = records / RECORD
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))["verified"]
 
 
-def _record(image_data: Path, verified: dict[str, str]) -> None:
-    image_data.mkdir(parents=True, exist_ok=True)
-    (image_data / RECORD).write_text(
+def _record(records: Path, verified: dict[str, str]) -> None:
+    records.mkdir(parents=True, exist_ok=True)
+    (records / RECORD).write_text(
         json.dumps({"verified": verified}, indent=2) + "\n", encoding="utf-8"
     )
 
 
-def check_images(version: str, image_data: Path = IMAGE_DATA) -> None:
+def check_images(version: str, records: Path | None = None) -> None:
     """Raise unless the version's NAOqi image and the engines' images (tts, perception, asr) are
     built by this naoqi-sim version, from the recipes as they are now, and verified (an engine's
-    image whether or not a config runs it). Needs Docker; downloads and builds nothing."""
+    image whether or not a config runs it). Needs Docker; downloads and builds nothing. The
+    record is read from `records` (default `RECORDS`)."""
     images = IMAGES[version]
     want = naoqi_sim_version()
     recipes = recipes_digest()
-    verified = _verified(image_data)
+    verified = _verified(RECORDS if records is None else records)
     for tag in images.tags:
         found = _inspect(tag)
         if found is None:
@@ -325,9 +330,11 @@ def wait_healthy(
     abort: threading.Event | None = None,
     project: str = PROJECT,
 ) -> None:
-    """Until the version's NAOqi container is healthy; `BootError` if it exits, turns
-    unhealthy or takes longer than `timeout` (default `READY_TIMEOUT`), with the end of its log,
-    or as soon as `abort` is set. Relays the container's log as it grows."""
+    """Until the version's NAOqi container is healthy; `BootError` if it exits or takes longer
+    than `timeout` (default `READY_TIMEOUT`), with the end of its log, or as soon as `abort` is
+    set. Relays the container's log as it grows. `unhealthy` is not a failure here: Docker says
+    it of a boot slower than the image's start period, while its entrypoint, which exits when
+    the boot fails, is still going (status-service.md, "Healthcheck")."""
     timeout = READY_TIMEOUT if timeout is None else timeout
     log.info(
         "%s: containers up, waiting for NAOqi to start (up to %.0f s)",
@@ -343,7 +350,7 @@ def wait_healthy(
             boot_log.relay()
             log.info("%s: NAOqi started", label(images.version))
             return
-        if state[0] != "running" or state[1:] == ["unhealthy"]:
+        if state[0] != "running":
             raise BootError(
                 f"NAOqi {images.version} did not boot ({' '.join(state)}):\n"
                 + container_logs(naoqi)
@@ -556,13 +563,13 @@ def _fetch_build_verify(images: Images, image_data: Path) -> None:
     }
     _build(images, env)
     _verify(images, env)
-    verified = _verified(image_data)
+    verified = _verified(RECORDS)
     for tag in images.tags:
         found = _inspect(tag)
         if found is None:  # removed while verifying
             raise ImagesMissingError(f"{tag} disappeared: {_command(images.version)}")
         verified[tag] = found.id
-    _record(image_data, verified)
+    _record(RECORDS, verified)
     log.info("%s: images built and verified", label(images.version))
 
 
@@ -570,7 +577,8 @@ async def fetch_and_build_images(
     versions: Iterable[str], *, image_data: Path = IMAGE_DATA
 ) -> None:
     """Fetch, build and verify the images of each version named, in order. No default: a
-    version costs gigabytes of downloads and images, so the caller names those it wants."""
+    version costs gigabytes of downloads and images, so the caller names those it wants. The
+    downloads go to `image_data`; the record of the verified images to `RECORDS` whatever it is."""
     names = list(versions)
     if not names:
         raise ValueError(

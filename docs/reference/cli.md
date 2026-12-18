@@ -23,7 +23,7 @@ Fetches what each NAOqi version's image is built from (Aldebaran's desktop NAOqi
 - **`--naoqi` is required**, with one version or several (`--naoqi 2.1 2.5 2.8`). Nothing of a version you do not name is downloaded, built or stored: about 7 GB for 2.1, 7 GB for 2.5 and 11 GB for 2.8, of which 1.5 GB (the engines) is shared.
 - It keeps what is already downloaded and rebuilds only what changed.
 - Run it again after upgrading naoqi-sim: `run` refuses images built by another version and says so.
-- `--image-data DIR` keeps the downloads in `DIR` instead of the default folder ([troubleshooting.md](troubleshooting.md#files-on-disk)).
+- `--image-data DIR` keeps the downloads in `DIR` instead of the default folder ([troubleshooting.md](troubleshooting.md#files-on-disk)). The list of verified images stays in the default folder, where `run` reads it, so `run` needs no option.
 
 ## `fetch-meshes`
 
