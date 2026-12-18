@@ -16,7 +16,7 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
-from ports import free_block, free_port
+from ports import free_block, free_port, other_address
 from test_audio_input import fake_sounddevice  # noqa: F401 (a fixture)
 
 from naoqi_sim import docker_images, sim, stack, webcam
@@ -192,9 +192,11 @@ def compose_calls(docker) -> list[str]:
     ]
 
 
-def play(port: int, seconds: float = 0.2, rate: int = 8000) -> None:
+def play(
+    port: int, seconds: float = 0.2, rate: int = 8000, host: str = "127.0.0.1"
+) -> None:
     header = {"cmd": "play", "rate": rate, "channels": 1, "format": "s16le"}
-    with socket.create_connection(("127.0.0.1", port)) as s:
+    with socket.create_connection((host, port)) as s:
         s.sendall(
             json.dumps(header).encode() + b"\n" + b"\x10\x00" * int(rate * seconds)
         )
@@ -507,6 +509,51 @@ def test_the_host_link_port_is_free_to_use_without_an_audio_input(env):
         naoqisim = sim.NaoqiSim(config, sink=MemorySink())
         asyncio.run(naoqisim.start())
         asyncio.run(naoqisim.stop())
+
+
+def reached(address: str, port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex((address, port)) == 0
+
+
+def test_the_audio_output_and_the_host_link_are_not_on_the_network(env):
+    """specs/host/devices.md, "Where the host listens": neither port authenticates its peer, and
+    the host link serves the microphone, so by default both answer on 127.0.0.1 alone."""
+    outward = other_address()
+    if outward is None:
+        pytest.skip("this machine has no address but 127.0.0.1")
+    env.set(bridge_gateway="192.0.2.1")  # Docker's bridge inside its VM, as on a Mac
+    config = sim_config(viewer=HEADLESS, audio_input=AudioInputSettings(source="fake"))
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    try:
+        for port in (config.ports.audio_output, config.ports.host_link):
+            assert reached("127.0.0.1", port) and not reached(outward, port)
+    finally:
+        asyncio.run(naoqisim.stop())
+
+
+def test_the_audio_output_and_the_host_link_listen_on_dockers_bridge_too(env, caplog):
+    """A Docker Engine on Linux: the containers reach the host at the bridge's address."""
+    bridge = other_address()
+    if bridge is None:
+        pytest.skip("this machine has no address but 127.0.0.1")
+    env.set(bridge_gateway=bridge)
+    config = sim_config(viewer=HEADLESS, audio_input=AudioInputSettings(source="fake"))
+    sink = MemorySink()
+    naoqisim = sim.NaoqiSim(config, sink=sink)
+    with caplog.at_level(logging.INFO, logger="naoqi_sim"):
+        asyncio.run(naoqisim.start())
+    ports = (config.ports.audio_output, config.ports.host_link)
+    try:
+        assert all(reached(a, p) for a in ("127.0.0.1", bridge) for p in ports)
+        assert f"the containers reach this machine at {bridge}" in caplog.text
+        play(config.ports.audio_output, host=bridge)  # one audio output behind both
+        assert len(sink.playbacks) == 1
+    finally:
+        asyncio.run(naoqisim.stop())
+    assert not any(reached(a, p) for a in ("127.0.0.1", bridge) for p in ports)
 
 
 def test_the_fake_audio_input_serves_the_link_from_boot_to_stop(env, monkeypatch):

@@ -8,8 +8,11 @@ Each sim is a compose project of its own, named from its NAOqi port
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
+import socket
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -34,6 +37,62 @@ WEB_SERVER_VERSIONS = frozenset({"2.5"})
 # naoqi-bin's port Choregraphe 2.1 plays behaviors through, published on the default sim only
 # (specs/runtime/several-sims.md, open question 1)
 BEHAVIOR_PORT = 15000
+# The addresses the host's own servers listen on beside 127.0.0.1, comma-separated, in place of
+# Docker's bridge (specs/host/devices.md, "Where the host listens")
+HOST_LISTEN_ENV = "NAOQI_SIM_HOST_LISTEN"
+LOOPBACK = "127.0.0.1"
+
+
+def _is_local(address: str) -> bool:
+    """`address` is one of this machine's own: a socket binds to it."""
+    try:
+        with socket.socket() as s:
+            s.bind((address, 0))
+    except OSError:
+        return False
+    return True
+
+
+def _bridge_gateways() -> list[str]:
+    """The gateways of Docker's default bridge, which the containers' `host-gateway` names on a
+    Docker Engine running on this machine; none when Docker has no such network."""
+    res = run(
+        "docker",
+        "network",
+        "inspect",
+        "bridge",
+        "--format",
+        "{{range .IPAM.Config}}{{.Gateway}} {{end}}",
+    )
+    return res.stdout.split() if res.returncode == 0 else []
+
+
+def host_addresses() -> list[str]:
+    """The addresses the audio output and the host link listen on: 127.0.0.1, where Docker
+    Desktop and OrbStack deliver the containers' `host.docker.internal`, and Docker's bridge
+    when it is an address of this machine (a Docker Engine on Linux), or the addresses
+    `NAOQI_SIM_HOST_LISTEN` names in its place. Never every interface unless that names it."""
+    named = os.environ.get(HOST_LISTEN_ENV)
+    if named is None:
+        extra = [a for a in _bridge_gateways() if _is_ipv4(a) and _is_local(a)]
+    else:
+        extra = [a.strip() for a in named.split(",") if a.strip()]
+        for address in extra:
+            if not _is_ipv4(address) or not _is_local(address):
+                raise NaoqiSimError(
+                    f"{HOST_LISTEN_ENV}: {address!r} is not an IPv4 address of this machine"
+                )
+    if "0.0.0.0" in extra:
+        return ["0.0.0.0"]  # holds 127.0.0.1 and the others
+    return list(dict.fromkeys([LOOPBACK, *extra]))
+
+
+def _is_ipv4(address: str) -> bool:
+    try:
+        ipaddress.IPv4Address(address)
+    except ValueError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)

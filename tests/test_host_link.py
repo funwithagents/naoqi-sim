@@ -6,6 +6,7 @@ import threading
 import time
 
 import pytest
+from ports import free_port, other_address
 
 from naoqi_sim.host_link import Connection, HostLink, LinkError, encode, read_message
 
@@ -43,7 +44,7 @@ class Recorder:
 
 @pytest.fixture
 def link():
-    link = HostLink(0, host="127.0.0.1")
+    link = HostLink(0)
     yield link
     link.close()
 
@@ -51,8 +52,10 @@ def link():
 class Client:
     """A container-side service's end of the link."""
 
-    def __init__(self, port: int, service: str | None = "ALAudioDevice"):
-        self.sock = socket.create_connection(("127.0.0.1", port))
+    def __init__(
+        self, port: int, service: str | None = "ALAudioDevice", host: str = "127.0.0.1"
+    ):
+        self.sock = socket.create_connection((host, port))
         self.rfile = self.sock.makefile("rb")
         if service is not None:
             self.send({"type": "hello", "service": service})
@@ -187,3 +190,38 @@ def test_close_ends_every_connection(link):
     assert [c[0] for c in device.wait(2)] == ["connected", "disconnected"]
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", link.port), timeout=1).recv(1)
+
+
+def test_one_link_listens_on_several_addresses():
+    """specs/host/devices.md, "Where the host listens": the same link on each address, so a
+    service's newer connection replaces its older one whichever address each came to."""
+    other = other_address()
+    if other is None:
+        pytest.skip("this machine has no address but 127.0.0.1")
+    link = HostLink(free_port(), ("127.0.0.1", other))
+    try:
+        device = Recorder()
+        link.register("ALAudioDevice", device)
+        first = Client(link.port)
+        ((_, old),) = device.wait(1)
+        second = Client(link.port, host=other)
+        calls = device.wait(3)
+        assert [c[0] for c in calls] == ["connected", "disconnected", "connected"]
+        assert calls[1][1] is old and first.closed_by_host()
+        second.send({"type": "ping", "n": 1}, b"abc")
+        assert second.read() == ({"type": "pong", "n": 1}, b"cba")
+    finally:
+        link.close()
+    for address in ("127.0.0.1", other):
+        with socket.socket() as s:
+            s.settimeout(0.5)
+            assert s.connect_ex((address, link.port)) != 0
+
+
+def test_a_link_that_cannot_take_every_address_takes_none():
+    port = free_port()
+    with pytest.raises(OSError):
+        HostLink(port, ("127.0.0.1", "192.0.2.1"))  # the second is no address of ours
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        assert s.connect_ex(("127.0.0.1", port)) != 0

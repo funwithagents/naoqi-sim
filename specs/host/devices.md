@@ -6,10 +6,12 @@ code:
   - src/naoqi_sim/host_link.py
   - src/naoqi_sim/audio_input.py
   - src/naoqi_sim/touch_input.py
+  - src/naoqi_sim/stack.py
 tests:
   - tests/test_audio_output.py
   - tests/test_video_input.py
   - tests/test_host_link.py
+  - tests/test_stack.py
   - tests/test_audio_input.py
   - tests-e2e/test_audio_input_live.py
 ---
@@ -57,6 +59,15 @@ The containers and the host devices exchange what qi cannot carry over one TCP p
 - **Framing**, the toolkit's shared convention (naoqi-viewer's protocol): `u32 header_len | u32 payload_len | JSON header | raw payload`, big-endian. Every header has a `type`; the device spec owns its types (the audio input's in [audio-input.md](audio-input.md), "On the host link"). The container side's framing is Python 2.7 (in the audio device's core module), the host's Python 3; both are tested in the fast tier against each other's bytes.
 - **No state survives a reconnect.** After a reconnect the container side sends its current state again (the audio input's subscription), so neither side needs to remember the other.
 - **A connection before its handler is kept, with what it said.** The containers boot before step 6 of `NaoqiSim.start()` registers the audio input, so a service's `hello` and first `need` can arrive while nobody serves it. The link keeps the connection and the newest message of each type it sent, and hands both to the handler when it registers: `connected`, then the kept messages in arrival order. A `need` sent at boot is thus served, not lost (the cause of a rare timeout in the `ALAudioDevice` core's reconnect test).
+
+### Where the host listens
+
+The host's two servers the containers connect out to, the audio output (9562) and the host link (9563), authenticate nobody: whoever connects to the host link and says `hello` as `ALAudioDevice` is sent what the microphone hears, and whoever connects to the audio output plays on the user's loudspeakers. So they never listen on every interface: only on the addresses the machine's own containers reach it at.
+
+- **`127.0.0.1`, always.** Docker Desktop and OrbStack (macOS, Windows, and Docker Desktop on Linux) deliver a container's connection to `host.docker.internal` on the host's loopback (measured on OrbStack: a listener on `127.0.0.1` alone is reached, the peer seen as `127.0.0.1`).
+- **Docker's bridge, when it is an address of this machine.** With a Docker Engine running on the machine itself (Linux, CI's runners), `host-gateway` is the gateway of Docker's default network (`docker network inspect bridge`, `172.17.0.1` unless configured otherwise), an address the host holds on `docker0`: both servers listen there too, and the start's log says so. Where Docker runs in a VM, that gateway is not an address of the machine and nothing more is opened. An address only the machine's containers route to; a machine on the same network segment that routes to it on purpose still reaches it, as it would any service on a Linux host's bridge, which a host firewall closes.
+- **`NAOQI_SIM_HOST_LISTEN`**, an environment variable, names the addresses in place of Docker's bridge (comma-separated IPv4 addresses of this machine, `127.0.0.1` staying): for a Docker whose `host-gateway` is neither (a `host-gateway-ip` set in the daemon's configuration, a Docker Engine inside WSL 2 with naoqi-sim on Windows, a remote `DOCKER_HOST`). Empty, loopback alone and Docker is not asked; `0.0.0.0`, every interface, the user's own choice. An address that is not the machine's is refused at the start (`NaoqiSimError`). It is the machine's fact, not the robot's, hence the environment and not the config.
+- `stack.host_addresses()` decides, once per start; the audio output and the host link each open the same port on every address, one device behind them (a service's newer connection replaces its older one whichever address each came to).
 
 ## Open questions
 

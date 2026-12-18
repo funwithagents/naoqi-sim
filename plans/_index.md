@@ -105,6 +105,7 @@ Implementation plans for naoqi-sim — each plan turns a settled part of a spec 
 | [202612111615_several-sims.md](202612111615_several-sims.md) | Several sims at once: `naoqi.port` and the ports that follow it, NAOqi on that port inside its container (2.8's gateway port written at start), a compose project per sim, `list_sims` and `--port` on the commands, the live test that holds on any Docker | Done |
 | [202612112302_qi-services-on-naoqis-session-2-5.md](202612112302_qi-services-on-naoqis-session-2-5.md) | On NAOqi 2.5, `ALSystem`, `_ALBrightnessStatistics` and `_UserIdentification` register on NAOqi's own session, so they advertise NAOqi's port and a host reaching published ports alone reaches them | Done |
 | [202612121259_packages-volume.md](202612121259_packages-volume.md) | The packages volume (`naoqi.packages_volume`, `--packages-volume`): the robot's installed packages in a Docker volume kept apart from the sim's own; the live tier on volumes of its own, deleted around its run, so the user's apps never change its results | Done |
+| [202612171805_host-ports-off-the-network.md](202612171805_host-ports-off-the-network.md) | The audio output and the host link listen on `127.0.0.1` and where the machine's containers reach it (Docker's bridge on Linux, `NAOQI_SIM_HOST_LISTEN` otherwise), never on every interface: the microphone is no longer offered to the network ([devices.md](../specs/host/devices.md), [audio-output.md](../specs/host/audio-output.md)) | Done |
 
 ## Status legend
 

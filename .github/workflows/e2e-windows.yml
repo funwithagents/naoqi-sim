@@ -98,6 +98,9 @@ jobs:
           # carry a container published on 127.0.0.1, as NAOqi's 9559 is.
           $vm = ((wsl -d Ubuntu-24.04 -u root -- hostname -I).Trim() -split ' ')[0]
           "DOCKER_HOST=tcp://${vm}:2375" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # The containers reach Windows at WSL's gateway, not on loopback: the audio output and the
+          # host link listen there too (specs/host/devices.md, "Where the host listens").
+          "NAOQI_SIM_HOST_LISTEN=$gateway" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           $env:DOCKER_HOST = "tcp://${vm}:2375"
           $plugins = "$env:USERPROFILE\.docker\cli-plugins"
           New-Item -ItemType Directory -Force $plugins | Out-Null

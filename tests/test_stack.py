@@ -12,7 +12,7 @@ import threading
 import time
 
 import pytest
-from ports import free_block
+from ports import free_block, other_address
 
 from naoqi_sim import docker_images, files, stack
 from naoqi_sim.config import (
@@ -531,3 +531,55 @@ def test_the_robot_mounts_the_packages_volume_its_config_names(naoqi, volume):
     env = stack.ports_env(config.ports)
     own = f"{stack.project(config)}_packages-{config.naoqi.version}"
     assert _compose_volume_names(env)[f"packages-{config.naoqi.version}"] == own
+
+
+# An address no machine has (TEST-NET-1): Docker's bridge as a Mac or a Windows machine sees it,
+# inside Docker's VM.
+ELSEWHERE = "192.0.2.1"
+
+
+def test_the_host_listens_on_loopback_alone_when_dockers_bridge_is_elsewhere(docker):
+    """specs/host/devices.md, "Where the host listens": Docker Desktop and OrbStack deliver the
+    containers' connections on 127.0.0.1, and their bridge is not an address of this machine."""
+    docker.set(bridge_gateway=ELSEWHERE)
+    assert stack.host_addresses() == ["127.0.0.1"]
+    docker.set(bridge_gateway="")  # a Docker without the default bridge
+    assert stack.host_addresses() == ["127.0.0.1"]
+
+
+def test_the_host_listens_on_dockers_bridge_when_it_is_this_machines(docker):
+    """A Docker Engine on Linux: `host-gateway` is the bridge, an address of the machine."""
+    bridge = other_address()
+    if bridge is None:
+        pytest.skip("this machine has no address but 127.0.0.1")
+    docker.set(bridge_gateway=f"{bridge} fd00::1")  # an IPv6 gateway is left out
+    assert stack.host_addresses() == ["127.0.0.1", bridge]
+
+
+def test_the_environment_names_the_addresses_in_place_of_dockers_bridge(
+    docker, monkeypatch
+):
+    bridge = other_address()
+    if bridge is None:
+        pytest.skip("this machine has no address but 127.0.0.1")
+    docker.set(bridge_gateway=ELSEWHERE)
+    monkeypatch.setenv("NAOQI_SIM_HOST_LISTEN", f" {bridge} ,")
+    assert stack.host_addresses() == ["127.0.0.1", bridge]
+    assert not any(c.startswith("network inspect") for c in docker.calls)
+    monkeypatch.setenv("NAOQI_SIM_HOST_LISTEN", "")  # loopback alone, Docker not asked
+    assert stack.host_addresses() == ["127.0.0.1"]
+    monkeypatch.setenv(
+        "NAOQI_SIM_HOST_LISTEN", "0.0.0.0"
+    )  # every interface, when asked
+    assert stack.host_addresses() == ["0.0.0.0"]
+
+
+@pytest.mark.parametrize("named", [ELSEWHERE, "docker0", "::1"])
+def test_an_address_the_environment_names_must_be_this_machines(
+    docker, monkeypatch, named
+):
+    monkeypatch.setenv("NAOQI_SIM_HOST_LISTEN", named)
+    with pytest.raises(
+        NaoqiSimError, match="NAOQI_SIM_HOST_LISTEN.*not an IPv4 address"
+    ):
+        stack.host_addresses()

@@ -2,7 +2,7 @@
 
 ## Ports
 
-naoqi-sim listens on `127.0.0.1` only. A robot's ports all follow its NAOqi port, `naoqi.port` (`--port`), so robots on different NAOqi ports run together ([configuration.md](configuration.md#several-robots-at-once)). The default robot's:
+naoqi-sim listens on `127.0.0.1` only, so nothing of the robot (its microphone least of all) is offered to your network; with Docker Engine on Linux, the loudspeakers' and the microphones' ports also listen on Docker's own bridge address (`172.17.0.1`), where the containers reach your machine. A robot's ports all follow its NAOqi port, `naoqi.port` (`--port`), so robots on different NAOqi ports run together ([configuration.md](configuration.md#several-robots-at-once)). The default robot's:
 
 | Port | What | When |
 |---|---|---|
@@ -13,6 +13,8 @@ naoqi-sim listens on `127.0.0.1` only. A robot's ports all follow its NAOqi port
 | 9565, 9566, 9567 | A Pepper's tablet viewer, web server and the tablet's DevTools | On NAOqi 2.5 |
 
 `127.0.0.1:9559 (NAOqi) is taken` at the start means another program holds it: a naoqi-sim on that port, one that died without stopping, a real NAOqi or Choregraphe's own virtual robot. When it is a naoqi-sim, the message names its port. `naoqi-sim status` shows every robot that runs, `naoqi-sim cleanup` removes those that died, and `--port` runs this one on other ports.
+
+**The robot boots but stays silent, and hears nothing**, with a Docker set up by hand (a `host-gateway-ip` in the daemon's configuration, Docker Engine inside WSL 2 with naoqi-sim on Windows, a remote Docker): the containers reach your machine at an address naoqi-sim does not listen on. Name it: `NAOQI_SIM_HOST_LISTEN=<address>` (several separated by commas; `0.0.0.0` listens on every interface, which offers the microphone to your network).
 
 `the sim on port 9559's tablet holds it` means a Pepper with its tablet already runs: one robot at a time has a tablet. Run the second with `--no-tablet`.
 

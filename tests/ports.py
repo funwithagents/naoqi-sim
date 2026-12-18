@@ -35,3 +35,24 @@ def free_block(size: int = 9) -> int:
         rest = [free_port() for _ in range(size - 1)]
         if rest == list(range(first + 1, first + size)):
             return first
+
+
+def other_address() -> str | None:
+    """An IPv4 address of this machine other than 127.0.0.1, for the tests of what listens
+    where: 127.0.0.2 where the whole of 127/8 is the machine's (Linux, Windows), else the
+    address its traffic leaves from (macOS on a network); None on a machine with neither."""
+    candidates = ["127.0.0.2"]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # no packet is sent: the route's own address
+            candidates.append(s.getsockname()[0])
+        except OSError:
+            pass
+    for address in candidates:
+        with socket.socket() as s:
+            try:
+                s.bind((address, 0))
+            except OSError:
+                continue
+            return address
+    return None
