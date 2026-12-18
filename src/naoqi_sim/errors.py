@@ -38,7 +38,8 @@ class DeviceUnavailableError(NaoqiSimError):
 
 
 class BootError(NaoqiSimError):
-    """The NAOqi container exited, turned unhealthy or was not healthy in time."""
+    """The NAOqi container exited or was not healthy in time, or an engine's exited or turned
+    unhealthy."""
 
 
 class FetchError(NaoqiSimError):

@@ -4,7 +4,7 @@ The fake keeps its state in a JSON file: the images (ID and labels, set by `comp
 the environment's `NAOQI_SIM_VERSION` and `NAOQI_SIM_RECIPES`, the same ID for the same inputs, as
 Docker's cache), the containers and how the NAOqi one boots (`boot`: healthy, starting,
 unhealthy, exited) with the log it prints as it boots (`boot_log`: one more line each time
-`docker logs` reads it, the container `starting` until all are out), how the engines'
+`docker logs` reads it, the container `starting` until all are out, or `boot_meanwhile`), how the engines'
 containers turn out (`tts_health`, `perception_health`, `asr_health`, `tablet_health`: healthy, unhealthy, exited), and whether Docker is up or a build fails.
 Containers are named as compose.yaml names them, `<project>-<service>`, the project from `-p`
 (`naoqi-sim` without it); `down` removes its project's, `compose ls` lists the projects that have
@@ -149,7 +149,7 @@ FAKE_DOCKER = textwrap.dedent(
         if status is None:
             done(1)
         if state.get("log_shown", 0) < len(state.get("boot_log", [])):
-            status = "starting"  # booting until its whole log is out
+            status = state.get("boot_meanwhile", "starting")  # booting until its log is out
         print({"healthy": "running healthy", "starting": "running starting",
                "unhealthy": "running unhealthy", "exited": "exited ",
                "running": "running "}[status])

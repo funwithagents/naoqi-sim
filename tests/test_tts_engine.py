@@ -1,9 +1,11 @@
+import hashlib
 import io
 import json
 import re
 import socket
 import threading
 import time
+import urllib.error
 from pathlib import Path
 
 import numpy as np
@@ -74,11 +76,22 @@ def test_the_image_bakes_the_default_languages_voices_from_the_pinned_release():
     tag = re.search(r"^ARG VOICES_TAG=(\S+)", dockerfile, re.MULTILINE)
     assert tag is not None and tag.group(1) == server.VOICES_TAG
     baked = re.findall(
-        r"\b([a-z]{2}/[a-z]{2}_[A-Z]{2}/\S+/\S+/\S+-\S+-\S+)\b", dockerfile
+        r"\b([a-z]{2}/[a-z]{2}_[A-Z]{2}/\S+/\S+/\S+-\S+-\S+)\.onnx(?:\.json)? \S+ \\\n\s+([0-9a-f]{64})",
+        dockerfile,
     )
-    assert sorted(baked) == sorted(
-        server.voice_path(server.VOICES[lang]) for lang in server.DEFAULT_LANGUAGES
-    )
+    keys = [server.VOICES[lang] for lang in server.DEFAULT_LANGUAGES]
+    assert baked == [
+        (server.voice_path(key), sha)
+        for key in keys
+        for sha in server.VOICE_SHA256[key]
+    ]
+    assert "curl -sSfL" in dockerfile and "sha256sum -c" in dockerfile
+
+
+def test_every_voice_has_its_two_hashes():
+    assert set(server.VOICE_SHA256) == set(server.VOICES.values())
+    for pins in server.VOICE_SHA256.values():
+        assert len(pins) == 2 and all(re.fullmatch("[0-9a-f]{64}", p) for p in pins)
 
 
 def test_a_voice_path_follows_piper_voices_layout():
@@ -118,9 +131,22 @@ def put_voice(root: Path, key: str) -> Path:
     return root / f"{key}.onnx"
 
 
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """The waits between a download's tries, recorded instead of slept."""
+    slept: list[float] = []
+    monkeypatch.setattr(server.time, "sleep", slept.append)
+    return slept
+
+
 @pytest.fixture
 def downloads(monkeypatch):
-    """A fake piper-voices: the URLs fetched, each answered with a small file."""
+    """A fake piper-voices: the URLs fetched, each answered with a small file, the voices'
+    hashes pinned to those files'."""
     urls: list[str] = []
 
     def urlopen(url, timeout=0):
@@ -128,6 +154,11 @@ def downloads(monkeypatch):
         return io.BytesIO(b"model" if url.endswith(".onnx") else b"{}")
 
     monkeypatch.setattr(server.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(
+        server,
+        "VOICE_SHA256",
+        {key: (sha(b"model"), sha(b"{}")) for key in server.VOICES.values()},
+    )
     return urls
 
 
@@ -175,6 +206,76 @@ def test_a_download_that_dies_leaves_no_half_file(voice_roots, monkeypatch):
 
     assert not (volume / "cs_CZ-jirka-medium.onnx.json").exists()
     assert server.find_voice("cs_CZ-jirka-medium") is None
+
+
+def test_a_voice_that_is_not_the_pinned_one_is_refused(
+    voice_roots, downloads, monkeypatch
+):
+    _, volume = voice_roots
+    monkeypatch.setitem(
+        server.VOICE_SHA256, "cs_CZ-jirka-medium", (sha(b"other"), sha(b"{}"))
+    )
+    with pytest.raises(ValueError, match="cs_CZ-jirka-medium.onnx has SHA-256"):
+        server.ensure_voice("Czech")
+    assert server.find_voice("cs_CZ-jirka-medium") is None
+    assert not list(volume.glob("*.part"))
+    assert len(downloads) == 2  # a wrong file is not fetched again
+
+
+def refusing(monkeypatch, refusals: list[urllib.error.HTTPError]) -> list[str]:
+    """piper-voices refusing the first requests with these errors, then serving."""
+    urls: list[str] = []
+
+    def urlopen(url, timeout=0):
+        urls.append(url)
+        if refusals:
+            raise refusals.pop(0)
+        return io.BytesIO(b"model" if url.endswith(".onnx") else b"{}")
+
+    monkeypatch.setattr(server.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(
+        server,
+        "VOICE_SHA256",
+        {key: (sha(b"model"), sha(b"{}")) for key in server.VOICES.values()},
+    )
+    return urls
+
+
+def http_error(code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    return urllib.error.HTTPError("url", code, "refused", headers, None)  # type: ignore[arg-type]
+
+
+def test_too_many_requests_is_tried_again_after_what_the_site_asks(
+    voice_roots, monkeypatch, waits
+):
+    urls = refusing(
+        monkeypatch, [http_error(429, "7"), http_error(503), http_error(429, "600")]
+    )
+    onnx = server.ensure_voice("German")
+    assert Path(onnx).read_bytes() == b"model"
+    assert waits == [
+        7.0,
+        15.0,
+        server.RETRY_AFTER_MAX_S,
+    ]  # 503 without one: the 2nd wait
+    assert len(urls) == 5  # the .onnx.json three times refused, then both
+
+
+def test_a_download_that_keeps_failing_gives_up_after_its_tries(
+    voice_roots, monkeypatch, waits
+):
+    refusing(monkeypatch, [http_error(429)] * 4)
+    with pytest.raises(urllib.error.HTTPError):
+        server.ensure_voice("German")
+    assert waits == list(server.FETCH_WAITS_S)
+
+
+def test_a_missing_file_is_not_tried_again(voice_roots, monkeypatch, waits):
+    urls = refusing(monkeypatch, [http_error(404)])
+    with pytest.raises(urllib.error.HTTPError):
+        server.ensure_voice("German")
+    assert waits == [] and len(urls) == 1
 
 
 def test_health_is_ok_once_every_installed_voice_is_loaded(monkeypatch):

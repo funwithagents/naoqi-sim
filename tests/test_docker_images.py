@@ -4,6 +4,7 @@ the fake `docker` first on PATH (tests/fake_docker.py)."""
 import asyncio
 import hashlib
 import logging
+import shutil
 import socket
 from pathlib import Path
 
@@ -54,6 +55,9 @@ def image_data(tmp_path, monkeypatch) -> Path:
             hashlib.sha256(PKG_BODY).hexdigest(),
         )
     monkeypatch.setattr(suite, "VERSIONS", pinned)
+    monkeypatch.setattr(
+        docker_images, "RECORDS", folder
+    )  # the default folder, for these tests
     return folder
 
 
@@ -73,6 +77,24 @@ def test_the_build_reads_the_image_data_from_the_folder_it_was_fetched_into(
         "naoqi21": str(image_data.resolve() / "2.1")
     }
     check_images("2.1", image_data)
+
+
+def test_images_built_from_another_folder_pass_the_default_check(
+    docker, image_data, tmp_path, monkeypatch
+):
+    # `--image-data DIR`: the downloads go there, the record where `run` reads it.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    for version in IMAGES:
+        shutil.copytree(image_data / version, elsewhere / version)
+    records = tmp_path / "default"
+    monkeypatch.setattr(docker_images, "RECORDS", records)
+
+    build("2.1", image_data=elsewhere)
+
+    check_images("2.1")  # as NaoqiSim.start() does
+    assert (records / "images.json").exists()
+    assert not (elsewhere / "images.json").exists()
 
 
 def test_built_and_verified_images_pass_the_check(docker, image_data):
@@ -174,6 +196,28 @@ def test_the_boot_wait_relays_what_a_slow_boot_waits_for(docker, caplog):
         "NAOqi 2.8 (sim) | [entrypoint] NAOqi ready after 24 polls, 80 services",
         "NAOqi 2.8 (sim) | [entrypoint] naoqi-sim ready",
     ]
+
+
+def test_a_boot_slower_than_the_start_period_is_waited_for_not_failed(docker, caplog):
+    # Past the image's start period Docker calls a boot still going `unhealthy`; the
+    # entrypoint, which exits when the boot fails, is the judge, and the timeout the limit.
+    docker.set(
+        containers={docker_images.container("naoqi28"): "healthy"},
+        boot_meanwhile="unhealthy",
+        boot_log=[
+            "[entrypoint] still waiting for: ALDialog (poll 130)",
+            "[entrypoint] naoqi-sim ready",
+        ],
+    )
+    with caplog.at_level(logging.INFO, logger="naoqi_sim"):
+        docker_images.wait_healthy(IMAGES["2.8"], timeout=10)
+    assert "NAOqi 2.8 (sim): NAOqi started" in caplog.messages
+
+
+def test_an_unhealthy_boot_fails_at_the_timeout(docker):
+    docker.set(containers={docker_images.container("naoqi28"): "unhealthy"})
+    with pytest.raises(BootError, match="not healthy after 0 s"):
+        docker_images.wait_healthy(IMAGES["2.8"], timeout=0.2)
 
 
 def test_a_tts_engine_that_cannot_load_its_voices_fails_the_verification(
