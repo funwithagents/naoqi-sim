@@ -2,6 +2,7 @@
 
 import io
 import socket
+import sys
 import threading
 import time
 
@@ -192,9 +193,11 @@ def test_close_ends_every_connection(link):
         socket.create_connection(("127.0.0.1", link.port), timeout=1).recv(1)
 
 
-def test_closing_a_connection_ends_a_send_blocked_on_a_peer_that_stopped_reading():
+def test_closing_a_connection_does_not_wait_for_a_send_blocked_on_a_peer_that_stopped_reading():
     # A paused container: it reads nothing, its buffer fills, `sendall` blocks holding the
-    # connection's lock. Closing must not wait for that lock, or `HostLink.close()` hangs.
+    # connection's lock. Closing must not wait for that lock, or `HostLink.close()` hangs. The
+    # shutdown ends the blocked send on Linux and macOS; on Windows it does not, and the send
+    # ends when the peer goes, as the container does at `compose down`, before the link closes.
     ours, theirs = socket.socketpair()
     conn = Connection(ours, "ALAudioDevice")
     results: list[bool] = []
@@ -216,10 +219,13 @@ def test_closing_a_connection_ends_a_send_blocked_on_a_peer_that_stopped_reading
     closer.start()
     closer.join(2)
     assert not closer.is_alive()
+    assert not conn.send({"type": "pcm"})
+    if sys.platform != "win32":
+        sender.join(2)
+        assert results == [False]
+    theirs.close()
     sender.join(2)
     assert results == [False]
-    assert not conn.send({"type": "pcm"})
-    theirs.close()
     ours.close()
 
 

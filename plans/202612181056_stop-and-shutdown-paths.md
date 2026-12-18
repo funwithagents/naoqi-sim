@@ -20,7 +20,7 @@ Implements the stop behaviour of [api.md](../specs/runtime/api.md) ("A cancelled
 
 1. `sim.py`: `_to_its_end(fn, *args, on_cancel)` runs `fn` with `asyncio.to_thread` and loops on `asyncio.wait` while it runs, swallowing each `CancelledError` (calling `on_cancel` at the first), then raises the first cancel once `fn` has returned. `_step` passes `abort.set` as `on_cancel`; the teardown after a failed or cancelled start and `stop()` use it too.
 2. `docker_images.run`: catch `TimeoutExpired`, raise `DockerUnavailableError` naming the command (`docker info`, `docker compose`) and its limit, saying to restart Docker. `require_docker` passes `INFO_TIMEOUT_S`.
-3. `host_link.Connection.close`: set `closed` and shut the socket down without the lock; a send blocked in `sendall` gets `OSError` and returns False.
+3. `host_link.Connection.close`: set `closed` and shut the socket down without the lock; a send blocked in `sendall` gets `OSError` and returns False (on Linux and macOS at the shutdown; on Windows only once the peer is gone, which `compose down` sees to before the link closes: measured on CI's Windows runner).
 4. `touch_input`: in `stop()`, each release write and `session.close()` in their own `try`, logged at debug level. In `release`, write 0.0 when the holder is the last one, then discard it.
 5. `entrypoint-lib.sh` `mark_ready`: `while :; do wait "$NAOQI_PID"; status=$?; kill -0 "$NAOQI_PID" || break; done` (a zombie still answers `kill -0`, so the next `wait` reaps it), then `crash_trace`, TERM and `wait` the helpers, `log "NAOqi ended (status $status)"`, `exit "$status"`.
 6. The tablet's `main`: `loop.add_signal_handler` for SIGTERM and SIGINT setting an event the driver awaits in place of its never-set one.
@@ -30,7 +30,7 @@ Implements the stop behaviour of [api.md](../specs/runtime/api.md) ("A cancelled
 - Each new test fails without its fix and passes with it:
   - `test_a_start_cancelled_again_and_again_still_waits_for_the_step_in_flight`: before, four containers were left once `down` had raced `up`;
   - `test_a_docker_that_hangs_is_an_error_not_a_traceback` (`status`, `cleanup`, `logs`);
-  - `test_closing_a_connection_ends_a_send_blocked_on_a_peer_that_stopped_reading`;
+  - `test_closing_a_connection_does_not_wait_for_a_send_blocked_on_a_peer_that_stopped_reading`;
   - `test_stop_after_naoqi_died_still_closes_the_session`, `test_a_release_that_failed_leaves_the_sensor_pressed`;
   - `test_a_stop_waits_for_naoqis_shutdown_and_exits_with_its_status` (2.1, 2.5, 2.8): the fake `naoqi-bin` takes 1 s to shut down; before, the entrypoint exited 1 at once.
 - The tablet's handler is the container's (`main` is not in the fast tier); the live tier stops a Pepper's sim on every run.
