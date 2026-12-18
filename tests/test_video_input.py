@@ -44,21 +44,28 @@ class FakeNaoqi:
 class Frames:
     """A world of numbered frames for both cameras: the top camera's frame n has every pixel
     at n % 128, the bottom camera's at 128 + n % 128. `source(camera)` is that camera's
-    `FrameSource`."""
+    `FrameSource`, the world its group, as the viewer is both rendered cameras'."""
 
     def __init__(self, delay: float = 0.0):
         self.delay = delay
         self.count = {"top": 0, "bottom": 0}
         self.closed = False
         self.failing: str | None = None  # a camera whose render raises
+        self.failures = 0
         self.block = threading.Event()
+        self.answering = (
+            threading.Event()
+        )  # cleared: the viewer stops answering until set
+        self.answering.set()
 
     def frame(self, camera):
         if self.closed:
             raise WorldClosed("the viewer is closed")
         if self.block.is_set():
             time.sleep(10)
+        self.answering.wait()
         if camera == self.failing:
+            self.failures += 1
             raise RuntimeError(f"no {camera} render")
         time.sleep(self.delay)
         self.count[camera] += 1
@@ -70,6 +77,7 @@ class Frames:
 
         class Source:
             name = "render"
+            group = world
 
             def frame(self):
                 return world.frame(camera)
@@ -354,6 +362,87 @@ def test_a_camera_whose_render_fails_does_not_starve_the_other(naoqi, caplog):
     assert [r.getMessage() for r in caplog.records] == [
         "video input: render bottom failed: no bottom render"
     ]
+    # every failed render is a slot missed, never put
+    assert device.missed_by_camera["bottom"] >= source.failures >= 1
+
+
+def webcam_and_render(naoqi, fps=20):
+    """The top camera on a webcam (its own world: its own source and thread), the bottom one rendered by a
+    viewer: the device, the webcam's world and the viewer's."""
+    webcam_world, viewer = Frames(), Frames()
+    webcam = webcam_world.source("top")
+    webcam.name = "webcam"
+    device = VideoInput(
+        {"top": webcam, "bottom": viewer.source("bottom")},
+        rates(fps),
+        connect=lambda: naoqi,
+    )
+    return device, webcam_world, viewer
+
+
+def test_a_viewer_that_stops_answering_does_not_hold_up_a_webcams_camera(naoqi):
+    """A frozen window blocks the viewer's render with no time limit: the webcam on the other
+    camera keeps feeding it, and the viewer's camera gets its frames again once it answers."""
+    device, _, viewer = webcam_and_render(naoqi)
+    device.start()
+    try:
+        wait_until(lambda: len(puts_into(naoqi, 1)) >= 2)
+        viewer.answering.clear()  # the window freezes
+        time.sleep(0.2)
+        bottom, top = len(puts_into(naoqi, 1)), len(puts_into(naoqi, 0))
+        wait_until(lambda: len(puts_into(naoqi, 0)) >= top + 5)
+        assert len(puts_into(naoqi, 1)) == bottom  # the viewer's camera waits
+        # stuck, not gone: the keys still say what feeds each camera
+        assert naoqi.memory["NaoqiSim/Camera/Bottom/Source"] == "render"
+        assert naoqi.memory["NaoqiSim/Camera/Source"] == "mixed"
+
+        missed = device.missed_by_camera["bottom"]
+        viewer.answering.set()
+        wait_until(lambda: len(puts_into(naoqi, 1)) >= bottom + 2)
+        # the slots it ran past are missed, not caught up
+        assert device.missed_by_camera["bottom"] > missed
+    finally:
+        device.stop()
+
+
+def test_a_source_that_stops_answering_is_said_once_and_again_when_it_answers(
+    naoqi, caplog, monkeypatch
+):
+    monkeypatch.setattr(video_input, "STALL_S", 0.3)
+    monkeypatch.setattr(video_input, "WATCH_S", 0.05)
+    device, _, viewer = webcam_and_render(naoqi)
+    with caplog.at_level(logging.INFO, logger="naoqi_sim.video_input"):
+        device.start()
+        wait_until(lambda: len(puts_into(naoqi, 1)) >= 1)
+        viewer.answering.clear()
+        wait_until(lambda: len(caplog.records) >= 1)
+        time.sleep(0.4)  # still stuck: not said again
+        viewer.answering.set()
+        wait_until(lambda: len(caplog.records) >= 2)
+        bottom = len(puts_into(naoqi, 1))
+        wait_until(lambda: len(puts_into(naoqi, 1)) >= bottom + 2)
+        device.stop()
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages[0] == (
+        "video input: the viewer has not answered for 0.3 s: "
+        "the robot's bottom camera gets no frames"
+    )
+    assert caplog.records[0].levelno == logging.WARNING
+    assert messages[1].startswith("video input: the viewer answers again after ")
+    assert len(messages) == 2
+
+
+def test_a_source_is_named_in_the_logs_by_what_it_is():
+    class Webcam:
+        name = "webcam"
+        device = 1
+
+        def frame(self):
+            raise NoFrame("none")
+
+    assert video_input.describe(Frames().source("top")) == "the viewer"
+    assert video_input.describe(Webcam()) == "webcam 1"
 
 
 def test_a_source_with_no_frame_skips_its_slots_quietly_and_counts_them(naoqi, caplog):

@@ -4,9 +4,11 @@ An ordinary qi client: at each camera's `fps` it takes a 640x480 RGB frame of th
 its source (the viewer's render of `CameraTop` and `CameraBottom`, back to back at the same pose
 when their rates are equal; or a host webcam's newest frame, `naoqi_sim.webcam`) and injects it with the public `putImage` into the camera's index,
 whoever subscribes. NAOqi serves every subscriber of a camera from that one frame, in the
-subscriber's own resolution and colorspace. Rendering and injecting run on separate threads,
-the newest frame of each camera winning, so a `putImage` never makes the next render miss the
-viewer's tick.
+subscriber's own resolution and colorspace. Each source's frames are taken on a thread of its
+own (the viewer's two cameras together), so a viewer that stops answering never holds up a
+webcam's camera, and a thread watching them says when a source stops answering. Injecting runs
+on a thread of its own too, the newest frame of each camera winning, so a `putImage` never
+makes the next render miss the viewer's tick.
 """
 
 import logging
@@ -52,6 +54,10 @@ COVERED = covered_frame()
 
 # How long stop() waits for each thread: a source blocked longer is left behind (daemon).
 JOIN_TIMEOUT_S = 1.0
+# A source whose frame() has not returned for this long is said to get its cameras no frames
+# (far above a render's 110 ms on CI's software renderer); the watching thread looks this often.
+STALL_S = 2.0
+WATCH_S = 0.25
 
 
 class NoFrame(Exception):
@@ -60,7 +66,11 @@ class NoFrame(Exception):
 
 
 class FrameSource(Protocol):
-    """Where one camera's frames come from; `name` is what its `NaoqiSim/Camera/*/Source` says."""
+    """Where one camera's frames come from; `name` is what its `NaoqiSim/Camera/*/Source` says.
+
+    A source may have a `group`: the producer behind its frames (the viewer of both rendered
+    cameras). Sources of one group are taken on one thread, back to back; by default a source
+    is its own group (a webcam shared by both cameras is one source)."""
 
     name: str
 
@@ -68,6 +78,14 @@ class FrameSource(Protocol):
         """A (480, 640, 3) uint8 RGB image; `NoFrame` when there is none for now, `WorldClosed`
         when there will be no more."""
         ...
+
+
+def describe(source: FrameSource) -> str:
+    """The source as the logs name it: `the viewer`, `webcam 0`."""
+    if source.name == "render":
+        return "the viewer"
+    device = getattr(source, "device", None)
+    return f"{source.name} {device}" if device is not None else f"the {source.name}"
 
 
 class RenderSource:
@@ -78,15 +96,36 @@ class RenderSource:
     def __init__(self, world: SimWorld, camera: str):
         self._world = world
         self._camera = camera
+        self.group = (
+            world  # both cameras on one thread: the viewer answers one at a time
+        )
 
     def frame(self) -> np.ndarray:
         return self._world.camera_frame(self._camera, WIDTH, HEIGHT)
 
 
+class _Taker:
+    """The cameras of one source, whose frames one thread takes; whether a `frame()` call is
+    under way (since when) and whether it was said to be stalled."""
+
+    def __init__(self, cameras: list[tuple[str, FrameSource]]):
+        self.cameras = cameras  # emptied when the source closes
+        self.what = describe(cameras[0][1])
+        self.busy_since: float | None = None
+        self.stalled = False
+
+
+def _plural(cameras: list[str]) -> tuple[str, str, str]:
+    """The cameras, and the endings of `camera` and `get` that agree with them."""
+    many = len(cameras) > 1
+    return " and ".join(cameras), "s" if many else "", "" if many else "s"
+
+
 class VideoInput:
     """Injects each camera's source's frames into that camera at that camera's `fps`, from
     `start()` to `stop()`. `sources` maps camera names (`top`, `bottom`) to their sources and
-    `fps` to their rates; a camera left out is not fed."""
+    `fps` to their rates; a camera left out is not fed. Each source's frames are taken on a
+    thread of its own, so a source that stops answering holds up its own cameras only."""
 
     def __init__(
         self,
@@ -101,10 +140,16 @@ class VideoInput:
             )
         if missing := set(sources) - set(fps):
             raise ValueError(f"no fps for {sorted(missing)}")
-        # In injection order; the render thread drops a camera whose source is closed.
+        # In injection order; a camera whose source is closed is dropped.
         self._cameras = [
             (camera, sources[camera]) for camera in CAMERAS if camera in sources
         ]
+        # One taker per source group, in the order of their first camera.
+        groups: dict[int, list[tuple[str, FrameSource]]] = {}
+        for camera, source in self._cameras:
+            group = getattr(source, "group", source)
+            groups.setdefault(id(group), []).append((camera, source))
+        self._takers = [_Taker(cameras) for cameras in groups.values()]
         self._periods = {camera: 1.0 / fps[camera] for camera in sources}
         self._connect = connect or (lambda: stack.connect())  # a qi session
         self._session: Any = None
@@ -112,15 +157,18 @@ class VideoInput:
         self._memory: Any = None
         self._stopping = threading.Event()
         self._ready = threading.Condition()
+        self._lock = threading.Lock()  # the fed cameras and their keys
+        self._watch_lock = threading.Lock()  # each taker's busy_since and stalled
         self._frames: dict[int, np.ndarray] = {}  # by camera index, awaiting injection
         self._failing: set[str] = set()
         self._covered: set[str] = (
             set()
         )  # cameras fed the covered frame in place of their source's
         self._threads: list[threading.Thread] = []
-        # Frames of each camera's schedule that never reached NAOqi: a slot skipped by a render
-        # that ran late, or a frame replaced by the next one before injection. Frames put +
-        # missed = the schedule, per camera.
+        # Frames of each camera's schedule that never reached NAOqi: a slot skipped by a source
+        # that ran late, a frame that failed, or a frame replaced by the next one before
+        # injection. Frames put + missed = the schedule, per camera. Each camera's count is
+        # written by its source's thread only.
         self.missed_by_camera: dict[str, int] = dict.fromkeys(sources, 0)
 
     @property
@@ -160,15 +208,22 @@ class VideoInput:
         self._video = self._session.service("ALVideoDevice")
         self._memory = self._session.service("ALMemory")
         self._publish({camera: source.name for camera, source in self._cameras})
-        for name, target in (("render", self._render), ("inject", self._inject)):
+        start = time.monotonic()  # every schedule starts together
+        threads: list[tuple[str, Callable[..., None], tuple[Any, ...]]] = [
+            (f"take-{n}", self._take, (taker, start))
+            for n, taker in enumerate(self._takers)
+        ]
+        threads += [("inject", self._inject, ()), ("watch", self._watch, ())]
+        for name, target, args in threads:
             thread = threading.Thread(
-                target=target, name=f"naoqi-sim-video-{name}", daemon=True
+                target=target, args=args, name=f"naoqi-sim-video-{name}", daemon=True
             )
             thread.start()
             self._threads.append(thread)
 
     def stop(self) -> None:
-        """Stop both threads, write `none` back and close the session. Idempotent."""
+        """Stop the threads, write `none` back and close the session. Idempotent. A source's
+        thread blocked longer than the join is left behind (daemon)."""
         self._halt()
         for thread in self._threads:
             thread.join(timeout=JOIN_TIMEOUT_S)
@@ -183,22 +238,22 @@ class VideoInput:
             self._stopping.set()
             self._ready.notify_all()
 
-    def _render(self) -> None:
-        """Takes each camera's frame per slot of that camera's fixed schedule, all the schedules
-        starting together; a missed slot is skipped, not caught up."""
-        due = dict.fromkeys(self._periods, time.monotonic())
-        while True:
-            next_due = min(due[camera] for camera, _ in self._cameras)
+    def _take(self, taker: _Taker, start: float) -> None:
+        """Takes each of one source's cameras' frames per slot of that camera's fixed schedule;
+        a missed slot is skipped, not caught up."""
+        due = {camera: start for camera, _ in taker.cameras}
+        while taker.cameras:
+            next_due = min(due[camera] for camera, _ in taker.cameras)
             if self._stopping.wait(max(0.0, next_due - time.monotonic())):
                 return
             now = time.monotonic()
             images: dict[int, np.ndarray] = {}
-            for camera, source in list(self._cameras):
+            for camera, source in taker.cameras:
                 if due[camera] > now:
                     continue  # not this camera's slot
                 try:
-                    image = source.frame()  # rendered even when covered: a closed
-                    # viewer is noticed, and the scene's time keeps its pace
+                    image = self._frame(taker, source)  # taken even when covered: a
+                    # closed viewer is noticed, and the scene's time keeps its pace
                     images[CAMERAS[camera]] = (
                         COVERED if camera in self._covered else image
                     )
@@ -209,16 +264,17 @@ class VideoInput:
                     else:
                         self.missed_by_camera[camera] += 1
                 except WorldClosed:
+                    if not self._stopping.is_set():
+                        self._closed(taker)
+                    return
+                except Exception as e:  # noqa: BLE001 (a bad frame must not end the device)
                     if self._stopping.is_set():
                         return
-                    self._closed(source.name)
-                    if not self._cameras:
-                        self._halt()
-                        return
-                    continue
-                except Exception as e:  # noqa: BLE001 (a bad frame must not end the device)
                     self._failed(f"render {camera}", e)
+                    self.missed_by_camera[camera] += 1
                 else:
+                    if self._stopping.is_set():
+                        return  # back from a source stuck past stop()
                     self._succeeded(f"render {camera}")
                 period = self._periods[camera]
                 due[camera] += period
@@ -229,7 +285,7 @@ class VideoInput:
                     due[camera] += skipped * period
             if images:
                 with self._ready:
-                    for camera, source in self._cameras:
+                    for camera, _ in taker.cameras:
                         index = CAMERAS[camera]
                         if index in images:
                             if index in self._frames:  # not injected yet: replaced
@@ -237,19 +293,65 @@ class VideoInput:
                             self._frames[index] = images[index]
                     self._ready.notify_all()
 
-    def _closed(self, name: str) -> None:
+    def _frame(self, taker: _Taker, source: FrameSource) -> np.ndarray:
+        """The source's frame, the call marked as under way for the watching thread; a source
+        said to be stalled is said to answer again."""
+        with self._watch_lock:
+            taker.busy_since = time.monotonic()
+        try:
+            return source.frame()
+        finally:
+            with self._watch_lock:
+                since, taker.busy_since = taker.busy_since, None
+                stalled, taker.stalled = taker.stalled, False
+            if stalled and since is not None and not self._stopping.is_set():
+                log.info(
+                    "video input: %s answers again after %.1f s",
+                    taker.what,
+                    time.monotonic() - since,
+                )
+
+    def _watch(self) -> None:
+        """Says once, for each source whose `frame()` has not returned for `STALL_S`, that its
+        cameras get no frames."""
+        while not self._stopping.wait(WATCH_S):
+            now = time.monotonic()
+            for taker in self._takers:
+                with self._watch_lock:
+                    since = taker.busy_since
+                    if since is None or taker.stalled or now - since < STALL_S:
+                        continue
+                    taker.stalled = True
+                cameras, s, ends = _plural([camera for camera, _ in taker.cameras])
+                log.warning(
+                    "video input: %s has not answered for %g s: the robot's %s camera%s "
+                    "get%s no frames",
+                    taker.what,
+                    STALL_S,
+                    cameras,
+                    s,
+                    ends,
+                )
+
+    def _closed(self, taker: _Taker) -> None:
         """A source has no more frames (the viewer's window closed): every camera it fed is
-        dropped, said once, and its keys go back to `none`; the other cameras carry on."""
-        gone = [camera for camera, source in self._cameras if source.name == name]
-        self._cameras = [(c, s) for c, s in self._cameras if s.name != name]
+        dropped, said once, and its keys go back to `none`; the other cameras carry on, and the
+        device stops once none is left."""
+        gone = [camera for camera, _ in taker.cameras]
+        taker.cameras = []
         self._covered.difference_update(gone)
+        cameras, s, ends = _plural(gone)
         log.warning(
             "the viewer is closed: the robot's %s camera%s get%s no more frames",
-            " and ".join(gone),
-            "s" if len(gone) > 1 else "",
-            "" if len(gone) > 1 else "s",
+            cameras,
+            s,
+            ends,
         )
-        self._publish({camera: source.name for camera, source in self._cameras})
+        with self._lock:
+            self._cameras = [(c, src) for c, src in self._cameras if c not in gone]
+            self._publish({camera: source.name for camera, source in self._cameras})
+            if not self._cameras:
+                self._halt()
 
     def _inject(self) -> None:
         while True:
