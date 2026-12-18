@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 _LENGTHS = struct.Struct(">II")
 MAX_HEADER = 1 << 20
 MAX_PAYLOAD = 64 << 20
+CLOSED_POLL_S = 0.1  # how soon a send waiting behind a blocked one sees the close
 
 
 class Readable(Protocol):
@@ -76,17 +77,23 @@ class Connection:
         self.closed = False
 
     def send(self, header: dict, payload: bytes = b"") -> bool:
-        """Send one message; False if the connection is gone."""
+        """Send one message; False if the connection is gone. A send waiting for another that
+        is blocked gives up once the connection is closed: on Windows a closed socket's shutdown
+        does not end the blocked `sendall`, which holds the lock until the peer goes."""
         data = encode(header, payload)
-        with self._lock:
+        while not self._lock.acquire(timeout=CLOSED_POLL_S):
             if self.closed:
                 return False
-            try:
-                self._sock.sendall(data)
-                return True
-            except OSError:
-                self.closed = True
+        try:
+            if self.closed:
                 return False
+            self._sock.sendall(data)
+            return True
+        except OSError:
+            self.closed = True
+            return False
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         """End the connection now, even while a `send` is blocked in `sendall` (a container that
