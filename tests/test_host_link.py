@@ -2,6 +2,7 @@
 
 import io
 import socket
+import sys
 import threading
 import time
 
@@ -190,6 +191,83 @@ def test_close_ends_every_connection(link):
     assert [c[0] for c in device.wait(2)] == ["connected", "disconnected"]
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", link.port), timeout=1).recv(1)
+
+
+def test_closing_a_connection_does_not_wait_for_a_send_blocked_on_a_peer_that_stopped_reading():
+    # A paused container: it reads nothing, its buffer fills, `sendall` blocks holding the
+    # connection's lock. Closing must not wait for that lock, or `HostLink.close()` hangs. The
+    # shutdown ends the blocked send on Linux and macOS; on Windows it does not, and the send
+    # ends when the peer goes, as the container does at `compose down`, before the link closes.
+    ours, theirs = socket.socketpair()
+    conn = Connection(ours, "ALAudioDevice")
+    results: list[bool] = []
+    blocked = threading.Event()
+
+    def flood():
+        while True:
+            blocked.set()
+            ok = conn.send({"type": "pcm"}, b"\0" * 1_000_000)
+            if not ok:
+                results.append(ok)
+                return
+
+    sender = threading.Thread(target=flood, daemon=True)
+    sender.start()
+    blocked.wait(2)
+    time.sleep(0.3)  # long enough to fill both buffers
+    closer = threading.Thread(target=conn.close, daemon=True)
+    closer.start()
+    closer.join(2)
+    assert not closer.is_alive()
+    # Another send, behind the blocked one: it gives up at the close instead of waiting for it.
+    late = threading.Thread(target=lambda: results.append(conn.send({"type": "pcm"})))
+    late.start()
+    late.join(2)
+    assert not late.is_alive()
+    if sys.platform != "win32":
+        sender.join(2)
+        assert sorted(results) == [False, False]
+    theirs.close()
+    sender.join(2)
+    assert not sender.is_alive()
+    assert results == [False, False]
+    ours.close()
+
+
+class StuckSocket:
+    """A socket as on Windows: `sendall` blocks until `unblock`, and a shutdown does not end it."""
+
+    def __init__(self):
+        self.unblock = threading.Event()
+        self.sending = threading.Event()
+
+    def sendall(self, data):
+        self.sending.set()
+        self.unblock.wait(5)
+        raise OSError("the peer is gone")
+
+    def shutdown(self, how):
+        pass
+
+
+def test_a_send_behind_a_blocked_one_gives_up_at_the_close_even_if_the_socket_does_not():
+    sock = StuckSocket()
+    conn = Connection(sock, "ALAudioDevice")  # type: ignore[arg-type]
+    first = threading.Thread(target=conn.send, args=({"type": "pcm"},), daemon=True)
+    first.start()
+    assert sock.sending.wait(2)
+    late: list[bool] = []
+    behind = threading.Thread(target=lambda: late.append(conn.send({"type": "pcm"})))
+    behind.start()
+    time.sleep(0.3)
+    assert behind.is_alive()  # waits its turn while the connection is open
+    started = time.monotonic()
+    conn.close()
+    behind.join(2)
+    assert late == [False]
+    assert time.monotonic() - started < 1  # not held until the peer goes
+    sock.unblock.set()
+    first.join(2)
 
 
 def test_one_link_listens_on_several_addresses():

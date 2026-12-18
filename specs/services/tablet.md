@@ -290,6 +290,7 @@ A Pepper's tablet provides `ALTabletService` itself, so when it drops (a cable, 
 
 The screen is a Chromium that naoqi-sim drives with Playwright, headless, in a container of its own (Debian, Python 3.12, the machine's own architecture), like the speech, recognition and perception engines. It is the tablet: it runs from the sim's start to its stop, whether or not anyone watches. This was decided Dec 4, 2026, over a first draft in which the user's browser was the tablet: there, a page ran only while someone had it open, and two tabs were two tablets.
 
+- **It stops when asked.** The driver is the container's PID 1, to which the kernel applies no default signal action: it handles `SIGTERM` and `SIGINT` itself, ending its link and Chromium, so `docker compose down` does not wait out its 10 s grace period and then kill it.
 - **Chromium is started by the tablet with a DevTools port.**
   - The tablet's driver is one client of that port; a test's Playwright is another.
   - Site isolation is off (`--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process`). With it, the web view's frame (another origin than the tablet's page) runs in its own process, and a client that connects later does not see it. The tablet's 2015 engine had no site isolation.

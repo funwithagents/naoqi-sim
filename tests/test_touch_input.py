@@ -124,6 +124,42 @@ def test_stop_releases_every_sensor_then_closes(memory):
         device.press("api", ["Head"])
 
 
+class GoneMemory(FakeMemory):
+    """NAOqi died: every write fails, after `writes_left` that succeed."""
+
+    def __init__(self, writes_left: int = 0):
+        super().__init__()
+        self.writes_left = writes_left
+
+    def insertData(self, key, value):
+        if self.writes_left <= 0:
+            raise RuntimeError("ALMemory: the session is closed")
+        self.writes_left -= 1
+        super().insertData(key, value)
+
+
+def test_stop_after_naoqi_died_still_closes_the_session():
+    memory = GoneMemory(writes_left=1)
+    device = TouchInput(connect=lambda: memory)
+    device.start()
+    device.press("api", ["Head/Touch/Rear"])
+    device.stop()  # the release fails: NaoqiSim.stop() must not raise it
+    assert memory.closed
+    with pytest.raises(RuntimeError, match="not started"):
+        device.press("api", ["Head"])
+
+
+def test_a_release_that_failed_leaves_the_sensor_pressed():
+    memory = GoneMemory(writes_left=1)
+    device = TouchInput(connect=lambda: memory)
+    device.start()
+    device.press("api", ["Head/Touch/Rear"])
+    with pytest.raises(RuntimeError, match="session is closed"):
+        device.release("api", ["Head/Touch/Rear"])
+    assert device.pressed() == ["Head/Touch/Rear"]  # as its key says: 1.0
+    assert device.held("api") == ["Head/Touch/Rear"]
+
+
 def test_the_api_taps_for_the_time_asked(device, memory):
     touch = Touch(device)
     asyncio.run(touch.tap("Head/Touch/Middle", duration_s=0.3))

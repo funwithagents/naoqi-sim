@@ -71,9 +71,9 @@ The API is **async**: `await sim.start()`, `await sim.stop()`, `async with Naoqi
 
 If any step fails, everything already started is stopped, in reverse order, and the error propagates. Calling `start()` on a running `NaoqiSim` raises `NaoqiSimError`.
 
-**A cancelled `start()`** (Ctrl-C in `naoqi-sim run`) stops what it started too, and only then raises `CancelledError`. A step runs on a thread, which a cancel can't interrupt, so the step in flight runs to its end first (`asyncio.shield`): otherwise the teardown's `compose down` would race a `compose up` still running, and the containers would come up after it. The readiness wait is the exception: an abort event makes it give up at its next poll (1 s), rather than wait out `ready_timeout_s`. The fast tier pins it with a fake `docker` whose `up` takes its time.
+**A cancelled `start()`** (Ctrl-C in `naoqi-sim run`) stops what it started too, and only then raises `CancelledError`. A step runs on a thread, which a cancel can't interrupt, so the step in flight runs to its end first (`asyncio.shield`): otherwise the teardown's `compose down` would race a `compose up` still running, and the containers would come up after it. The readiness wait is the exception: an abort event makes it give up at its next poll (1 s), rather than wait out `ready_timeout_s`. However many times the start is cancelled meanwhile (each Ctrl-C of `naoqi-sim run` cancels it again), it waits for the step in flight, then for the teardown, before raising: a second cancel that cut the wait short would let `down` race `up` all the same. `stop()` waits for its teardown the same way. The fast tier pins it with a fake `docker` whose `up` takes its time, cancelled once and cancelled again every 20 ms.
 
-**`await stop()`** stops the controls (releasing what they hold), the host devices (the touch input releasing every sensor first), the simulated world, the containers (`docker compose down`, keeping the package store volumes), the host link and the audio output, in that order. It carries on through every step even if one fails, then raises the first failure. It is a no-op when not running, and `start()` may follow it.
+**`await stop()`** stops the controls (releasing what they hold), the host devices (the touch input releasing every sensor first, as best it can: a NAOqi that died leaves nothing to release, and its failure is not `stop()`'s), the simulated world, the containers (`docker compose down`, keeping the package store volumes), the host link and the audio output, in that order. It carries on through every step even if one fails, then raises the first failure. It is a no-op when not running, and `start()` may follow it.
 
 **`async with NaoqiSim(...) as sim:`** runs `start()` then `stop()` on every way out.
 
@@ -144,6 +144,8 @@ Two functions serve the commands run from another terminal than the one that sta
 - **`await cleanup(port=None) -> list[str]`**: with a port, that sim's leftovers; without, those of every sim that is not alive. For one sim, it removes what a `NaoqiSim` that died without stopping left behind (killed, crashed): `docker compose --profile '*' down` on the `naoqi-sim` project, keeping the package store volumes, and returns the names of the containers removed. If a naoqi-sim is still running (port 9562, the audio output's, is taken), it removes nothing and raises `NaoqiSimError` saying so.
 
 Both check Docker first (`DockerUnavailableError`).
+
+**A Docker that does not answer** (one that hangs, as Docker Desktop may after the machine slept) is a `DockerUnavailableError` too, naming the command and saying to restart Docker, never a traceback: every `docker` command naoqi-sim runs has a time limit (`docker info`, the check, 30 s; most others 120 s; `compose up` and `down` 300 s).
 
 ### Errors
 

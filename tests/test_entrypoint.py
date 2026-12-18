@@ -123,7 +123,15 @@ FAKE_NAOQI_BIN = textwrap.dedent(
         > "$SEGFAULT_OUTPUT_NAME"
       exit 134
     }
-    trap 'exit 0' TERM INT
+    # A stop: NAOqi's shutdown takes $FAKE_NAOQI_SHUTDOWN_S seconds, then it says it is done.
+    shut_down() {
+      if [ -n "${FAKE_NAOQI_SHUTDOWN_S:-}" ]; then
+        sleep "$FAKE_NAOQI_SHUTDOWN_S"
+        touch "$FAKE_DIR/naoqi-bin.shut-down"
+      fi
+      exit 0
+    }
+    trap shut_down TERM INT
     while :; do [ -e "$FAKE_DIR/crash" ] && crash; sleep 0.1; done
     """
 )
@@ -1375,6 +1383,18 @@ def test_2_8_healthcheck_goes_through_the_gateway_on_the_containers_address(
         subprocess.run(["bash", str(HEALTHCHECK)], env=env, check=False).returncode == 0
     )
     assert fakes.calls() == [f"call NaoqiSim.isReady --qi-url {url}"]
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.5", "2.8"])
+def test_a_stop_waits_for_naoqis_shutdown_and_exits_with_its_status(fakes, version):
+    """`docker stop` signals PID 1 alone: the entrypoint forwards it, then must outlive NAOqi's
+    shutdown, since its own exit would kill NAOqi mid-way."""
+    ep = Entrypoint(fakes, version, {"FAKE_NAOQI_SHUTDOWN_S": "1"})
+    ep.wait_for_ready()
+    ep.proc.terminate()
+    assert ep.wait_exit() == 0
+    assert (fakes.dir / "naoqi-bin.shut-down").exists()
+    assert "[entrypoint] NAOqi ended (status 0)" in ep.output()
 
 
 @pytest.mark.parametrize("version", ["2.1", "2.5", "2.8"])

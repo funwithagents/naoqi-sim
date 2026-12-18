@@ -463,6 +463,16 @@ def test_without_docker_every_command_exits_1(docker, capsys):
         assert "Docker is not available" in capsys.readouterr().err
 
 
+def test_a_docker_that_hangs_is_an_error_not_a_traceback(docker, monkeypatch, capsys):
+    monkeypatch.setattr(cli.docker_images, "INFO_TIMEOUT_S", 0.5)
+    docker.set(hang_s=5)
+    for command in (["status"], ["cleanup"], ["logs"]):
+        assert cli.main(command) == 1
+        assert "`docker info` did not end in 0.5 s: Docker does not answer" in (
+            capsys.readouterr().err
+        )
+
+
 @pytest.mark.parametrize(
     ("options", "passed"),
     [
