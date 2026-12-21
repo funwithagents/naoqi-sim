@@ -20,7 +20,7 @@ tests:
 
 ## Purpose
 
-The desktop NAOqi has no audio input: neither version registers `ALAudioDevice`. An override module ([service-replacement.md](../container/service-replacement.md)) registers one, so clients subscribe to the microphones as on a NAO and receive audio through `processRemote`, from the audio input on the host ([audio-input.md](../host/audio-input.md)). The name is free on both versions, so it is registered directly, with no built-in to remove.
+The desktop NAOqi has no audio input: no version registers `ALAudioDevice`. An override module ([service-replacement.md](../container/service-replacement.md)) registers one, so clients subscribe to the microphones as on a NAO and receive audio through `processRemote`, from the audio input on the host ([audio-input.md](../host/audio-input.md)). The name is free on every version, so it is registered directly, with no built-in to remove.
 
 The module routes audio; it does no signal processing. The host produces every format the subscribers ask for, and a small native relay hands each buffer to a subscriber as a binary, as the C++ `ALAudioDevice` of a NAO does ("Delivery").
 

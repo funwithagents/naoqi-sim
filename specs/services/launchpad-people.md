@@ -82,7 +82,7 @@ So the zone counts follow the zones module's lists, with their rule: a person wh
 ### Mechanism
 
 - A service folder of its own, `docker/naoqi/services/launchpad-people/`: a core tested on the host with a fake memory and a fake clock, under an `ALModule` shell on 2.1 and a qi service shell on 2.8, hidden name `_NaoqiSimLaunchpadPeople`, no method for clients.
-- Loaded after the engagement zones module. It subscribes to `AutonomousLife/State` once Life answers, and reads the current state then.
+- Loaded after the engagement zones module. It subscribes to `AutonomousLife/State` at load and reads the current state then (below).
 - Listed in the status service next to the stubs, so a client tells naoqi-sim's keys from a robot's plugins: `NaoqiSim/Life/LaunchpadPeople` names the keys it writes ([status-service.md](../container/status-service.md)).
 - **It follows the events on a thread of its own**: an ALMemory callback queues the event and returns, and the module handles them in order (subscribing and unsubscribing the two modules from a callback would wait on NAOqi from NAOqi's own thread). It subscribes to `AutonomousLife/State` at load, whether Life answers yet or not, and reads the current state (`disabled` when Life never raised one).
 

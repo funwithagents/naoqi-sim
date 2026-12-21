@@ -39,8 +39,8 @@ This config is the **host-level** description. The container keeps its own inter
   "viewer": { "headless": true, "scene": "empty", "variant": "auto", "cameras_display": false, "people_display": false },
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
-  "controls": { "enabled": false, "port": 9564, "open": false },
-  "tablet": { "enabled": false, "port": 9565, "open": false, "share": false, "window": true }
+  "controls": { "enabled": false, "port": null, "open": false },
+  "tablet": { "enabled": false, "port": null, "open": false, "share": false, "window": true }
 }
 ```
 
@@ -66,6 +66,8 @@ class NaoqiSimConfig:
 class NaoqiSettings:
     # "2.1" | "2.5" | "2.8"; required, no default
     version: NaoqiVersion
+    # the port NAOqi answers on; every other port of the sim follows it
+    port: int = 9559
     # start() waits this long for the container to be healthy
     ready_timeout_s: float = 240.0
     # the Docker volume of the robot's installed packages: None the sim's own
@@ -205,7 +207,7 @@ class ControlsSettings:
     """The controls page and its HTTP API (controls.md)."""
 
     enabled: bool = False
-    port: int = 9564  # on 127.0.0.1 only
+    port: int | None = None  # on 127.0.0.1 only; None follows naoqi.port (9564 on the default sim)
     open: bool = False  # open the page in the default browser once the robot is ready
 
 
@@ -215,7 +217,7 @@ class TabletSettings:
 
     # Left out: the robot's (true on a Pepper, false on a NAO)
     enabled: bool | None = None
-    port: int = 9565  # the viewer's, on 127.0.0.1 unless shared
+    port: int | None = None  # the viewer's, on 127.0.0.1 unless shared; None follows naoqi.port (9565)
     open: bool = False  # open the viewer in the default browser once the robot is ready
     share: bool = False  # the viewer on the network too, with a token
     window: bool = True  # the tablet's screen on the robot in the sim window
@@ -249,10 +251,10 @@ class TabletSettings:
 - **A Pepper's version is the one people call it by**: `1.8`, as a NAO's is `v5`; `1.6` and `1.7` are the earlier ones. The sim runs one Pepper, the model a Pepper's robot image on 2.5.10.7 names ([container.md](../container/container.md), "The robot model"), and the row calls it `1.8`, the last Pepper, as 2.5.10.7 is the last 2.5. The suite's files name it by Aldebaran's internal codes only; a real Pepper labelled 1.8a confirmed it on Dec 8, 2026: its head version is that model's, and the suite's second model is an older Pepper, with no place in the row (open question 2). The label's `a` is left out, as a NAO's `v5` is not `v5.0`.
 - **From the config to NAOqi, the same path for every robot**: `NaoqiSim.start()` picks the NAOqi container from `naoqi.version` (`naoqi21`, `naoqi25` or `naoqi28`) and passes it the pair as `NAOQI_SIM_ROBOT_TYPE` and `NAOQI_SIM_ROBOT_VERSION`; that version's entrypoint maps the pair to its model file and points NAOqi at it before it starts ([container.md](../container/container.md), "The robot model"). Nothing else reads the NAOqi version to know the robot.
 - **What depends on the robot follows `robot.type`, not the NAOqi version**: the touch input's sensors ([touch-input.md](../host/touch-input.md)), the postures `setup.posture` may ask for (a Pepper has `Crouch`, `Stand`, `StandInit` and `StandZero`), the stop gesture the controls offer ([controls.md](../host/controls.md)), the model the window shows (`world.robot`, [viewer.md](../host/viewer.md)). Each was keyed on the NAOqi version while every version ran one type.
-- **What a version's sim does not have yet is refused at load** on its key, with `not on NAOqi <version> yet` (`WITHOUT_YET`, in `config.py`: the window, `viewer.headless: false`; the `render` source on a camera, `video_input.<camera>.source`; an engine's `enabled`; `setup.life_on`). No version lacks any of them since Dec 4, 2026: 2.5 lacked the window and the `render` source until naoqi-viewer had a Pepper ([viewer.md](../host/viewer.md), open question 3). The table stays, for the next robot or version brought up in steps. The two engine switches, left out, are filled in like the robot: on where the NAOqi version has the engine's modules (both everywhere since Dec 4, 2026), so `{"naoqi": {"version": "2.5"}}` alone is a config that runs, and the config a `NaoqiSimConfig` holds or prints always says `true` or `false`. The stop gesture is not a config key: on 2.5 the controls do not offer it and the API refuses it ([controls.md](../host/controls.md), "The gesture").
+- **What a version's sim does not have yet is refused at load** on its key, with `not on NAOqi <version> yet` (`WITHOUT_YET`, in `config.py`: the window, `viewer.headless: false`; the `render` source on a camera, `video_input.<camera>.source`; an engine's `enabled`; `setup.life_on`). No version lacks any of them since Dec 4, 2026: 2.5 lacked the window and the `render` source until naoqi-viewer had a Pepper ([viewer.md](../host/viewer.md), open question 3). The table stays, for the next robot or version brought up in steps. The two engine switches, left out, are filled in like the robot: on where the NAOqi version has the engine's modules (both everywhere since Dec 4, 2026), so `{"naoqi": {"version": "2.5"}}` alone is a config that runs, and the config a `NaoqiSimConfig` holds or prints always says `true` or `false`. The stop gesture is not a config key: every version has its own ([controls.md](../host/controls.md), "The gesture").
 - **`setup.posture` takes the robot's postures**: a Pepper does not sit, so `sit` on 2.5 is refused naming a Pepper's, `setup.posture: a pepper has no 'sit' posture; it has: 'crouch', 'stand'`. A Pepper at rest is in its own `Crouch`, and `stand` is its `StandInit`, where `wakeUp` leaves it (measured Dec 3, 2026).
 - `ROBOTS`, in `config.py`, is the table; the entrypoint maps a pair to its model file.
-- **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("bobby, what did I say") and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `bobby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`; naoqi-sim's answers this name in `ALSystem.robotName` and refuses `setRobotName` ([system.md](../services/system.md)).
+- **The robot's name**, `robot.name`, is what its owner calls it, `nao` by default as a new NAO. It is the NAOqi container's hostname (`NAOQI_SIM_ROBOT_NAME`, compose's `hostname`), because that is where a NAO keeps it and where NAOqi's dialog reads it: the dialog listens for the name ("robby, what did I say", for a robot named robby) and says it ("what's your name"). Measured Nov 30, 2026 on 2.1: the dialog's own robot-name list is the hostname, `nao` or `robby` alike. Until then the container's random hostname (`d9a592b66441`) was the robot's name. One hostname label, as a NAO's: 1 to 63 letters, digits or hyphens, not starting or ending with a hyphen; anything else is refused at load on `robot.name`. Neither desktop suite has `ALSystem`; naoqi-sim's answers this name in `ALSystem.robotName` and refuses `setRobotName` ([system.md](../services/system.md)).
 - **The robot's colour**, `robot.color`, is the colour of its shell, one that robot came in, its default first:
 
   | Robot | `robot.color`, the default first |
@@ -346,7 +348,7 @@ JSON: a naoqi-sim file is pasted into another program's JSON config unchanged, a
 
 ### Example files
 
-`examples/configs/` holds four files to read and to copy. Three are the full robot, `2.1.json`, `2.5.json` and `2.8.json`: that NAOqi's default robot with everything a person usually turns on, every field of every block written out, so a file shows all there is to change. Each is exactly what `naoqi-sim config --naoqi <version> --viewer --webcam --mic --controls` prints ([cli.md](cli.md), "The `config` command"), which the fast tier checks, so they cannot drift from the config or from the command line: the window with both camera pictures and the people, speech on the loudspeaker, the robot hearing the host microphone, seeing the host's default webcam on its top camera and the render on its bottom one, and the controls opened in the browser. They need the `viewer` and `webcam` extras, and a camera and a microphone the terminal may use (macOS asks once).
+`examples/configs/` holds four files to read and to copy. Three are the full robot, `2.1.json`, `2.5.json` and `2.8.json`: that NAOqi's default robot with everything a person usually turns on, every field of every block written out, so a file shows all there is to change. Each is exactly what `naoqi-sim config --naoqi <version> --viewer --webcam --mic --controls` prints (`2.5.json` with `--tablet` too, a Pepper's tablet opened in the browser) ([cli.md](cli.md), "The `config` command"), which the fast tier checks, so they cannot drift from the config or from the command line: the window with both camera pictures and the people, speech on the loudspeaker, the robot hearing the host microphone, seeing the host's default webcam on its top camera and the render on its bottom one, and the controls opened in the browser. They need the `viewer` and `webcam` extras, and a camera and a microphone the terminal may use (macOS asks once).
 
 A variation (Life on, more languages, another scene) is a copy with the fields changed, or the `config` command's output for other options, not a file of its own.
 

@@ -109,6 +109,5 @@ What the desktop NAOqi did that a robot does not, and what naoqi-sim does about 
 Problems with no fix yet. Each has a workaround in [differences-from-a-real-robot.md](differences-from-a-real-robot.md).
 
 - **On 2.8, `goToPosture("Sit")` answers `False` about one time in five**, the robot sitting all the same.
-- **On 2.1, NAOqi sometimes stops at a sit-down**, every client losing its connection. The cause is not found.
 - **LEDs cannot be read back**, and 2.8 has no joint temperatures in ALMemory.
 - **2.1 lists a depth camera** that a NAO does not have.

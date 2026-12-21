@@ -94,7 +94,7 @@ Each NAOqi version runs the robots that really ran it: 2.1 a NAO V5 or V4, 2.5 a
 | `limit_angle` | Degrees, 0 to 180 | `90` | How far from the robot's axis a person still counts as in front |
 
 - **The same as calling the setters.** naoqi-sim calls `setFirstLimitDistance`, `setSecondLimitDistance` and `setLimitAngle` for you at boot, so `getFirstLimitDistance` and the others answer your values. A real NAO has no such setting: it starts with the defaults, and a program sets the zones after boot. A program written for a real NAO should still set the zones itself.
-- A value a NAO would refuse is refused when the file loads, for example `setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200`.
+- A value a NAO would refuse is refused when the file loads, for example `setup.engagement_zones.limit_angle: the limit angle must be between 0 and 180 degrees, got 200.0`.
 - A robot that talks to people only when they are within a meter is `{"first_limit_distance": 1.0, "second_limit_distance": 2.0}`.
 
 ## `audio_output`: the robot's loudspeakers

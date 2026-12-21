@@ -80,7 +80,7 @@ extend-exclude = ["docker/naoqi/services", "tests-e2e/packages/*/lib"]
 [tool.pytest.ini_options]
 # Only the fast, deterministic tier is collected by default; tests-e2e/ is opt-in.
 testpaths = ["tests"]
-# The fast tier runs in parallel (pytest-xdist), as reachy-mini-bridge's: it is sleep-bound (the
+# The fast tier runs in parallel (pytest-xdist): it is sleep-bound (the
 # audio output, the speech and player cores and the fake docker run in real time) more than
 # compute-bound. Capped at eight: each worker is a whole interpreter. `logical` counts logical
 # cores, as `auto` may count physical ones. `-n 0` runs it serially. tests-e2e/conftest.py forces

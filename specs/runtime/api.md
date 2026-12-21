@@ -56,7 +56,6 @@ The API is **async**: `await sim.start()`, `await sim.stop()`, `async with Naoqi
    - Docker answers;
    - the images are there: the version's NAOqi image and the `tts` image exist, carry the installed naoqi-sim version (image label `io.naoqi-sim.version`), were built from the recipes as they are now (`io.naoqi-sim.recipes`) and were verified by `fetch_and_build_images` (see "Images"). `start()` never downloads or builds;
    - the `viewer` extra is installed when the config needs it (`headless = false`, or `render` on either camera of `video_input`; the error names the extra), and the `NaoqiViewerConfig` built from the `viewer` block is valid (naoqi-viewer's own check of the scene, re-raised as a `ConfigError` with key `viewer.scene`);
-   - every configured source is built (see [config.md](config.md), "Sources not built yet");
    - the audio input's source can run ([audio-input.md](../host/audio-input.md), "Sources"): for `mic`, `sounddevice` imports and a default input device exists (`DeviceUnavailableError`);
    - each webcam a camera's source names can run ([video-input.md](../host/video-input.md), "The webcam source"): the `webcam` extra is installed (`MissingExtraError` naming it), and the `device` opens and gives a frame (`DeviceUnavailableError` naming the device, with the macOS camera permission hint);
    - the sim's ports, which follow `naoqi.port` ([several-sims.md](several-sims.md), "One field: `naoqi.port`"), here with the default sim's numbers: 9559, 9562, when the audio input has a source the host link's 9563, when the controls are on their `controls.port` (9564 by default), on 2.5 a Pepper's web server's 9566, and with a tablet its viewer's `tablet.port` (9565 by default) and its DevTools' 9567 ([tablet.md](../services/tablet.md)) are free (another naoqi-sim, a hand-started stack or audio output).
@@ -137,13 +136,13 @@ So `start()` only checks: an image missing or not verified (the four of them, fi
 
 ### Without a `NaoqiSim` object
 
-Two functions serve the commands run from another terminal than the one that started naoqi-sim ([cli.md](cli.md)), so the CLI holds no Docker or qi logic of its own:
+Three functions serve the commands run from another terminal than the one that started naoqi-sim ([cli.md](cli.md)), so the CLI holds no Docker or qi logic of its own:
 
 - **`await read_status(port=9559) -> StackStatus`**: the state of the sim on that NAOqi port ([several-sims.md](several-sims.md), "From another terminal"), the default sim's without an argument. `containers` lists each container of the `naoqi-sim` compose project with its service, state and health (empty when nothing runs); `naoqi` is the `NaoqiSimStatus` read from the `NaoqiSim` service on `tcp://127.0.0.1:9559` (one connect attempt), or `None` when no NAOqi container is `healthy`. `NaoqiSim.status()` uses the same reader for its `NaoqiSimStatus`.
 - **`await list_sims() -> list[int]`**: the NAOqi ports of the sims found on this machine, running or left behind ([several-sims.md](several-sims.md)).
 - **`await cleanup(port=None) -> list[str]`**: with a port, that sim's leftovers; without, those of every sim that is not alive. For one sim, it removes what a `NaoqiSim` that died without stopping left behind (killed, crashed): `docker compose --profile '*' down` on the `naoqi-sim` project, keeping the package store volumes, and returns the names of the containers removed. If a naoqi-sim is still running (port 9562, the audio output's, is taken), it removes nothing and raises `NaoqiSimError` saying so.
 
-Both check Docker first (`DockerUnavailableError`).
+All three check Docker first (`DockerUnavailableError`).
 
 **A Docker that does not answer** (one that hangs, as Docker Desktop may after the machine slept) is a `DockerUnavailableError` too, naming the command and saying to restart Docker, never a traceback: every `docker` command naoqi-sim runs has a time limit (`docker info`, the check, 30 s; most others 120 s; `compose up` and `down` 300 s).
 
@@ -166,11 +165,11 @@ The `NaoqiSim` *class* (`naoqi_sim.NaoqiSim`, on the host) keeps the name of the
 
 ### Front door
 
-`from naoqi_sim import NaoqiSim` re-exports what a caller needs: `NaoqiSim`, `NaoqiSimStatus`, `fetch_and_build_images`, `read_status` and `StackStatus`, `cleanup`, the config classes (`NaoqiSimConfig` and its blocks, the `Literal` types), the audio sinks (`AudioSink`, `DevicePlayer`, `NullSink`, `WavSink`, `MemorySink`), `ConfigError` and the errors above; and, lazily, naoqi-viewer's `PropState` and `PropError` for the callers of `sim.props` ([props.md](../host/props.md)), which need the `viewer` extra. Library modules only use `logging.getLogger(__name__)`; `logging.basicConfig` belongs to the CLI.
+`from naoqi_sim import NaoqiSim` re-exports what a caller needs: `NaoqiSim`, `NaoqiSimStatus`, `fetch_and_build_images`, `read_status` and `StackStatus`, `cleanup`, the config classes (`NaoqiSimConfig` and its blocks, the `Literal` types), the audio sinks (`AudioSink`, `DevicePlayer`, `NullSink`, `WavSink`, `MemorySink`), `ConfigError` and the errors above; and, lazily, naoqi-viewer's `PropState` and `PropError` for the callers of `sim.props` ([props.md](../host/props.md)), which need the `viewer` extra. Library modules only use `logging.getLogger(__name__)` (the image data fetch's progress aside, written to stderr by `suite.py`); `logging.basicConfig` belongs to the CLI.
 
 ### Several sims per machine
 
-A sim's ports, compose project and container names follow its `naoqi.port`, so sims whose `naoqi.port` differ run together, in several processes or (headless) in one ([several-sims.md](several-sims.md)). Two `NaoqiSim` on the same port do not: the second `start()` fails at step 1 with `PortInUseError`. Until this is built the ports and names are fixed and one `NaoqiSim` runs per machine.
+A sim's ports, compose project and container names follow its `naoqi.port`, so sims whose `naoqi.port` differ run together, in several processes or (headless) in one ([several-sims.md](several-sims.md)). Two `NaoqiSim` on the same port do not: the second `start()` fails at step 1 with `PortInUseError`.
 
 ## Open questions
 

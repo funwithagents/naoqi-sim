@@ -78,7 +78,7 @@ A Python 2.7 module of ours inside NAOqi ([service-replacement.md](../container/
 
 ### Measured
 
-- **Follow Me and Walk to the Ball run on the 2.1 sim** (bobby's packages, Dec 9, 2026): both start and are still running 4 s later, and the log shows each one's `systemVersion` call; before, their behavior did not load.
+- **Follow Me and Walk to the Ball run on the 2.1 sim** (a real NAO 2.1's packages, Dec 9, 2026): both start and are still running 4 s later, and the log shows each one's `systemVersion` call; before, their behavior did not load.
 - A box's `ALProxy("ALSystem")` finds it on every version, the qi service of 2.5 and 2.8 included.
 
 ## Open questions
