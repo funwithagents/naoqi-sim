@@ -20,14 +20,15 @@ offset is the sum of the durations before it.
 """
 
 import collections
+import hashlib
 import json
 import os
-import shutil
 import signal
 import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,6 +62,81 @@ VOICES = {
     "Russian": "ru_RU-dmitri-medium",
     "Turkish": "tr_TR-fahrettin-medium",
 }
+# Each voice's SHA-256, its .onnx then its .onnx.json, as the release (VOICES_TAG) serves them
+# (read from its listing on Dec 18, 2026): a download is checked against them, at the image build
+# (the Dockerfile has the default languages') and on a language's first use.
+VOICE_SHA256 = {
+    "en_GB-jenny_dioco-medium": (
+        "469c630d209e139dd392a66bf4abde4ab86390a0269c1e47b4e5d7ce81526b01",
+        "a9a7a93a317c9a3cb6563e37eb057df9ef09c06188a8a4341b0fcb58cba54dd4",
+    ),
+    "fr_FR-siwis-medium": (
+        "641d1ab097da2b81128c076810edb052b385decc8be3381814802a64a73baf99",
+        "39479916c2db192b5ac9764daddd0c744d83e023ad890c6976c0633ae4df8959",
+    ),
+    "de_DE-thorsten-medium": (
+        "7e64762d8e5118bb578f2eea6207e1a35a8e0c30595010b666f983fc87bb7819",
+        "974adee790533adb273a1ac88f49027d2a1b8f0f2cf4905954a4791e79264e85",
+    ),
+    "nl_NL-pim-medium": (
+        "403e58c3675c394f505c2428117bf34cc56e9542dcf6eadbdd3a84706c12e048",
+        "08b58456ca00cf77123826b1712758f99d5fd19ddfb7ec7da8e1a715b047f642",
+    ),
+    "sv_SE-nst-medium": (
+        "df011f56825a59dd1efc080c38a65a1ef70407e60f63050e9246f43a3d7e471e",
+        "d45dd74cbb4eca58694bf04a97e243044092476f28a55ae26424f0653086980a",
+    ),
+    "es_ES-davefx-medium": (
+        "6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917",
+        "0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842",
+    ),
+    "pt_BR-faber-medium": (
+        "858555e3a064209c57088fe6bd70c4c3dc54d03eaa00c45d5ecaf43a33f95aa7",
+        "7e694de195ae3fc36dd732c445eb04fb49b649854893cb5506b978f0d50a1d6f",
+    ),
+    "cs_CZ-jirka-medium": (
+        "cbd5c900acacc8e8cbecd64347abb8de39c00a9d3104bed06fee92e4f319efc8",
+        "fb38b1799b7354808227c065efa97b1ffa2b0cde59505babb56a36d35af9c637",
+    ),
+    "da_DK-talesyntese-medium": (
+        "b9271efd25f7b8494bbd28d48dd675c8c119daa284f3ee488008935f515f1241",
+        "89fe13bd251406cc0088570d103ea7ac35823211d8466faf913268ab8506f41b",
+    ),
+    "fi_FI-harri-medium": (
+        "a44167faa34caed940e4fcad139fcc35922266b2593bcebe77701774c0fb2389",
+        "3f9c9f76f74adf1fbe7279e41eea17d6610757e45effd6808bbea6be74b8916d",
+    ),
+    "it_IT-paola-medium": (
+        "6fc918b5a0ea6137382833dddfa567bffbe6a5060c02043c87192ee59c04210c",
+        "aea19c0a7fce29fbc359b93f10e7902854401e4c95ae2ea328ae516b15d296cf",
+    ),
+    "no_NO-talesyntese-medium": (
+        "b763aebe02e72c4628c4074c4b8b448f05ffe523b975bfcd58e2c5d531270c13",
+        "b0eb0491fc8bf9843d2beac8acf8773b6cf59274316406b36ff579ae8a1909d5",
+    ),
+    "pl_PL-gosia-medium": (
+        "38f66464240ed74f186e6b7dc13c6e3b22e023426299f25c2b3cc9dfa9373fbc",
+        "1aefb31a9d53ffe44a8163ff73ec833acb7a6253848f6bb0403d8a66f9c7510d",
+    ),
+    "pt_PT-tugão-medium": (
+        "223a7aaca69a155c61897e8ada7c3b13bc306e16c72dbb9c2fed733e2b0927d4",
+        "fe0918dfc0f1a89264a6eea4afe8e95d8e9fed3cc6c81b5c2f87fcb2b50c7320",
+    ),
+    "ru_RU-dmitri-medium": (
+        "f073356ebc4bd0f80c5af58df2953a5988bd5bdab1eb38635ce960b071fbefcb",
+        "667ef3117bc642c2892dff7690d8bdc8ca4228aeaa783b2dc1416df632855e0d",
+    ),
+    "tr_TR-fahrettin-medium": (
+        "39081c47270180e8a0dfac69b07bf329fb6d039fcc1279dbe26c2daf2848b190",
+        "93741b234acc5f123430a0e343f619e01cfda6b1dc0970ee80bce7da22b1a09b",
+    ),
+}
+FETCH_WAITS_S = (
+    5.0,
+    15.0,
+    45.0,
+)  # between the tries of a download that failed on the way
+RETRY_AFTER_MAX_S = 60.0  # the most a site's Retry-After is waited
 # Their voices are in the image (the Dockerfile fetches exactly these); the config's default too.
 DEFAULT_LANGUAGES = ("English", "French")
 # A voice's pitch factor: the voice is synthesized slower by it and played faster by it, so
@@ -140,14 +216,57 @@ def find_voice(key):
     return None
 
 
-def fetch(url, dest):
+def fetch(url, dest, sha256):
     """Downloads `url` to `dest` through a temporary name, so a download that dies leaves no
-    half file under the final one."""
+    half file under the final one, and checks its SHA-256 (`ValueError` when it differs). A
+    download that fails on the way (the site refusing too many requests, a server error, the
+    network) is tried again, after the site's Retry-After or FETCH_WAITS_S."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    for wait in (*FETCH_WAITS_S, None):
+        try:
+            _fetch_once(url, dest, sha256)
+            return
+        except urllib.error.HTTPError as e:
+            if wait is None or (e.code != 429 and e.code < 500):
+                raise
+            wait = _retry_after(e, wait)
+            reason = f"HTTP {e.code}"
+        except OSError as e:  # the network, a connection that died
+            if wait is None:
+                raise
+            reason = str(e)
+        print(
+            f"fetching {os.path.basename(dest)} failed ({reason}): again in {wait:.0f} s",
+            flush=True,
+        )
+        time.sleep(wait)
+
+
+def _fetch_once(url, dest, sha256):
     part = dest + ".part"
-    with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as f:
-        shutil.copyfileobj(response, f)
-    os.replace(part, dest)
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(part, "wb") as f:
+            for chunk in iter(lambda: response.read(1 << 20), b""):
+                digest.update(chunk)
+                f.write(chunk)
+        if digest.hexdigest() != sha256:
+            raise ValueError(
+                f"{os.path.basename(dest)} has SHA-256 {digest.hexdigest()}, not {sha256}"
+            )
+        os.replace(part, dest)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
+def _retry_after(error, default):
+    """The wait a 429 or 503 asks for in its Retry-After seconds, capped; else `default`."""
+    try:
+        asked = float(error.headers.get("Retry-After", ""))
+    except (TypeError, ValueError, AttributeError):
+        return default
+    return min(max(asked, 0.0), RETRY_AFTER_MAX_S)
 
 
 def ensure_voice(language):
@@ -164,8 +283,9 @@ def ensure_voice(language):
         flush=True,
     )
     t = time.time()
-    fetch(url + ".onnx.json", onnx + ".json")
-    fetch(url + ".onnx", onnx)
+    onnx_sha256, json_sha256 = VOICE_SHA256[key]
+    fetch(url + ".onnx.json", onnx + ".json", json_sha256)
+    fetch(url + ".onnx", onnx, onnx_sha256)
     print(f"fetched {key} in {time.time() - t:.1f}s", flush=True)
     return onnx
 

@@ -105,10 +105,11 @@ So `start()` only checks: an image missing or not verified (the four of them, fi
 | --- | --- | --- |
 | Recipes (compose, `naoqi/`: Dockerfiles, entrypoints, healthcheck, `services/`; `tts-engine/`; `perception-engine/`) | `docker/` | `naoqi_sim/docker/`, the package data ([project.md](../project.md), "Distribution") |
 | Image data (suites, `animations.pkg`, `hashes.json`) | `docker/image-data/<version>/` | `platformdirs.user_data_dir("naoqi-sim")/image-data/<version>/` |
-| `images.json` (verified image IDs) | `docker/image-data/images.json` (gitignored with the image data) | Next to the image data |
+| `images.json` (verified image IDs) | `docker/image-data/images.json` (gitignored with the image data) | In the default image data folder |
 | Build context | The recipes folder, with the image data folder of the version as a second, named context | The same |
 
 - `src/naoqi_sim/files.py` decides, once: the recipes are `naoqi_sim/docker/` when the package holds them (an installed wheel), else the checkout's `docker/` (the editable install has no package data). The image data folder is `NAOQI_SIM_IMAGE_DATA` when set, else `docker/image-data/` in a checkout and the user data directory when installed. Every default that names the image data folder (`fetch_and_build_images`, `check_images`, `NaoqiSim.start()`, `--image-data`) comes from there.
+- **`images.json` stays in the default image data folder** (`docker_images.RECORDS`, the folder `NAOQI_SIM_IMAGE_DATA` names when set) even when `fetch_and_build_images` downloads into another (`image_data=`, the command's `--image-data`): it records this machine's Docker images, not the downloads, and is where `start()` reads it, so images built from another folder run with no option of their own.
 - **`NAOQI_SIM_IMAGE_DATA`** lets a machine keep one copy of the suites (1.8 GB for 2.1 and 2.8, more with 2.5) for a checkout and the projects that depend on naoqi-sim, and lets a test point an installed naoqi-sim at a checkout's image data and verified images.
 - **The `image-data` build context.** naoqi-sim passes the image data folder to every `docker compose` call as `NAOQI_SIM_IMAGE_DATA`; compose gives each NAOqi build `additional_contexts: image-data: ${NAOQI_SIM_IMAGE_DATA:-./image-data}/<version>`, and the Dockerfile copies the suite and `animations.pkg` with `COPY --from=image-data` ([container.md](../container/container.md), "Images"). So the recipes are never copied next to the image data, the package data is read in place, and `--image-data DIR` builds from `DIR` (it used to download there while the build still read `docker/image-data/`). A `docker compose` run by hand from a checkout falls back to `./image-data`.
 
@@ -155,7 +156,7 @@ Both check Docker first (`DockerUnavailableError`).
 | `NotRunningError(NaoqiSimError)` | `url` or `status()` when not running |
 | `CameraNotFedError(NaoqiSimError)` | A camera covered or uncovered while the video input does not feed it |
 | `DockerUnavailableError`, `ImagesMissingError`, `ImagesOutdatedError`, `MissingExtraError`, `DeviceNotBuiltError`, `DeviceUnavailableError`, `PortInUseError` (each a `NaoqiSimError`) | Step 1 of `start()`, each naming what to do (start Docker, run `naoqi-sim fetch-and-build-images`, `naoqi-sim[viewer]` or `naoqi-sim[webcam]`, which device is missing, which host device or library is unavailable (no PortAudio, no default input device, a webcam that does not open), which port is taken) |
-| `BootError(NaoqiSimError)` | The NAOqi container, or then an engine's (`tts`, `perception`, `asr`) or the `tablet` one, exited, turned `unhealthy` or was not `healthy` within `ready_timeout_s` (at start or at verification); carries the end of its log |
+| `BootError(NaoqiSimError)` | The NAOqi container, or then an engine's (`tts`, `perception`, `asr`) or the `tablet` one, exited or was not `healthy` within `ready_timeout_s`, or an engine's turned `unhealthy` (NAOqi's may while it boots: [status-service.md](../container/status-service.md), "Healthcheck") (at start or at verification); carries the end of its log |
 | `FetchError(NaoqiSimError)`, `ImageBuildError(NaoqiSimError)` | `fetch_and_build_images`: a download or hash failure (naming the file), a failed `docker build` (with the end of its output) |
 
 `ConfigError` ([config.md](config.md)) comes from the loaders, before a `NaoqiSim` exists.

@@ -742,9 +742,8 @@ def test_a_microphone_that_cannot_open_fails_before_anything_starts(env, monkeyp
     assert not listening(config.ports.audio_output)
 
 
-@pytest.mark.parametrize("boot", ["exited", "unhealthy"])
-def test_a_failed_boot_stops_what_was_started(env, boot):
-    env.set(boot=boot)
+def test_a_failed_boot_stops_what_was_started(env):
+    env.set(boot="exited")
     config = sim_config(viewer=HEADLESS)
     naoqisim = sim.NaoqiSim(config, sink=MemorySink())
 
