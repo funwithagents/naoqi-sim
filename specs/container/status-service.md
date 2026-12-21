@@ -38,12 +38,12 @@ The service is called `NaoqiSim`. It exists only on naoqi-sim: no real robot or 
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `getVersion()` | string | The naoqi-sim version the image was built with (`NAOQI_SIM_VERSION`, see "Versions") |
-| `getNaoqiVersion()` | string | The suite's full NAOqi version: `2.1.4.13` or `2.8.7.4` |
+| `getNaoqiVersion()` | string | The suite's full NAOqi version: `2.1.4.13`, `2.5.10.7` or `2.8.7.4` |
 | `isReady()` | bool | `true` once the entrypoint has finished its sequence (see "Readiness") |
 | `setReady()` | — | Marks boot complete. Called by the entrypoint as the last step; publishes `NaoqiSim/Ready` |
 
 - Method names stay clear of the `ALModule` generics (`version`, `ping`, `exit`, `stop`...), since on 2.1 the service is an `ALModule`.
-- Object model per version as in [service-replacement.md](service-replacement.md): `naoqi_sim_status_almodule` (2.1, `naoqi.ALModule` on the broker) and `naoqi_sim_status_qiservice` (2.8, `qi.Session` service relayed by the gateway). Both are thin shells over `naoqi_sim_status_core`, Python 2.7 code kept importable under Python 3 so the fast tier tests it on the host.
+- Object model per version as in [service-replacement.md](service-replacement.md): `naoqi_sim_status_almodule` (2.1 and 2.5, `naoqi.ALModule` on the broker) and `naoqi_sim_status_qiservice` (2.8, `qi.Session` service relayed by the gateway). Both are thin shells over `naoqi_sim_status_core`, Python 2.7 code kept importable under Python 3 so the fast tier tests it on the host.
 - `naoqi-bin --version` prints only the two-component version (`2.1`, `2.8`), so the full version comes from the Dockerfile (`NAOQI_SIM_NAOQI_VERSION`).
 
 ### ALMemory keys
@@ -53,7 +53,7 @@ The module writes these at load. All values are plain strings except `NaoqiSim/R
 | Key | Value at boot | Who changes it later |
 | --- | --- | --- |
 | `NaoqiSim/Version` | naoqi-sim version | Nobody |
-| `NaoqiSim/NaoqiVersion` | `2.1.4.13` or `2.8.7.4` | Nobody |
+| `NaoqiSim/NaoqiVersion` | `2.1.4.13`, `2.5.10.7` or `2.8.7.4` | Nobody |
 | `NaoqiSim/Ready` | `0`; `1` after `setReady()`. Raised as an event, so a client can wait on it | The entrypoint, through `setReady()` |
 | `NaoqiSim/Camera/Top/Source`, `NaoqiSim/Camera/Bottom/Source` | `none` | The video input: what feeds each head camera (`render`, `webcam`), [video-input.md](../host/video-input.md) |
 | `NaoqiSim/Camera/Source` | `none` | The video input: the two cameras' keys summarized, for `status()` and a client that only wants to know whether the robot sees: `none` when no camera is fed, the one source feeding them, `mixed` when they differ |
@@ -127,10 +127,9 @@ The Dockerfiles declare it: `HEALTHCHECK --interval=5s --timeout=5s --start-peri
 
 ### Versions
 
-- `NAOQI_SIM_VERSION` is a build argument of both Dockerfiles, kept as an environment variable in the image (default `dev`). `docker/compose.yaml` passes `${NAOQI_SIM_VERSION:-dev}`; `naoqi-sim fetch-and-build-images` passes the installed package version (the live tests build through it too). Baked at build rather than read at run time because it describes the override modules inside the image.
+- `NAOQI_SIM_VERSION` is a build argument of the Dockerfiles, kept as an environment variable in the image (default `dev`). `docker/compose.yaml` passes `${NAOQI_SIM_VERSION:-dev}`; `naoqi-sim fetch-and-build-images` passes the installed package version (the live tests build through it too). Baked at build rather than read at run time because it describes the override modules inside the image.
 - `NAOQI_SIM_NAOQI_VERSION` is set by each Dockerfile next to the suite it extracts.
 
-- There is no `NaoqiSim/Perception/Source`: perception runs in the clients, not in naoqi-sim ([_overview.md](../_overview.md), "Perception and speech recognition").
 
 ## Open questions
 

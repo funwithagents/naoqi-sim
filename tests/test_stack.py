@@ -391,7 +391,7 @@ def test_the_robot_s_name_reaches_compose_as_its_hostname():
         )["NAOQI_SIM_ROBOT_NAME"]
 
     assert name(RobotSettings()) == "nao"  # a new NAO's
-    assert name(RobotSettings(name="bobby")) == "bobby"
+    assert name(RobotSettings(name="robby")) == "robby"
     compose = (files.RECIPES / "compose.yaml").read_text()
     assert (
         compose.count("hostname: ${NAOQI_SIM_ROBOT_NAME:-nao}") == 3

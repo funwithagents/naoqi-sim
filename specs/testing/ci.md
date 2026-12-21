@@ -40,11 +40,11 @@ One file, `.github/workflows/ci.yml`. It triggers on `pull_request`, on `push` t
 
 | Job | What |
 | --- | --- |
-| `check` | `uv sync --locked`, then `ruff check .`, `ruff format --check src tests tests-e2e docker/tts-engine`, `pyright` |
+| `check` | `uv sync --locked`, then `ruff check .`, `ruff format --check src tests tests-e2e docker/tts-engine docker/perception-engine docker/asr-engine`, `pyright` |
 | `fast-tier` | Matrix `ubuntu-24.04`, `macos-15`, `windows-2025`, `fail-fast: false`, steps in bash: the same sync; `uv run pytest -rs` (in parallel, [testing.md](testing.md), "Tooling"), with `-m "not container_code"` off Linux |
 | `e2e-sim` | A matrix over the NAOqi versions (`2.1`, `2.5`, `2.8`), `fail-fast: false`, each entry on its own runner: restore or build the version's images, then `uv run pytest tests-e2e -rs` on that version only |
 
-- The three jobs (seven runners: the fast tier's three entries and the live tier's two) run side by side and none waits on another: a run takes as long as its slowest job, a live entry.
+- The three jobs (seven runners: the check's, the fast tier's three entries and the live tier's three) run side by side and none waits on another: a run takes as long as its slowest job, a live entry.
 - **`--locked`**: the sync fails when `uv.lock` does not match `pyproject.toml`, so a dependency edit lands with its relock. The sync installs the `dev` group, so the `viewer` extra (naoqi-viewer, from its pinned Git commit) is there in every job.
 - **The format check covers the code directories only**, since `ruff format .` would reflow the Python blocks inside Markdown files. The Python in `docker/naoqi/services/` is Python 2.7, outside ruff ([project.md](../project.md)).
 - **Audio only where it is tested.** `sounddevice` is imported at the first stream of the device sink and when the microphone opens ([audio-output.md](../host/audio-output.md), [audio-input.md](../host/audio-input.md)): the `check` and `fast-tier` jobs fake it and need no sound system. The live entries get a **virtual loopback**, a PulseAudio null sink as the default output and its monitor as the default input (a virtual microphone wired to a virtual loudspeaker), so the live tier's loopback tests run on every push: the `mic` source, the robot's own speech coming back into the microphone, and the `DevicePlayer` sink ([testing.md](testing.md), "Live tier"). The `MemorySink` stays the live tier's sink for every other test.

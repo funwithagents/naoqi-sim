@@ -19,7 +19,7 @@ tests:
 
 **Status:** Implemented
 
-Design settled Nov 21, 2026 (a trial on 80 utterances, then a throwaway engine in front of both NAOqi versions). Built by [plans/202611211500_speech-recognition.md](../../plans/202611211500_speech-recognition.md). Languages beyond English and French settled Nov 26, 2026, built by [plans/202611262200_recognition-languages.md](../../plans/202611262200_recognition-languages.md). Words a model does not know settled Nov 30, 2026 ("Words the model does not know"), built by [plans/202611301836_asr-unknown-words.md](../../plans/202611301836_asr-unknown-words.md); its live test and the images' verification are still to run, hence `Updated`.
+Design settled Nov 21, 2026 (a trial on 80 utterances, then a throwaway engine in front of both NAOqi versions). Built by [plans/202611211500_speech-recognition.md](../../plans/202611211500_speech-recognition.md). Languages beyond English and French settled Nov 26, 2026, built by [plans/202611262200_recognition-languages.md](../../plans/202611262200_recognition-languages.md). Words a model does not know settled Nov 30, 2026 ("Words the model does not know"), built by [plans/202611301836_asr-unknown-words.md](../../plans/202611301836_asr-unknown-words.md).
 
 ## Purpose
 

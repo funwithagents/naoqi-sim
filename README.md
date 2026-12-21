@@ -133,9 +133,8 @@ from naoqi_sim import NaoqiSim
 
 
 async def main() -> None:
-    async with NaoqiSim(
-        "2.8"
-    ) as sim:  # starts the containers, stops them on the way out
+    # starts the containers, stops them on the way out
+    async with NaoqiSim("2.8") as sim:
         session = qi.Session()
         session.connect(sim.url)  # tcp://127.0.0.1:9559, as a NAO
         session.service("ALTextToSpeech").say("Hello, I am a simulated NAO.")

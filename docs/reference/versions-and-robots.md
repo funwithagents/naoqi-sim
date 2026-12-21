@@ -10,7 +10,7 @@ What runs on each NAOqi version, side by side. Where the simulated robot differs
 | 2.5.10.7 | Pepper 1.8 | 2.5.10.7 | about 7 GB |
 | 2.8.7.4 | NAO V6 | 2.8.7.4 | about 11 GB |
 
-The three engines (voice, faces, speech recognition) are shared by every version: 1.5 GB more, once. Each NAOqi version runs the robots that ran it, and no other: `--naoqi` picks the version, and `--robot-version` (or `robot.version`) the robot among that version's.
+The three engines (voice, faces, speech recognition) are shared by every version: their 1.5 GB is part of each figure above and is stored once. Each NAOqi version runs the robots that ran it, and no other: `--naoqi` picks the version, and `--robot-version` (or `robot.version`) the robot among that version's.
 
 ## What works where
 

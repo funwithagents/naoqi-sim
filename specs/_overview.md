@@ -27,19 +27,21 @@ This overview is the map of the whole project and the authority for naoqi-sim. E
 
 ## Architecture
 
-Two containers and one host side. Every NAOqi-specific decision stays in the containers; the host is a set of dumb devices.
+The NAOqi container, the engine containers beside it and one host side. Every NAOqi-specific decision stays in the containers; the host is a set of dumb devices.
 
 | Part | Runs where | Role | Spec |
 | --- | --- | --- | --- |
 | NAOqi container | Docker, `linux/amd64` | `naoqi-bin` from the user's suite (2.5: `naoqi-service`), one image per version, built locally; publishes 9559 only | [container.md](container/container.md) |
-| Override modules | Inside NAOqi (Python 2.7, plus one small native relay in C++ where a binary must be sent) | Replace or add NAOqi services in-process, so in-process callers (`ALAnimatedSpeech`, `ALDialog`, `ALBasicAwareness`) and host clients both reach them: `ALTextToSpeech`, `ALAudioDevice`, `ALAudioPlayer`, `ALFaceDetection`, `ALPeoplePerception` and the stubs of its dependents, the `NaoqiSim` status service | [service-replacement.md](container/service-replacement.md); one spec per service in [services/](services/) |
+| Override modules | Inside NAOqi (Python 2.7, plus one small native relay in C++ where a binary must be sent) | Replace or add NAOqi services in-process, so in-process callers (`ALAnimatedSpeech`, `ALDialog`, `ALBasicAwareness`) and host clients both reach them: `ALTextToSpeech`, `ALAudioDevice`, `ALAudioPlayer`, `ALSpeechRecognition`, `ALFaceDetection`, `ALPeoplePerception`, `ALEngagementZones` and the stubs of their dependents, `ALSystem`, a Pepper's `ALTabletService`, the `NaoqiSim` status service | [service-replacement.md](container/service-replacement.md); one spec per service in [services/](services/) |
 | `tts` container | Docker, native architecture | Turns text, marker and pause items into audio with exact marker offsets (Piper, one voice per language, the installed languages' voices loaded at start) and streams it to the host | [tts-engine.md](container/tts-engine.md) |
 | `perception` container | Docker, native architecture | Finds faces in the frames the NAOqi container posts to it (OpenCV's YuNet) and answers boxes, landmarks and scores | [perception-engine.md](container/perception-engine.md) |
+| `asr` container | Docker, native architecture | Listens for the phrases `ALSpeechRecognition` gives it in the microphones' audio the NAOqi container posts (Vosk, one model per language) | [asr-engine.md](container/asr-engine.md) |
+| `tablet` container | Docker, native architecture, with a Pepper's tablet only | A headless Chromium showing what `ALTabletService` asks for, with its driver and its viewer | [tablet.md](services/tablet.md) |
 | Host devices | Host (Python 3), owned by a running `NaoqiSim` | Audio output (plays the PCM it receives); audio, video and touch inputs | [devices.md](host/devices.md), one spec per device in [host/](host/) |
 | `NaoqiSim` object and config | Host (Python 3), in the caller's process | Built from a `NaoqiSimConfig`; `start()`/`stop()` run the containers, the host devices and the simulated world. Behind the CLI, the live tests and any Python program that runs a simulated NAO | [api.md](runtime/api.md), [config.md](runtime/config.md) |
 | Host link | Containers to host, one TCP port | Carries what qi cannot: microphone PCM into `ALAudioDevice`, its subscriptions out | [devices.md](host/devices.md), "The host link" |
 | Simulated world | Host, naoqi-viewer's own viewer process, started by `NaoqiViewer.launch()` | The robot's model (a NAO or a Pepper) posed from naoqi-sim's NAOqi in a scene, the window, head-camera renders | [viewer.md](host/viewer.md) |
-| `naoqi-sim` CLI | Host | `fetch-and-build-images` (built), `run`, `cleanup`, `status`, `logs`, over the `NaoqiSim` object | [cli.md](runtime/cli.md) |
+| `naoqi-sim` CLI | Host | `fetch-and-build-images`, `fetch-meshes`, `run`, `config`, `status`, `cleanup`, `logs`, over the `NaoqiSim` object | [cli.md](runtime/cli.md) |
 
 - Clients reach every NAOqi service, built-in or replaced, on `127.0.0.1:9559`, as on a NAO. On 2.8, the suite's own `qi-secure-gateway` serves that port and relays the service processes, as on a NAO 6.
 - The containers reach the host through `host.docker.internal` (`host-gateway` on Linux): the `tts` container streams speech to the audio output on 9562, the NAOqi container's `ALAudioDevice` connects to the host link on 9563 and its `ALAudioPlayer` to 9562. The `perception` container is reached by the NAOqi container only.
@@ -59,8 +61,8 @@ Two containers and one host side. Every NAOqi-specific decision stays in the con
 | `NaoqiSimConfig`, `NaoqiSim` object, CLI | Built and tested: `naoqi-sim run`/`status`/`cleanup`/`logs`, the live tier runs through `NaoqiSim` ([config.md](runtime/config.md), [api.md](runtime/api.md), [cli.md](runtime/cli.md)) |
 | Host link | Built and tested, with the audio input ([devices.md](host/devices.md)) |
 | Audio input, `ALAudioDevice` replacement | Built and tested on the three versions: `ALAudioDevice` with its native relay, the fake source tests play into, the host microphone, the robot hearing its own voice; on CI over a virtual audio loopback ([audio-input.md](host/audio-input.md), [audio-device.md](services/audio-device.md)) |
-| Video input | Built and tested with the render source and the webcam on the three versions: VGA frames of both head cameras at `video_input.fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
-| Touch input, controls page | Built: a NAO's 13 sensors or a Pepper's 8 written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity on a NAO (with `_ALBrightnessStatistics` on 2.8; none yet on a Pepper), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
+| Video input | Built and tested with the render source and the webcam on the three versions: VGA frames of both head cameras at each camera's `fps`, NAOqi converting per subscriber; the webcam source on either camera, behind the `webcam` extra ([video-input.md](host/video-input.md)) |
+| Touch input, controls page | Built: a NAO's 13 sensors or a Pepper's 8 written to ALMemory for `ALTouch`, `sim.touch`, the camera cover, each version's gesture that stops an activity (with `_ALBrightnessStatistics` on 2.8 and 2.5), the controls page and its HTTP API ([touch-input.md](host/touch-input.md), [controls.md](host/controls.md), [brightness-statistics.md](services/brightness-statistics.md)) |
 | `ALAudioPlayer` replacement | Built and tested on the three versions: a NAO's API, WAV/OGG through the suite's libsndfile and MP3 through mpg123, mixed with speech, a C++ front for `stop(id)` ([audio-player.md](services/audio-player.md)) |
 | Simulated world (naoqi-viewer sim mode) | Built and tested: the window, and the headless viewer rendering both head cameras for the video input, in the live tier and CI ([viewer.md](host/viewer.md)) |
 | Props (`sim.props`: faces and objects in the scene) | Built and tested on the three versions (2.5 since Dec 4, 2026, with naoqi-viewer's Pepper): faces and objects spawned in the scene's or the robot's frame, the live tier's red ball ([props.md](host/props.md)) |
@@ -105,7 +107,7 @@ Details and measurements: [container.md](container/container.md) and [service-re
 
 Specified in [container.md](container/container.md), including the robot packages: the `animations` package (the `animations/Stand/Gestures/*` behaviours that `ALAnimatedSpeech` runs) is extracted from the public robot image and installed at boot as a system package; the user installs anything else (the sound set) as on a robot, and a volume per version keeps it. Each image also matches the modules a NAO of its version runs: on 2.1 the entrypoint launches the autonomous abilities the desktop suite ships without loading (`ALBasicAwareness`, `ALAutonomousMoves`, blinking, expressiveness), then Autonomous Life after them ("Matching a real NAOqi robot's modules").
 
-The **`NaoqiSim` status service** ([status-service.md](container/status-service.md)) is the identity of a naoqi-sim target: the desktop `naoqi-bin` has no `ALSystem` (naoqi-sim's own, [system.md](services/system.md), answers as a robot's would), so this is how a client learns that the target is naoqi-sim, the naoqi-sim and NAOqi versions, which host devices are attached (`NaoqiSim/Camera/Source`, `NaoqiSim/Audio/Source`, `none` when no device feeds them; `NaoqiSim/Audio/Channels` comes with the audio input) and whether boot is complete (`NaoqiSim/Ready`). The Docker healthcheck calls it. naoqi-viewer already relies on it (service exists means `naoqi-sim`), so the name and the keys are a contract between the packages.
+The **`NaoqiSim` status service** ([status-service.md](container/status-service.md)) is the identity of a naoqi-sim target: the desktop `naoqi-bin` has no `ALSystem` (naoqi-sim's own, [system.md](services/system.md), answers as a robot's would), so this is how a client learns that the target is naoqi-sim, the naoqi-sim and NAOqi versions, which host devices are attached (`NaoqiSim/Camera/Source`, summarizing `NaoqiSim/Camera/Top/Source` and `NaoqiSim/Camera/Bottom/Source`, and `NaoqiSim/Audio/Source`, `none` when no device feeds them; `NaoqiSim/Audio/Channels` comes with the audio input) and whether boot is complete (`NaoqiSim/Ready`). The Docker healthcheck calls it. naoqi-viewer already relies on it (service exists means `naoqi-sim`), so the name and the keys are a contract between the packages.
 
 ## Host services
 
@@ -113,10 +115,10 @@ Specified in [devices.md](host/devices.md): the simulated robot's inputs and out
 
 | Device | Spec | Through |
 | --- | --- | --- |
-| Audio output (loudspeaker, WAV, memory) | [audio-output.md](host/audio-output.md) | Its own TCP protocol on 9562, fed by the `tts` engine and later `ALAudioPlayer` |
+| Audio output (loudspeaker, WAV, memory) | [audio-output.md](host/audio-output.md) | Its own TCP protocol on 9562, fed by the `tts` engine, `ALAudioPlayer` and a Pepper's tablet |
 | Audio input (fake source driven from code, host microphone); the robot hears itself | [audio-input.md](host/audio-input.md) | The host link, into the `ALAudioDevice` replacement |
 | Video input (naoqi-viewer render, webcam) | [video-input.md](host/video-input.md) | qi: `ALVideoDevice.putImage` |
-| Touch input (the API in tests, the controls page for a person; clicks in the sim window later) | [touch-input.md](host/touch-input.md), [controls.md](host/controls.md) | qi: ALMemory |
+| Touch input (the API in tests, the controls page for a person) | [touch-input.md](host/touch-input.md), [controls.md](host/controls.md) | qi: ALMemory |
 
 - The host knows nothing about NAOqi: no tags, no events, no `say()` semantics. Where it needs NAOqi (video injection, touch, the viewer reading joint state), it is an ordinary qi client.
 - The **host link** carries only what qi cannot: microphone PCM into the container and the `ALAudioDevice` subscriptions out, on one port the containers connect out to, with the toolkit's framing ([devices.md](host/devices.md), "The host link").
@@ -160,7 +162,7 @@ Clients get camera images and microphone audio through the standard NAOqi servic
 
 ## Perception
 
-Decided Oct 29, 2026, reversing the Oct 9 decision that left every detector to the clients: a sim that behaves like a NAO must detect faces and people, since the Face Detection and Face Tracker boxes, `ALTracker`, `ALBasicAwareness` and Autonomous Life's user sessions are built on them. naoqi-sim adds `ALFaceDetection` ([services/face-detection.md](services/face-detection.md)) and replaces `ALPeoplePerception` ([services/people-perception.md](services/people-perception.md)) inside NAOqi, as it replaced `ALTextToSpeech`: the modules read the frames `ALVideoDevice` serves, post them to the `perception` container ([container/perception-engine.md](container/perception-engine.md), OpenCV's YuNet), and publish `FaceDetected` and the people-perception contract with a NAO's formats and NAOqi's own angles and frames. The built-in awareness and tracker then turn the head toward a face prop ([host/props.md](host/props.md)) or a person in front of the webcam, and on 2.8 and 2.5 a user session opens on the tracked person. The modules whose modularity processes chain to the built-in people perception (`ALEngagementZones`, `ALGazeAnalysis`, `ALSittingPeopleDetection`, 2.8's `ALWavingDetection` and `_UserIdentification`; 2.8's tracking processes kept, with the shared settings they read loaded by naoqi-sim) are API-only stubs ([services/perception-stubs.md](services/perception-stubs.md)), so both images serve exactly their baseline's services.
+Decided Oct 29, 2026, reversing the Oct 9 decision that left every detector to the clients: a sim that behaves like a NAO must detect faces and people, since the Face Detection and Face Tracker boxes, `ALTracker`, `ALBasicAwareness` and Autonomous Life's user sessions are built on them. naoqi-sim adds `ALFaceDetection` ([services/face-detection.md](services/face-detection.md)) and replaces `ALPeoplePerception` ([services/people-perception.md](services/people-perception.md)) inside NAOqi, as it replaced `ALTextToSpeech`: the modules read the frames `ALVideoDevice` serves, post them to the `perception` container ([container/perception-engine.md](container/perception-engine.md), OpenCV's YuNet), and publish `FaceDetected` and the people-perception contract with a NAO's formats and NAOqi's own angles and frames. The built-in awareness and tracker then turn the head toward a face prop ([host/props.md](host/props.md)) or a person in front of the webcam, and on 2.8 and 2.5 a user session opens on the tracked person. `ALEngagementZones` is replaced too, sorting that population into a NAO's zones ([services/engagement-zones.md](services/engagement-zones.md)). The other modules whose modularity processes chain to the built-in people perception (`ALGazeAnalysis`, `ALSittingPeopleDetection`, 2.8's `ALWavingDetection` and `_UserIdentification`; 2.8's tracking processes kept, with the shared settings they read loaded by naoqi-sim) are API-only stubs ([services/perception-stubs.md](services/perception-stubs.md)), so both images serve exactly their baseline's services.
 
 Still the clients': movement detection (the built-in `ALMovementDetection` stays, silent on the desktop). A client that does its own perception silences naoqi-sim's modules as it silences a robot's: `pause(True)` ([container/naoqi-fidelity.md](container/naoqi-fidelity.md)), never a replacement.
 
@@ -180,13 +182,15 @@ Specified in [cli.md](runtime/cli.md).
 | Command | Purpose |
 | --- | --- |
 | `naoqi-sim fetch-and-build-images --naoqi VERSION [VERSION]` | Fetch the image data, build and verify the images: the one slow step, before `run` ([api.md](runtime/api.md), "Images") |
-| `naoqi-sim run [--config FILE]` | Load a `NaoqiSimConfig` ([config.md](runtime/config.md); none: the defaults), start a `NaoqiSim` ([api.md](runtime/api.md)) and stay in the foreground until Ctrl-C, which stops everything |
+| `naoqi-sim fetch-meshes` | Fetch the robots' meshes the simulated world shows ([viewer.md](host/viewer.md)) |
+| `naoqi-sim run --naoqi VERSION [options]` or `run --config FILE` | Build a `NaoqiSimConfig` from the robot options or load it from a file ([config.md](runtime/config.md)), start a `NaoqiSim` ([api.md](runtime/api.md)) and stay in the foreground until Ctrl-C, which stops everything |
+| `naoqi-sim config --naoqi VERSION [options]` | Print the config `run` would start with the same options, to save and edit |
 | `naoqi-sim cleanup` | Remove the containers a run that died without stopping left behind |
 | `naoqi-sim status` / `naoqi-sim logs` | Health of the containers, the overrides and the host link |
 
 `naoqi-sim probe` (the capability report below) is deferred with the probe.
 
-The CLI is a thin shell over the `NaoqiSim` object: `run` is `NaoqiSim.from_json_file(FILE).start()` then waiting for Ctrl-C, and every check (Docker, verified images, the viewer extra) happens in `start()`. The live tests run their stacks through `NaoqiSim` too.
+The CLI is a thin shell over the `NaoqiSim` object: `run` is a `NaoqiSim` built from the options' config or the file's, `start()`, then waiting for Ctrl-C, and every check (Docker, verified images, the viewer extra) happens in `start()`. The live tests run their stacks through `NaoqiSim` too.
 
 ## Capability probe
 
@@ -221,11 +225,11 @@ Two tiers ([testing.md](testing/testing.md)): a fast, deterministic `tests/` tie
 
 ## Speech recognition
 
-Decided Nov 21, 2026, reversing the line that left it to the clients: `ALDialog` and the Speech Reco box are built on `ALSpeechRecognition`, and a sim that runs a NAO's dialogs must hear. naoqi-sim adds the module inside NAOqi on the three versions, with a NAO's API, statuses and events (measured on a real NAO 2.1), the microphones' audio taken from its own `ALAudioDevice`, and an `asr` engine container that listens for the phrases a script or the dialog gives it ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)). Autonomous life starting the main dialog by itself (a person in zone 1) is the next step, with life's own pieces.
+Decided Nov 21, 2026, reversing the line that left it to the clients: `ALDialog` and the Speech Reco box are built on `ALSpeechRecognition`, and a sim that runs a NAO's dialogs must hear. naoqi-sim adds the module inside NAOqi on the three versions, with a NAO's API, statuses and events (measured on a real NAO 2.1), the microphones' audio taken from its own `ALAudioDevice`, and an `asr` engine container that listens for the phrases a script or the dialog gives it ([speech-recognition.md](services/speech-recognition.md), [asr-engine.md](container/asr-engine.md)). What Autonomous Life needs to start a dialog activity by itself (a person in zone 1) is built too: the zones and the launchpad's people keys ([engagement-zones.md](services/engagement-zones.md), [launchpad-people.md](services/launchpad-people.md)); the activity is a robot package the user installs.
 
 ## Milestones
 
-The toolkit document numbers the milestones across the three packages; naoqi-sim's share is below, with the toolkit's number.
+naoqi-sim's milestones, in order. "toolkit N" is the number a milestone had in the plan of the wider toolkit naoqi-sim was first designed in.
 
 1. **Validation** (done, Oct 8, 2026; toolkit 1): a module loaded into NAOqi serves a host client; a host-registered service is called back from the container; the built-in `ALTextToSpeech` is replaced, with `ALAnimatedSpeech` using the replacement. On 2.1 and 2.8.
 2. **Speech path** (done except subtitles; toolkit 7): `ALTextToSpeech` replacement, `tts` container, audio output, under test on both versions (plan [202610081257](../plans/202610081257_baseline-tests-speech-path.md)).

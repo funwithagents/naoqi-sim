@@ -81,7 +81,7 @@ The user mutes their microphone (decided Nov 27, 2026): the robot then hears not
 
 ### Chunks
 
-- Each format's stream is cut in chunks of a fixed number of samples per channel: **4096 at 48 kHz, 1365 at 16 kHz** (about 85 ms), the values clients report from NAO robots; provisional (open question 1), one constant per rate in `audio_input.py`.
+- Each format's stream is cut in chunks of a fixed number of samples per channel: **4096 at 48 kHz, 1365 at 16 kHz** (about 85 ms), the values measured on a real NAO 2.1 (open question 1, closed), one constant per rate in `audio_input.py`.
 - **Real time.** Each stream is paced on its own sample clock: chunk `k` is sent when its last sample is due, `t0 + (k + 1) × samples / rate` after the stream starts, never in bursts; a late slot is sent at once and the schedule kept, not reset.
 - **Energy.** When the need asks for it, the host computes each microphone's energy, the RMS of the 48 kHz four-channel signal over the last 4096 samples, in [0, 32768], and sends it on that cadence.
 
@@ -89,7 +89,7 @@ The user mutes their microphone (decided Nov 27, 2026): the robot then hears not
 
 A NAO's microphones hear its loudspeaker, so naoqi-sim's do too; nothing is muted while the robot speaks.
 
-- **The host microphone** hears the host's loudspeaker through the room, as it is. The `DevicePlayer` and the microphone open their streams at low latency (`latency="low"`), so the robot's voice comes back about when a NAO's would.
+- **The host microphone** hears the host's loudspeaker through the room, as it is. The microphone opens its stream at low latency (`latency="low"`) and the `DevicePlayer` at the shortest buffer that holds its ticks ([audio-output.md](audio-output.md), "The device's buffer": `"low"`, `"high"` on macOS), so the robot's voice comes back about when a NAO's would.
 - **The fake source** hears the audio output: every chunk the audio output plays ([audio-output.md](audio-output.md), "Listeners"), the mix of speech and sounds, is added to the fake room from the moment it is due to play, resampled to 48 kHz, on all four microphones, at **half its level** (provisional, open question 3). A stopped or cut stream stops being heard with it, up to the chunk already handed over (one tick of the mix at most).
 - So a client tested against naoqi-sim has to cope with hearing the robot, exactly as on a NAO (for example by not listening between `ALTextToSpeech`'s `TextStarted` and `TextDone`). naoqi-sim keeps nothing from the client that a NAO would give it.
 - A **microphone gate** (zeros while the robot plays, plus a tail) was designed and built, then removed on October 11, 2026, because it made naoqi-sim differ from a NAO: open question 4.
@@ -104,7 +104,7 @@ The audio input's messages on the host link ([devices.md](devices.md), "The host
 | `pcm` | host → container | `format` (as in `need`), `channels` (1 or 4), `samples` (per channel) | s16le, interleaved or deinterleaved as the format says |
 | `energy` | host → container | `left`, `right`, `front`, `rear` (floats) | — |
 
-- `need` is sent whenever the set of formats or the energy flag changes, and again after every reconnect; `{"formats": [], "energy": false}` means nothing is needed. The host opens the microphone only while something is needed; the fake source's sounds run on the wall clock either way.
+- `need` is sent whenever the set of formats or the energy flag changes, and again after every reconnect; `{"formats": [], "energy": false}` means nothing is needed. The host produces chunks only while something is needed (the microphone itself stays open for the whole run, "The host microphone"); the fake source's sounds run on the wall clock either way.
 - **The producer outlives a failed block.** A block that fails (a source's read) is logged, the first time with its traceback and then at DEBUG, and production starts over a block later: the robot never goes deaf while the device says it runs. The fake source reads each sound's samples once per block, so the robot's voice cut by the audio output meanwhile (`hear(b"")`) is read as cut.
 - A `need` that arrives before the device has started (step 6 of `NaoqiSim.start()`) is kept and served once it starts.
 - The container stamps each chunk with its own clock on arrival ([audio-device.md](../services/audio-device.md), "Delivery").

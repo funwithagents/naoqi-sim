@@ -32,7 +32,7 @@ uv run naoqi-sim fetch-and-build-images --naoqi 2.1 2.8   # the images; again af
 uv run naoqi-sim run --naoqi 2.8 --viewer --mic --controls
 
 uv run ruff check .
-uv run ruff format .
+uv run ruff format src tests tests-e2e docker/tts-engine docker/perception-engine docker/asr-engine
 uv run pyright
 uv run pytest                              # the fast tier
 uv run pytest tests-e2e                    # the live tier: stop any running naoqi-sim first

@@ -27,8 +27,6 @@ tests:
 
 Several simulated robots run on one machine at the same time, each on its own ports, from the same images: two NAOs for an application where robots talk to each other, a NAO and a Pepper side by side, a test run beside a sim a person is using. One field chooses a sim's ports, `naoqi.port`; everything else follows from it. A config that leaves it out runs exactly as before, on 9559.
 
-Until this is built, the ports, the compose project and the container names are fixed, and one naoqi-sim runs per machine ([api.md](api.md), "One naoqi-sim per machine").
-
 ## Decided
 
 ### One field: `naoqi.port`
@@ -98,7 +96,7 @@ The commands and functions that reach a running sim without its `NaoqiSim` objec
 - **`cleanup(port=None)`**: removes what dead sims left behind. A sim is alive when its audio output's port is taken. With a port, that sim's leftovers, or a `NaoqiSimError` when it is alive, as today. Without, those of every sim that is not alive, leaving the live ones alone (logged); when sims are found and every one is alive, nothing is left behind and it is the `NaoqiSimError` of old, naming them.
 - **`naoqi-sim status [--port P]`**: without a port, every sim found, one after the other, each headed by its URL; exit code 0 when at least one sim is found and every one found is ready. With a port, that sim alone.
 - **`naoqi-sim logs [--port P]`**: one sim's logs. Without a port, the only sim found; with several found, it exits 2 naming their ports.
-- **`naoqi-sim cleanup [--port P]`**: `cleanup(port)`, printing what it removed per sim.
+- **`naoqi-sim cleanup [--port P]`**: `cleanup(port)`, printing the containers it removed on one line.
 - **`naoqi-sim run --port P`** and **`naoqi-sim config --port P`**: the robot option that sets `naoqi.port`.
 
 ### In one process

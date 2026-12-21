@@ -51,7 +51,7 @@ def files(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(dir=tmp_path, zones=zones)
 
 
-def system(files, env=NAO_21, hostname="bobby", log=None) -> core.System:
+def system(files, env=NAO_21, hostname="robby", log=None) -> core.System:
     return core.System(
         env=env,
         hostname=hostname,
@@ -87,10 +87,10 @@ def test_system_info_names_the_robot_the_sim_runs(files, env, build_id):
 
 
 def test_the_robots_name_is_the_hostname_and_cannot_be_changed(files):
-    s = system(files, hostname="bobby")
-    assert s.call("robotName", []) == "bobby"
+    s = system(files, hostname="robby")
+    assert s.call("robotName", []) == "robby"
     assert s.call("setRobotName", ["nao2"]) is False
-    assert s.call("robotName", []) == "bobby"
+    assert s.call("robotName", []) == "robby"
 
 
 def test_without_a_hostname_given_it_reads_the_machines(files):

@@ -13,6 +13,7 @@ tests:
   - tests/test_host_link.py
   - tests/test_stack.py
   - tests/test_audio_input.py
+  - tests/test_touch_input.py
   - tests-e2e/test_audio_input_live.py
 ---
 
@@ -28,7 +29,7 @@ Each device is named after its role on the robot, not after what implements it: 
 
 | Device | Spec | Direction | Talks to NAOqi through | State |
 | --- | --- | --- | --- | --- |
-| Audio output | [audio-output.md](audio-output.md) | The robot's voice and sounds, out | Its own TCP protocol, fed by the `tts` engine and later [`ALAudioPlayer`](../services/audio-player.md) | Built, with its audio sinks; mixing specified |
+| Audio output | [audio-output.md](audio-output.md) | The robot's voice and sounds, out | Its own TCP protocol, fed by the `tts` engine, [`ALAudioPlayer`](../services/audio-player.md) and a Pepper's tablet | Built, with its audio sinks and its mixing |
 | Audio input | [audio-input.md](audio-input.md) | Microphone, or sounds played from code, in | The host link, into the [`ALAudioDevice`](../services/audio-device.md) replacement | Built, with the fake source and the host microphone |
 | Video input | [video-input.md](video-input.md) | Head cameras (naoqi-viewer render or webcam), in | qi: `ALVideoDevice.putImage` | Built, with the render and the webcam sources |
 | Touch input | [touch-input.md](touch-input.md) | Head, hand and foot sensors, in, from the API and the controls page ([controls.md](controls.md)) | qi: ALMemory (the sensors' value keys) | Built, always on |

@@ -201,8 +201,8 @@ OPTIONS = [
         on("2.1", robot=RobotSettings(type="nao", version="v4")),
     ),
     (
-        ["--naoqi", "2.8", "--robot-name", "bobby"],
-        on("2.8", robot=RobotSettings(name="bobby")),
+        ["--naoqi", "2.8", "--robot-name", "robby"],
+        on("2.8", robot=RobotSettings(name="robby")),
     ),
     (
         ["--naoqi", "2.8", "--viewer"],

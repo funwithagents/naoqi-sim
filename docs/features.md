@@ -41,7 +41,7 @@ The tables below describe a NAO, on NAOqi 2.1 or 2.8. A Pepper, on NAOqi 2.5, ha
 |---|---|
 | **`ALAutonomousLife`** | NAOqi's own, on 2.1, 2.5 and 2.8: `solitary` and `interactive`, focused activities, launch conditions that depend on people. A Pepper does not go `interactive` by itself yet ([a Pepper's own](reference/versions-and-robots.md#a-peppers-own)) |
 | **`ALDialog`** | NAOqi's own, listening through the speech recognition and speaking through the voice |
-| **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8; none yet on a Pepper (2.5) |
+| **Stopping an activity** | Each version's gesture: the three head sensors held three seconds on 2.1; a hand over the top camera and the front sensor on 2.8, and the same on a Pepper (2.5) |
 
 ## Touch and controls
 
@@ -78,4 +78,4 @@ naoqi-sim fetch-and-build-images --naoqi 2.5    # about 1.3 GB of downloads, a 3
 naoqi-sim run --naoqi 2.5 --viewer --webcam --mic --controls
 ```
 
-`run` takes the same options on 2.5 as on the other versions. NAOqi answers on `127.0.0.1:9559` as for a NAO, and Choregraphe 2.5.10.7 connects to it. [examples/configs/2.5.json](../examples/configs/2.5.json) is the config of the command above.
+`run` takes the same options on 2.5 as on the other versions. NAOqi answers on `127.0.0.1:9559` as for a NAO, and Choregraphe 2.5.10.7 connects to it. [examples/configs/2.5.json](../examples/configs/2.5.json) is the config of the command above with `--tablet`, which opens the Pepper's tablet in your browser.
