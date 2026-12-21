@@ -2,7 +2,9 @@
 "The webcam source").
 
 `cv2` comes with the `naoqi-sim[webcam]` extra and is imported only when a camera's source is
-`webcam`. A `Webcam` reads its camera on a thread of its own and keeps the newest frame; the video
+`webcam`. Every capture asks its camera for the block's size before its first read: on macOS a
+webcam has one mode shared by every program reading it, and asking for nothing would switch it
+to its largest under them. A `Webcam` reads its camera on a thread of its own and keeps the newest frame; the video
 input takes it at its camera's `fps`, centre-cropped to the NAO camera's 4:3, scaled to VGA and
 converted to RGB. A camera that stops delivering is logged once and reopened every few seconds:
 the robot never stops on a camera problem.
@@ -34,6 +36,7 @@ class Capture(Protocol):
 
     def isOpened(self) -> bool: ...
     def read(self) -> tuple[bool, Any]: ...
+    def set(self, prop: int, value: float) -> bool: ...
     def getBackendName(self) -> str: ...
     def release(self) -> None: ...
 
@@ -55,6 +58,19 @@ def open_capture(device: int) -> Capture:
     return _cv2().VideoCapture(device)
 
 
+def _open(
+    device: int, size: tuple[int, int], opener: Callable[[int], Capture] | None
+) -> Capture:
+    """Webcam `device` opened and asked for `size` (width, height), before anything reads it.
+    A camera without that mode gives another, which the frames' first size shows."""
+    cv2 = _cv2()
+    capture = (opener or open_capture)(device)
+    width, height = size
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    return capture
+
+
 def _permission_hint() -> str:
     if platform.system() != "Darwin":
         return ""
@@ -66,16 +82,17 @@ def _permission_hint() -> str:
 
 def check_webcam(
     device: int,
+    size: tuple[int, int],
     keys: Iterable[str],
     opener: Callable[[int], Capture] | None = None,
 ) -> None:
-    """Webcam `device` opens and gives a frame (step 1 of `NaoqiSim.start()`), released after.
+    """Webcam `device` opens at `size` and gives a frame (step 1 of `NaoqiSim.start()`),
+    released after. It asks for the size too, so even the check leaves the mode alone.
     `keys` are the config keys whose source it is, for the error. On macOS, a first call on
     the main thread is what asks the user for the camera permission (OpenCV needs the main
     thread's run loop for that)."""
-    _cv2()
     where = f"{' and '.join(f'{key}.source' for key in keys)} 'webcam'"
-    capture = (opener or open_capture)(device)
+    capture = _open(device, size, opener)
     try:
         if not capture.isOpened():
             raise DeviceUnavailableError(
@@ -109,18 +126,21 @@ def to_vga(bgr: np.ndarray) -> np.ndarray:
 
 class Webcam:
     """One host webcam, captured from `start()` to `stop()` on its own thread: a `FrameSource`
-    serving its newest frame, which one or both cameras can take."""
+    serving its newest frame, which one or both cameras can take, opened at `size` (width,
+    height)."""
 
     name = "webcam"
 
     def __init__(
         self,
         device: int,
+        size: tuple[int, int],
         opener: Callable[[int], Capture] | None = None,
         retry_s: float = RETRY_S,
         frame_timeout_s: float = FRAME_TIMEOUT_S,
     ):
         self.device = device
+        self.size = size
         self._opener = opener
         self._retry_s = retry_s
         self._frame_timeout_s = frame_timeout_s
@@ -178,7 +198,7 @@ class Webcam:
     def _capture(self, stopping: threading.Event) -> str:
         """Open the camera and read it until it fails or the webcam stops: what went wrong."""
         try:
-            capture = (self._opener or open_capture)(self.device)
+            capture = _open(self.device, self.size, self._opener)
         except Exception as e:  # noqa: BLE001 (a backend error must not end the device)
             return f"cannot open it: {e}"
         live = False
@@ -199,11 +219,17 @@ class Webcam:
                     live = True
                     self._failing = False
                     height, width = image.shape[:2]
+                    asked = (
+                        ""
+                        if (width, height) == self.size
+                        else ", asked {}x{}".format(*self.size)
+                    )
                     log.info(
-                        "webcam %d is live: %dx%d (%s)",
+                        "webcam %d is live: %dx%d%s (%s)",
                         self.device,
                         width,
                         height,
+                        asked,
                         _backend(capture),
                     )
             return ""

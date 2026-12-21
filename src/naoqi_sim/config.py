@@ -30,6 +30,7 @@ ViewerVariant = Literal["auto", "placeholder", "aldebaran"]
 RobotPosture = Literal["crouch", "stand", "sit"]
 
 MAX_FPS = 30  # a NAO camera's highest frame rate
+MAX_WEBCAM_SIDE = 8192  # the largest width or height a camera block may ask of a webcam
 _ROBOT_NAME = re.compile(
     r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 )  # a hostname's label
@@ -699,6 +700,10 @@ class CameraSettings(_Loaders):
     source: VideoInputSource = "none"
     fps: int = 15  # frames injected per second into this camera
     device: int = 0  # webcam index, used by "webcam"
+    # The size asked of the webcam, used by "webcam": on macOS a webcam's mode is shared by
+    # every program reading it, so asking for nothing (OpenCV's largest) changes theirs.
+    width: int = 1280
+    height: int = 720
 
     def __post_init__(self) -> None:
         _check_choice(self.source, VideoInputSource, "source")
@@ -710,11 +715,32 @@ class CameraSettings(_Loaders):
             raise ConfigError(
                 f"must be a non-negative integer, got {self.device!r}", key="device"
             )
+        for key in ("width", "height"):
+            value = getattr(self, key)
+            if not 1 <= value <= MAX_WEBCAM_SIDE:
+                raise ConfigError(
+                    f"must be an integer from 1 to {MAX_WEBCAM_SIDE}, got {value!r}",
+                    key=key,
+                )
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """The size asked of the webcam, (width, height)."""
+        return (self.width, self.height)
 
     @classmethod
     def parse(cls, data: Any, path: str) -> Self:
         return _parse_block(
-            cls, data, path, {"source": _as_str, "fps": _as_int, "device": _as_int}
+            cls,
+            data,
+            path,
+            {
+                "source": _as_str,
+                "fps": _as_int,
+                "device": _as_int,
+                "width": _as_int,
+                "height": _as_int,
+            },
         )
 
 
@@ -725,6 +751,20 @@ class VideoInputSettings(_Loaders):
 
     top: CameraSettings = field(default_factory=CameraSettings)
     bottom: CameraSettings = field(default_factory=CameraSettings)
+
+    def __post_init__(self) -> None:
+        top, bottom = self.top, self.bottom
+        if (
+            top.source == bottom.source == "webcam"
+            and top.device == bottom.device
+            and top.size != bottom.size
+        ):
+            raise ConfigError(
+                f"webcam {bottom.device} feeds both cameras, so they share one capture and "
+                f"must ask it for the same size: the top camera asks "
+                f"{top.width}x{top.height}, the bottom one {bottom.width}x{bottom.height}",
+                key="bottom",
+            )
 
     @property
     def sources(self) -> dict[str, VideoInputSource]:

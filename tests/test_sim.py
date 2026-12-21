@@ -14,6 +14,7 @@ import urllib.request
 import wave
 from typing import ClassVar
 
+import cv2
 import numpy as np
 import pytest
 from ports import free_block, free_port, other_address
@@ -339,6 +340,7 @@ class Camera:
         self.opening = True
         self.opens = 0
         self.released = 0
+        self.asked: list[tuple[int, float]] = []  # what was set on the captures
 
     def open(self, device):
         self.opens += 1
@@ -347,6 +349,10 @@ class Camera:
         class Capture:
             def isOpened(self):
                 return camera.opening
+
+            def set(self, prop, value):
+                camera.asked.append((prop, value))
+                return True
 
             def read(self):
                 time.sleep(0.01)
@@ -428,6 +434,27 @@ def test_two_cameras_on_one_webcam_share_its_capture(env, camera):
 
     assert camera.opens == 2  # one check, one capture, for the two cameras
     assert camera.released == 2
+
+
+def test_the_webcam_is_asked_for_the_configured_size_by_the_check_and_the_capture(
+    env, camera
+):
+    config = sim_config(
+        video_input=VideoInputSettings(
+            top=CameraSettings(source="webcam", device=0, width=640, height=480)
+        ),
+        viewer=HEADLESS,
+    )
+    naoqisim = sim.NaoqiSim(config, sink=MemorySink())
+    asyncio.run(naoqisim.start())
+    deadline = time.monotonic() + 5
+    while "frame 0 640x480" not in env.viewer.events:
+        assert time.monotonic() < deadline, env.viewer.events
+        time.sleep(0.01)
+    asyncio.run(naoqisim.stop())
+
+    size = [(cv2.CAP_PROP_FRAME_WIDTH, 640), (cv2.CAP_PROP_FRAME_HEIGHT, 480)]
+    assert camera.asked == size * 2  # the check's capture, then the running one
 
 
 def test_missing_images_fail_before_anything_starts(env, monkeypatch):

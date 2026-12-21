@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -15,14 +16,21 @@ from naoqi_sim.errors import DeviceUnavailableError, MissingExtraError
 from naoqi_sim.video_input import NoFrame
 from naoqi_sim.webcam import Webcam, check_webcam, to_vga
 
+SIZE = (1280, 720)
+
 
 class Camera:
-    """A host camera: every capture opened on it reads numbered 1280x720 BGR frames (every
-    pixel at n % 256) about every 10 ms while `delivering`, fails its reads when not, and
-    blocks while `blocked` is clear. With `stepping`, a read waits for the test to release
-    each frame, and `reads` counts the reads begun."""
+    """A host camera: every capture opened on it reads numbered BGR frames (every pixel at
+    n % 256) about every 10 ms while `delivering`, fails its reads when not, and blocks while
+    `blocked` is clear. With `stepping`, a read waits for the test to release each frame, and
+    `reads` counts the reads begun. Like a macOS webcam under OpenCV, a capture gets the size
+    set on it when the camera has that mode, and the largest otherwise; `events` keeps what
+    the captures did, in order."""
+
+    MODES = ((640, 480), (1280, 720), (1920, 1080))
 
     def __init__(self):
+        self.events: list[str] = []
         self.opens = 0
         self.released = 0
         self.opening = True  # whether a capture opens
@@ -35,14 +43,35 @@ class Camera:
 
     def open(self, device):
         self.opens += 1
+        self.events.append(f"open {device}")
         camera = self
 
         class Capture:
+            def __init__(self):
+                self.asked: dict[int, int] = {}
+
             def isOpened(self):
                 return camera.opening
 
+            def set(self, prop, value):
+                name = {
+                    cv2.CAP_PROP_FRAME_WIDTH: "width",
+                    cv2.CAP_PROP_FRAME_HEIGHT: "height",
+                }
+                camera.events.append(f"set {name[prop]} {value}")
+                self.asked[prop] = int(value)
+                return True
+
+            def size(self) -> tuple[int, int]:
+                asked = (
+                    self.asked.get(cv2.CAP_PROP_FRAME_WIDTH, 0),
+                    self.asked.get(cv2.CAP_PROP_FRAME_HEIGHT, 0),
+                )
+                return asked if asked in camera.MODES else camera.MODES[-1]
+
             def read(self):
                 camera.reads += 1
+                camera.events.append("read")
                 if camera.stepping is not None:
                     camera.stepping.acquire()
                 camera.blocked.wait()
@@ -50,7 +79,8 @@ class Camera:
                 if not camera.delivering:
                     return False, None
                 camera.count += 1
-                return True, np.full((720, 1280, 3), camera.count % 256, np.uint8)
+                width, height = self.size()
+                return True, np.full((height, width, 3), camera.count % 256, np.uint8)
 
             def getBackendName(self):
                 return "FAKE"
@@ -118,8 +148,14 @@ def test_a_vga_frame_is_only_converted_to_rgb():
 
 
 def test_the_check_opens_reads_and_releases_the_camera(camera):
-    check_webcam(0, ["video_input.top"], camera.open)
+    check_webcam(0, SIZE, ["video_input.top"], camera.open)
     assert camera.opens == 1 and camera.released == 1 and camera.count == 1
+
+
+def test_the_check_asks_for_the_size_before_it_reads(camera):
+    # Even the check's one frame must not switch the webcam to its largest mode.
+    check_webcam(3, (640, 480), ["video_input.top"], camera.open)
+    assert camera.events == ["open 3", "set width 640", "set height 480", "read"]
 
 
 @pytest.mark.parametrize(
@@ -134,7 +170,7 @@ def test_a_camera_that_fails_the_check_names_its_keys_and_is_released(
 ):
     camera.opening, camera.delivering = opening, delivering
     with pytest.raises(DeviceUnavailableError) as raised:
-        check_webcam(2, ["video_input.top", "video_input.bottom"], camera.open)
+        check_webcam(2, SIZE, ["video_input.top", "video_input.bottom"], camera.open)
     assert str(raised.value) == (
         f"video_input.top.source and video_input.bottom.source 'webcam': {message}"
     )
@@ -145,13 +181,13 @@ def test_on_macos_the_error_says_where_the_camera_permission_is(camera, monkeypa
     monkeypatch.setattr(webcam.platform, "system", lambda: "Darwin")
     camera.opening = False
     with pytest.raises(DeviceUnavailableError, match="Privacy & Security > Camera"):
-        check_webcam(0, ["video_input.top"], camera.open)
+        check_webcam(0, SIZE, ["video_input.top"], camera.open)
 
 
 def test_without_opencv_the_check_names_the_extra(camera, monkeypatch):
     monkeypatch.setitem(sys.modules, "cv2", None)  # `import cv2` raises ImportError
     with pytest.raises(MissingExtraError, match=r"naoqi-sim\[webcam\]"):
-        check_webcam(0, ["video_input.top"], camera.open)
+        check_webcam(0, SIZE, ["video_input.top"], camera.open)
     assert camera.opens == 0
 
 
@@ -160,7 +196,7 @@ def test_without_opencv_the_check_names_the_extra(camera, monkeypatch):
 
 def test_serves_the_newest_frame_converted_once(camera):
     camera.stepping = threading.Semaphore(0)
-    source = Webcam(0, camera.open)
+    source = Webcam(0, SIZE, camera.open)
     source.start()
     try:
         camera.stepping.release(3)  # three frames, read back to back
@@ -177,9 +213,34 @@ def test_serves_the_newest_frame_converted_once(camera):
         source.stop()
 
 
+def test_the_capture_asks_for_the_size_before_its_first_read(camera, caplog):
+    source = Webcam(1, (640, 480), camera.open)
+    with caplog.at_level(logging.INFO, logger="naoqi_sim.webcam"):
+        source.start()
+        wait_until(lambda: has_frame(source))
+        source.stop()
+    assert camera.events[:4] == ["open 1", "set width 640", "set height 480", "read"]
+    assert caplog.records[0].getMessage() == "webcam 1 is live: 640x480 (FAKE)"
+
+
+def test_a_camera_without_the_size_asked_still_serves_vga_and_says_what_it_gave(
+    camera, caplog
+):
+    source = Webcam(0, (800, 600), camera.open)  # not one of the camera's modes
+    with caplog.at_level(logging.INFO, logger="naoqi_sim.webcam"):
+        source.start()
+        wait_until(lambda: has_frame(source))
+        image = source.frame()
+        source.stop()
+    assert image.shape == (480, 640, 3)
+    assert caplog.records[0].getMessage() == (
+        "webcam 0 is live: 1920x1080, asked 800x600 (FAKE)"
+    )
+
+
 def test_no_frame_before_the_first_one_or_once_the_newest_is_stale(camera):
     camera.blocked.clear()
-    source = Webcam(0, camera.open, frame_timeout_s=0.2)
+    source = Webcam(0, SIZE, camera.open, frame_timeout_s=0.2)
     source.start()
     try:
         time.sleep(0.05)
@@ -198,7 +259,7 @@ def test_a_camera_that_does_not_open_is_retried_and_its_failure_said_once(
     camera, linux, caplog
 ):
     camera.opening = False
-    source = Webcam(0, camera.open, retry_s=0.02)
+    source = Webcam(0, SIZE, camera.open, retry_s=0.02)
     with caplog.at_level(logging.INFO, logger="naoqi_sim.webcam"):
         source.start()
         wait_until(lambda: camera.opens >= 4)
@@ -215,7 +276,7 @@ def test_a_camera_that_does_not_open_is_retried_and_its_failure_said_once(
 
 
 def test_a_camera_that_stops_delivering_is_reopened(camera, linux, caplog):
-    source = Webcam(0, camera.open, retry_s=0.02)
+    source = Webcam(0, SIZE, camera.open, retry_s=0.02)
     with caplog.at_level(logging.INFO, logger="naoqi_sim.webcam"):
         source.start()
         wait_until(lambda: has_frame(source))
@@ -241,7 +302,7 @@ def test_stop_releases_the_camera_and_does_not_wait_on_a_blocked_read(
     camera, monkeypatch
 ):
     monkeypatch.setattr(webcam, "JOIN_TIMEOUT_S", 0.2)
-    source = Webcam(0, camera.open)
+    source = Webcam(0, SIZE, camera.open)
     source.start()
     wait_until(lambda: has_frame(source))
     source.stop()
