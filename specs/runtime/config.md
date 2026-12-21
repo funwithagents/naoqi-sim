@@ -35,7 +35,7 @@ This config is the **host-level** description. The container keeps its own inter
              "engagement_zones": { "first_limit_distance": 1.5, "second_limit_distance": 2.5, "limit_angle": 90 } },
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
-  "video_input": { "top": { "source": "none", "fps": 15, "device": 0 }, "bottom": { "source": "none", "fps": 15, "device": 0 } },
+  "video_input": { "top": { "source": "none", "fps": 15, "device": 0, "width": 1280, "height": 720 }, "bottom": { "source": "none", "fps": 15, "device": 0, "width": 1280, "height": 720 } },
   "viewer": { "headless": true, "scene": "empty", "variant": "auto", "cameras_display": false, "people_display": false },
   "perception": { "enabled": true },
   "speech_recognition": { "enabled": true },
@@ -158,6 +158,9 @@ class CameraSettings:
     fps: int = 15
     # webcam index, used by "webcam"
     device: int = 0
+    # the size asked of the webcam, used by "webcam", 1 to 8192 each
+    width: int = 1280
+    height: int = 720
 
 
 @dataclass
@@ -207,7 +210,9 @@ class ControlsSettings:
     """The controls page and its HTTP API (controls.md)."""
 
     enabled: bool = False
-    port: int | None = None  # on 127.0.0.1 only; None follows naoqi.port (9564 on the default sim)
+    port: int | None = (
+        None  # on 127.0.0.1 only; None follows naoqi.port (9564 on the default sim)
+    )
     open: bool = False  # open the page in the default browser once the robot is ready
 
 
@@ -217,7 +222,9 @@ class TabletSettings:
 
     # Left out: the robot's (true on a Pepper, false on a NAO)
     enabled: bool | None = None
-    port: int | None = None  # the viewer's, on 127.0.0.1 unless shared; None follows naoqi.port (9565)
+    port: int | None = (
+        None  # the viewer's, on 127.0.0.1 unless shared; None follows naoqi.port (9565)
+    )
     open: bool = False  # open the viewer in the default browser once the robot is ready
     share: bool = False  # the viewer on the network too, with a token
     window: bool = True  # the tablet's screen on the robot in the sim window
@@ -271,8 +278,8 @@ class TabletSettings:
 - Every config class has the same three constructors: `from_dict(data)`, `from_json(text)` (parses, then calls `from_dict`), and `from_json_file(path)` (reads, then calls `from_json`; an invalid-JSON error names the path). All three share one validation path.
 - Errors raise `ConfigError(ValueError)`, with a message that names the offending key path (e.g. `audio_output.record`). A block's own checks raise `ConfigError(message, key=<field>)`, and each enclosing loader prefixes `key` with its own path; the message is never parsed to find the key.
 - **Unknown keys are errors**, so a typo fails when the config loads.
-- **Type and range checks:** each `Literal` field takes one of its values; `controls.port` is an integer from 1 to 65535; `ready_timeout_s` is a positive, finite number; a camera's `fps` is an integer from 1 to 30 (a NAO camera's maximum) and its `device` a non-negative integer; `viewer.scene` is a non-empty string; `setup.available_languages` is a non-empty list of distinct names, each with a language pack (`LANGUAGES`), so a language NAOqi supports but naoqi-sim cannot hear or speak (`Japanese`, `Danish`) fails at load, naming the languages that have one; `setup.language` is one of them; `setup.engagement_zones` takes finite numbers, a `limit_angle` from 0 to 180 and a `first_limit_distance` of 0 or more under its `second_limit_distance` ("The engagement zones"). In code a list is accepted and kept as a tuple.
-- **Cross-field checks at load:** `robot` must be one its `naoqi.version` runs, and `robot.color` one that robot came in ("The robot"); the `setup` block takes only the states a NAO can be in, each refusal saying why ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"): `posture: "stand"` needs `stiffness_on` (a NAO cannot stand with its stiffness off: that state is `crouch`) and `life_on` needs `stiffness_on` and a `posture` of `stand` or `sit` (Life stands the robot up); `audio_output.mode = "record"` needs `audio_output.record`; `viewer.cameras_display` and `viewer.people_display` are refused with `viewer.headless` (the pictures and the markers are drawn in the window, as naoqi-viewer refuses them). Other fields that do not apply (`device` without a webcam, `record` with `play`) are validated but not applied, so switching a source is a one-word change.
+- **Type and range checks:** each `Literal` field takes one of its values; `controls.port` is an integer from 1 to 65535; `ready_timeout_s` is a positive, finite number; a camera's `fps` is an integer from 1 to 30 (a NAO camera's maximum) its `device` a non-negative integer, and its `width` and `height` integers from 1 to 8192; `viewer.scene` is a non-empty string; `setup.available_languages` is a non-empty list of distinct names, each with a language pack (`LANGUAGES`), so a language NAOqi supports but naoqi-sim cannot hear or speak (`Japanese`, `Danish`) fails at load, naming the languages that have one; `setup.language` is one of them; `setup.engagement_zones` takes finite numbers, a `limit_angle` from 0 to 180 and a `first_limit_distance` of 0 or more under its `second_limit_distance` ("The engagement zones"). In code a list is accepted and kept as a tuple.
+- **Cross-field checks at load:** `robot` must be one its `naoqi.version` runs, and `robot.color` one that robot came in ("The robot"); the `setup` block takes only the states a NAO can be in, each refusal saying why ([autonomous-life.md](../container/autonomous-life.md), "The state at boot"): `posture: "stand"` needs `stiffness_on` (a NAO cannot stand with its stiffness off: that state is `crouch`) and `life_on` needs `stiffness_on` and a `posture` of `stand` or `sit` (Life stands the robot up); `audio_output.mode = "record"` needs `audio_output.record`; two cameras whose source is `webcam` on the same `device` must ask for the same `width` and `height`, as they share one capture (refused on `video_input.bottom`); `viewer.cameras_display` and `viewer.people_display` are refused with `viewer.headless` (the pictures and the markers are drawn in the window, as naoqi-viewer refuses them). Other fields that do not apply (`device`, `width` and `height` without a webcam, `record` with `play`) are validated but not applied, so switching a source is a one-word change.
 - **Environment checks are not config checks.** Whether the `viewer` extra is installed, Docker answers, the images are built and verified, a webcam or a microphone exists, a language's voice can be fetched: `NaoqiSim.start()` checks these ([api.md](api.md)), so a config file stays valid on any machine.
 - `config.py` imports neither `qi`, nor `naoqi_viewer`, nor `sounddevice`.
 
@@ -311,7 +318,7 @@ class TabletSettings:
 
 ### The video input: one block per camera
 
-A NAO has two head cameras, and what feeds each one is a config choice: `video_input.top` and `video_input.bottom` are two `CameraSettings`, each with its `source` (`none`, `render`, `webcam`), its `fps` and, for a webcam, its `device`. So the render can feed both cameras (the live tier), or one of them to spare a small machine half the renders; and once the webcam is built, a laptop's webcam can feed the top camera with the bottom one rendered or unfed, or two webcams the two cameras. A camera on `none` is not fed: a client subscribing to it gets NAOqi's placeholder for a camera never fed ([video-input.md](../host/video-input.md), "As measured").
+A NAO has two head cameras, and what feeds each one is a config choice: `video_input.top` and `video_input.bottom` are two `CameraSettings`, each with its `source` (`none`, `render`, `webcam`), its `fps` and, for a webcam, its `device` and the `width` and `height` asked of it (1280×720 by default: [video-input.md](../host/video-input.md), "The webcam source"). So the render can feed both cameras (the live tier), or one of them to spare a small machine half the renders; and once the webcam is built, a laptop's webcam can feed the top camera with the bottom one rendered or unfed, or two webcams the two cameras. A camera on `none` is not fed: a client subscribing to it gets NAOqi's placeholder for a camera never fed ([video-input.md](../host/video-input.md), "As measured").
 
 `fps` is per camera, each on its own schedule: a fast top camera and a slow bottom one spare bandwidth to the clients and keep the viewer within its render budget (30 frames on the top camera and 10 on the bottom one are 40 renders per second, under its ceiling of 60, where 30 on both is not; [video-input.md](../host/video-input.md), "Frames"). Both default to 15. Two cameras at the same `fps` share their slots, so a client reading both sees the same moment.
 

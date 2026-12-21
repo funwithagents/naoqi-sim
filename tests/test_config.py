@@ -76,8 +76,8 @@ def test_a_config_naming_only_its_naoqi_version_is_the_defaults():
     assert config.audio_output.mode == "play"
     assert config.audio_input.source == "none"
     assert config.video_input == VideoInputSettings(
-        top=CameraSettings(source="none", fps=15, device=0),
-        bottom=CameraSettings(source="none", fps=15, device=0),
+        top=CameraSettings(source="none", fps=15, device=0, width=1280, height=720),
+        bottom=CameraSettings(source="none", fps=15, device=0, width=1280, height=720),
     )
     # no window, no camera rendered: nothing that needs the viewer
     assert config.viewer == ViewerSettings(headless=True, scene="empty", variant="auto")
@@ -160,7 +160,13 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
             "audio_output": {"mode": "record", "record": str(tmp_path / "out.wav")},
             "audio_input": {"source": "fake", "mono": "silence"},
             "video_input": {
-                "top": {"source": "webcam", "fps": 30, "device": 1},
+                "top": {
+                    "source": "webcam",
+                    "fps": 30,
+                    "device": 1,
+                    "width": 640,
+                    "height": 480,
+                },
                 "bottom": {"source": "render", "fps": 5},
             },
             "viewer": {"headless": True, "scene": "table", "variant": "placeholder"},
@@ -217,6 +223,19 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
         ({"audio_input": {"mono": "left"}}, "audio_input.mono"),
         ({"video_input": {"top": {"device": -1}}}, "video_input.top.device"),
         ({"video_input": {"bottom": {"device": 1.5}}}, "video_input.bottom.device"),
+        ({"video_input": {"top": {"width": 0}}}, "video_input.top.width"),
+        ({"video_input": {"top": {"height": 8193}}}, "video_input.top.height"),
+        ({"video_input": {"bottom": {"width": 1280.0}}}, "video_input.bottom.width"),
+        # one webcam feeding both cameras is one capture: one size
+        (
+            {
+                "video_input": {
+                    "top": {"source": "webcam", "device": 0},
+                    "bottom": {"source": "webcam", "device": 0, "height": 960},
+                }
+            },
+            "video_input.bottom",
+        ),
         ({"video_input": {"bottom": {"source": "lidar"}}}, "video_input.bottom.source"),
         ({"video_input": {"top": "render"}}, "video_input.top"),
         (
@@ -236,6 +255,35 @@ def test_to_dict_reads_back_to_an_equal_config(tmp_path):
 )
 def test_a_bad_value_names_its_key_path(data, key):
     assert error_for(data).key == key
+
+
+@pytest.mark.parametrize(
+    "bottom",
+    [
+        {
+            "source": "webcam",
+            "device": 1,
+            "width": 640,
+            "height": 480,
+        },  # its own webcam
+        {"source": "render", "width": 640, "height": 480},  # not a webcam: not applied
+        {
+            "source": "webcam",
+            "device": 0,
+            "width": 1280,
+            "height": 720,
+        },  # the same size
+    ],
+)
+def test_two_cameras_ask_for_different_sizes_only_of_different_webcams(bottom):
+    config = NaoqiSimConfig.from_dict(
+        {
+            "naoqi": {"version": "2.1"},
+            "video_input": {"top": {"source": "webcam", "device": 0}, "bottom": bottom},
+        }
+    )
+    assert config.video_input.top.size == (1280, 720)
+    assert config.video_input.bottom.size == (bottom["width"], bottom["height"])
 
 
 @pytest.mark.parametrize("fps", [1, 30])

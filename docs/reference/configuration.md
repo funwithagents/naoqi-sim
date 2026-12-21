@@ -27,8 +27,8 @@ Every block and field, with its default. Only `naoqi.version` is required; leave
   "audio_output": { "mode": "play", "record": null, "latency": "auto" },
   "audio_input": { "source": "none", "mono": "duplicate" },
   "video_input": {
-    "top": { "source": "none", "fps": 15, "device": 0 },
-    "bottom": { "source": "none", "fps": 15, "device": 0 }
+    "top": { "source": "none", "fps": 15, "device": 0, "width": 1280, "height": 720 },
+    "bottom": { "source": "none", "fps": 15, "device": 0, "width": 1280, "height": 720 }
   },
   "viewer": {
     "headless": true,
@@ -123,6 +123,7 @@ One block per head camera, `top` and `bottom`:
 | `source` | `"none"`, `"render"`, `"webcam"` | `"none"` | Not fed, the 3D scene as that camera sees it, or a webcam |
 | `fps` | 1 to 30 | `15` | Frames per second given to that camera |
 | `device` | 0 or more | `0` | Which webcam, for `"webcam"` |
+| `width`, `height` | 1 to 8192 | `1280`, `720` | The size asked of the webcam, for `"webcam"`. naoqi-sim fits any size into the robot's 640×480, so this is for the other programs: on macOS, every program reading a webcam shares one size, and the last to open it sets it. If another program reads the same webcam, give its size here and naoqi-sim leaves its picture alone. A webcam without that size gives another, which naoqi-sim logs. Both cameras on one webcam ask for the same size |
 
 `"render"` needs the `viewer` extra, with or without a window; `"webcam"` needs the `webcam` extra. A webcam does not turn with the robot's head ([cli.md](cli.md#run)).
 

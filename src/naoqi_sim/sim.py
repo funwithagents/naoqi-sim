@@ -396,28 +396,31 @@ class NaoqiSim:
                 f"away from {holder}"
             ) from None
 
-    def _webcams(self) -> dict[int, list[str]]:
-        """Each webcam device the cameras' sources name, with the config keys naming it."""
-        webcams: dict[int, list[str]] = {}
+    def _webcams(self) -> dict[int, tuple[tuple[int, int], list[str]]]:
+        """Each webcam device the cameras' sources name, with the size asked of it (the same
+        for two cameras on one device: the config checks it) and the config keys naming it."""
+        webcams: dict[int, tuple[tuple[int, int], list[str]]] = {}
         for camera in self._config.video_input.cameras("webcam"):
-            device = getattr(self._config.video_input, camera).device
-            webcams.setdefault(device, []).append(f"video_input.{camera}")
+            settings = getattr(self._config.video_input, camera)
+            _, keys = webcams.setdefault(settings.device, (settings.size, []))
+            keys.append(f"video_input.{camera}")
         return webcams
 
     def _check_webcams(self) -> None:
         """Step 1, on the calling thread rather than a step's: on macOS, OpenCV can only ask the
         user for the camera permission from the main thread."""
-        for device, keys in self._webcams().items():
+        for device, (size, keys) in self._webcams().items():
             log.info(
-                "%s: opening webcam %d for %s%s",
+                "%s: opening webcam %d at %dx%d for %s%s",
                 self._label,
                 device,
+                *size,
                 ", ".join(keys),
                 " (macOS may ask for the camera permission)"
                 if sys.platform == "darwin"
                 else "",
             )
-            check_webcam(device, keys)
+            check_webcam(device, size, keys)
 
     def _start_audio_output(self) -> None:
         log.info(
@@ -553,9 +556,10 @@ class NaoqiSim:
             sources[camera] = RenderSource(world, camera)
         webcams: dict[int, Webcam] = {}
         for camera in self._config.video_input.cameras("webcam"):
-            index = getattr(self._config.video_input, camera).device
+            camera_settings = getattr(self._config.video_input, camera)
+            index = camera_settings.device
             if index not in webcams:
-                webcams[index] = Webcam(index)
+                webcams[index] = Webcam(index, camera_settings.size)
                 # Registered before the video input's, so the teardown stops it after.
                 self._undo.append((f"webcam {index}", webcams[index].stop))
                 webcams[index].start()
